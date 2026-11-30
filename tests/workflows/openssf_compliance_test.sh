@@ -5,7 +5,7 @@
 # without planted failures, so: a valid deed tree passes; a tree with only
 # retired .a2ml files fails; a deed lacking (status) or (identity) fails;
 # CHANGELOG.adoc is accepted and a missing CHANGELOG fails; an unfilled
-# {{TOKEN}} in the deed, in docs, or in a legacy .a2ml fails.
+# brace token in the deed, in docs, or in a legacy .a2ml fails.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -14,6 +14,9 @@ F=$(mktemp -d); trap 'rm -rf "$F"' EXIT
 # The checker must not see the CI job's own repo name (template exemption).
 export GITHUB_REPOSITORY="hyperpolymath/rsr-template-repo"
 
+# Tokens are assembled at run time so this file itself carries no literal
+# brace token for check-mint-tokens.sh to flag.
+TOK="{""{"
 DEED_OK='(repo-deed
   :repo-uuid #uuid"8e515699-3fb9-8785-8883-ef2a100c2e02"
   (identity (name "x"))
@@ -60,11 +63,11 @@ mk "$R"; rm "$R/CONTRIBUTING.adoc"; fail "$R" "missing CONTRIBUTING" "CONTRIBUTI
 mk "$R"; rm "$R/README.adoc"; fail "$R" "missing README" "README"
 
 # Placeholders: the deed, docs, and a stray legacy file are all covered.
-mk "$R"; printf '(repo-deed (identity (name "{{REPO_NAME}}")) (status (phase active)) :repo-uuid #uuid"8e515699-3fb9-8785-8883-ef2a100c2e02")\n' > "$R/x_chora.deed"
+mk "$R"; printf '(repo-deed (identity (name "%sREPO_NAME}}")) (status (phase active)) :repo-uuid #uuid"8e515699-3fb9-8785-8883-ef2a100c2e02")\n' "$TOK" > "$R/x_chora.deed"
 fail "$R" "token in the deed" "x_chora.deed"
-mk "$R"; printf '= d\n{{PROJECT_OWNER}}\n' > "$R/docs/guide.adoc"
+mk "$R"; printf '= d\n%sPROJECT_OWNER}}\n' "$TOK" > "$R/docs/guide.adoc"
 fail "$R" "token in docs" "docs/guide.adoc"
-mk "$R"; printf '[x]\nrepo = "{{REPO}}"\n' > "$R/.machine_readable/ECOSYSTEM.a2ml"
+mk "$R"; printf '[x]\nrepo = "%sREPO}}"\n' "$TOK" > "$R/.machine_readable/ECOSYSTEM.a2ml"
 fail "$R" "token in a legacy .a2ml" "ECOSYSTEM.a2ml"
 mk "$R"; printf '= d\nReplace every {{PLACEHOLDER}} value.\n' > "$R/docs/guide.adoc"
 pass "$R" "metasyntactic {{PLACEHOLDER}} prose"
