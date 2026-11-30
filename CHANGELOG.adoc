@@ -21,6 +21,13 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   `tests/e2e/upgrade_test.sh` (two repos minted from `c7a524c`; licence negative test with a
   mutation check) and `tests/workflows/survey_staleness_test.sh`. Design, measured count and
   owner decisions: `docs/proposals/template-upgrade.adoc`. Run on no real repository.
+* **`check-lock-sync.sh` understands de-onboarded gate callers (clause 7).** A workflow whose
+  header carries the comment `DE-ONBOARDED from actions.lock` and that calls a reusable workflow at
+  job level is satisfied by an EMPTY lock entry, even when another workflow uses the same
+  `owner/repo@ref` as a step action (cicd-squabbler: "refs missing from the lockfile" after the entry
+  was emptied). An entry that lists that reusable is flagged as a leaf record. The marker is read
+  from each workflow, not from a list; unmarked workflows keep clauses 1-6 unchanged. Controls in
+  `tests/workflows/check_lock_sync_test.sh`, including the fe22bbc and cfadcf9 startup-failure classes.
 
 ==== Removed
 

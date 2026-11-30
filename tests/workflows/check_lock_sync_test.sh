@@ -570,3 +570,66 @@ gate="$repo/.github/workflows/lock-sync-gate.yml"
 grep -qF 'SHA: ${{ github.sha }}' "$gate" || fail 'lock-sync-gate.yml must check out github.sha (the PR merge commit)'
 if grep -qF 'pull_request.head.sha' "$gate"; then fail 'lock-sync-gate.yml still checks out the PR head sha'; fi
 echo "PASS: lock-sync-gate.yml checks out the PR merge commit"
+
+# --- DE-ONBOARDED gate callers (clause 7) ---------------------------------------
+# A gate caller whose header carries `DE-ONBOARDED from actions.lock` has an EMPTY
+# entry and no leaf record. Cicd-squabbler measured the conflict: with the entry
+# emptied, the checker said "refs missing from the lockfile: <suite>@<sha>"
+# because ANOTHER workflow used the same owner/repo@ref as a step action. The
+# marker is read from the workflow; every other clause is unchanged, so each
+# control below has an unmarked twin or a clause-3 counterpart that still fails.
+SUITE='Suite/Gates@v1'
+gate_wf() { # <marker: yes|no>
+  { [ "$1" = yes ] && printf '# DE-ONBOARDED from actions.lock\n'
+    printf 'name: Gate\non: pull_request\njobs:\n  gate:\n    uses: Suite/Gates/.github/workflows/ci-gate.yml@v1\n'; } > "$work/current/gate.yml"
+}
+other_wf() { # a workflow that uses the suite as a STEP action
+  printf 'name: Other\non: pull_request\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Suite/Gates/action@v1\n' > "$work/current/other.yml"
+}
+gate_lock() { # <gate entry: empty|leaf> [other entry: locked|unlocked|dangling]
+  { lockhdr
+    if [ "$1" = leaf ]; then printf "    '.github/workflows/gate.yml':\n        - '%s'\n" "$SUITE"; else printf "    '.github/workflows/gate.yml': []\n"; fi
+    case "${2:-locked}" in
+      unlocked) printf "    '.github/workflows/other.yml': []\n" ;;
+      *)        printf "    '.github/workflows/other.yml':\n        - '%s'\n" "$SUITE" ;;
+    esac
+    printf 'dependencies:\n'
+    [ "${2:-locked}" = dangling ] || rec "$SUITE" v1; } > "$work/current/actions.lock"
+}
+gate_fresh() { fresh; rm -f "$work/current/ci.yml"; }
+
+# 1. marked caller, empty entry, suite also used as a step action elsewhere: passes.
+gate_fresh; gate_wf yes; other_wf; gate_lock empty
+expect 0 'OK' 'a de-onboarded gate caller is satisfied by an empty entry'
+# 1b. the unmarked twin keeps today's behaviour: the SAME files without the marker fail.
+gate_wf no
+expect 1 'refs missing from the lockfile' 'without the marker the empty entry is still refused (behaviour unchanged)'
+
+# 2. marked caller that carries a leaf record is flagged.
+gate_wf yes; gate_lock leaf
+expect 1 'carries a leaf record' 'a de-onboarded gate caller with a leaf record is flagged'
+# 2b. the same leaf record on an unmarked caller stays legal (not a gate caller).
+gate_wf no
+expect 0 'OK' 'a leaf record on an unmarked caller is still accepted'
+
+# 3. a non-gate cross-repo uses: with no lock entry still fails, marked file or not.
+gate_wf yes; gate_lock empty unlocked
+expect 1 'refs missing from the lockfile' 'a step action with no lock entry still fails beside a de-onboarded caller'
+gate_fresh
+printf '# DE-ONBOARDED from actions.lock\nname: Marked\non: pull_request\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: Suite/Gates/action@v1\n' > "$work/current/gate.yml"
+{ lockhdr; printf "    '.github/workflows/gate.yml': []\ndependencies:\n"; rec "$SUITE" v1; } > "$work/current/actions.lock"
+expect 1 'refs missing from the lockfile' 'the marker does not exempt a step action in the marked workflow itself'
+
+# 4. startup-failure classes (fe22bbc, cfadcf9) stay fatal beside a de-onboarded caller.
+gate_wf yes; other_wf; gate_lock empty dangling
+expect 1 'DANGLING EDGES' 'fe22bbc class: a listed ref with no dependencies: record still fails'
+gate_wf yes; other_wf; gate_lock empty
+sed -i "/commit:/a\\        uses:\\n            - 'nested/Unrecorded@v9'" "$work/current/actions.lock"
+expect 1 'DANGLING EDGES' 'cfadcf9 class: a nested uses: with no record still fails'
+
+# 5. the marker is a whole-line COMMENT; the words in data or a block scalar do not count.
+gate_wf no; other_wf; gate_lock empty
+printf 'name: DE-ONBOARDED from actions.lock\non: pull_request\njobs:\n  gate:\n    uses: Suite/Gates/.github/workflows/ci-gate.yml@v1\n' > "$work/current/gate.yml"
+expect 1 'refs missing from the lockfile' 'the marker words in a name: value are not the marker'
+printf 'name: Gate\non: pull_request\njobs:\n  gate:\n    uses: Suite/Gates/.github/workflows/ci-gate.yml@v1\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          # DE-ONBOARDED from actions.lock\n          true\n' > "$work/current/gate.yml"
+expect 1 'refs missing from the lockfile' 'the marker inside a run: block scalar is not the marker'
