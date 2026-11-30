@@ -14,7 +14,7 @@ aspiration, and service-automation framework.
 ====
 The normative grammar for the record family used throughout this directory
 is `1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc` in
-https://github.com/hyperpolymath/standards[hyperpolymath/standards]. The
+https://github.com/metadatastician/standards[metadatastician/standards]. The
 format formerly called A2ML is retired: no `.a2ml` file may exist in this
 repository. Each verb's declaration now lives as Nickel data in the
 `declaration` field of its `<verb>.k9.ncl`, and the former per-verb
@@ -53,7 +53,7 @@ All verb runners import `_base.ncl` (shared pedigree + run-defaults +
 probe-schema). The registry table below catalogues every verb; consumers
 (CI scripts, the contractile CLI, Hypatia rules) SHOULD discover verbs from
 it rather than hard-coding the list. See
-https://github.com/hyperpolymath/standards/blob/main/docs/CONTRACTILE-SPEC.adoc[the normative specification].
+https://github.com/metadatastician/standards/blob/main/docs/CONTRACTILE-SPEC.adoc[the normative specification].
 
 == Verbs (6 + k9 exception)
 
@@ -94,7 +94,7 @@ https://github.com/hyperpolymath/standards/blob/main/docs/CONTRACTILE-SPEC.adoc[
 Registry `contractiles-registry` v2.0.0 (2.0.0, 2026-04-18: all 6 verbs on
 trident shape; verb set complete). Last updated 2026-04-18. Base schema
 `.machine_readable/contractiles/_base.ncl`. Meta-schema: pending — see
-https://github.com/hyperpolymath/standards/blob/main/docs/CONTRACTILE-SPEC.adoc[CONTRACTILE-SPEC]
+https://github.com/metadatastician/standards/blob/main/docs/CONTRACTILE-SPEC.adoc[CONTRACTILE-SPEC]
 §validator-meta-schema. Folded in from the retired `INDEX` registry; trident
 paths below are current.
 
@@ -185,7 +185,7 @@ declare a `paired_xfile` pointing to a specific contractile declaration (e.g.
 `../must/must.k9.ncl#declaration`). Floating k9 components with no paired xfile are
 non-conformant.
 
-See https://github.com/hyperpolymath/standards/blob/main/docs/CONTRACTILE-SPEC.adoc#k9-exception[the normative statement].
+See https://github.com/metadatastician/standards/blob/main/docs/CONTRACTILE-SPEC.adoc#k9-exception[the normative statement].
 
 == Fill-In Instructions
 

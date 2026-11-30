@@ -26,7 +26,7 @@ groove-setup:
     echo "═══════════════════════════════════════════════════"
     echo ""
     echo "Check PORT-REGISTRY.md before assigning a port:"
-    echo "  https://github.com/hyperpolymath/standards/blob/main/PORT-REGISTRY.md"
+    echo "  https://github.com/metadatastician/standards/blob/main/PORT-REGISTRY.md"
     echo ""
 
     read -rp "Primary port for this service: " PORT

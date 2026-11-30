@@ -21,7 +21,7 @@ policy = "0-canon/TEMPLATE-APPLICABILITY-POLICY.adoc"
 # way interop-target bindings are.
 known = ["rust", "zig", "agda", "idris2", "haskell", "gleam", "elixir", "affinescript", "julia", "ocaml", "bash", "cli", "library", "ffi", "abi", "api-service", "formal-proofs", "mobile", "web-ui", "docs-site", "published-package", "container", "reproducible-build", "governance-tier", "benchmarks", "plugin", "deno",
            "canon"]  # "deno": criterion 4.3.1 gates on it; without it here that criterion could never become applicable.
-# "canon": the ROLE of hyperpolymath/standards itself (see [canon] below).
+# "canon": the ROLE of metadatastician/standards itself (see [canon] below).
 # Without it in `known`, a profile declaring role = "canon" is rejected as an
 # unknown CAPABILITY rather than accepted as an unknown role.
 
@@ -40,7 +40,7 @@ known = ["rust", "zig", "agda", "idris2", "haskell", "gleam", "elixir", "affines
 #   template itself no longer ships.
 # * .well-known: the estate publishes it from www/ since the 2026-09 migration
 #   (#851); the root spelling is kept for repos that have not moved.
-# * 3-practice/: hyperpolymath/standards keeps its own contributing and
+# * 3-practice/: metadatastician/standards keeps its own contributing and
 #   conduct guides in a district, not at the root of a 45-directory monorepo.
 # A single repo chora deed may carry the manifest and descriptive records.
 # The checker recognizes their substantive native AST clauses, not a wildcard
@@ -122,7 +122,7 @@ paths = [".github/workflows/rust-ci.yml", ".github/workflows/release.yml", ".git
 # reason for existing as VESTIGIAL.
 #
 # The canon has the same shape of problem one layer up, and it has had it for
-# longer. hyperpolymath/standards cannot currently be scored by the checker it
+# longer. metadatastician/standards cannot currently be scored by the checker it
 # ships (scripts/check-rsr-profile.sh exits 2 on this repo), because:
 #
 #   * it carries the criteria SSOT, which no capability gates — the criteria
@@ -160,7 +160,7 @@ paths = [
 # OPTIONAL shorthands. A profile may declare `capabilities = [...]` directly
 # instead of a preset; presets are pure sugar that expands to a capability set.
 # preset name = [ base capabilities ]
-# canon = the role of hyperpolymath/standards itself. A one-line shorthand for
+# canon = the role of metadatastician/standards itself. A one-line shorthand for
 # the honest capability set of a prose-and-tooling repo that owns the criteria.
 canon = ["bash", "docs-site", "governance-tier"]
 rust-cli = ["rust", "cli", "library"]

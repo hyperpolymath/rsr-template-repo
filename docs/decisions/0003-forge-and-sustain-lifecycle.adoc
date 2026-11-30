@@ -11,7 +11,7 @@ Date: 2026-07-21
 === Status
 
 Accepted (drafted 2026-07-21; ratified by owner ruling 2026-09-19). The normative
-statement lives in `hyperpolymath/standards`
+statement lives in `metadatastician/standards`
 `0-canon/rsr/SCAFFOLD-LIFECYCLE.adoc` (relocated from `rhodium-standard-repositories/spec/` in the September 2026 reorg); this ADR records
 the decision and its mechanics in the spine.
 
