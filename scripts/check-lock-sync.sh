@@ -25,7 +25,7 @@
 #      metadatastician/standards@46ee183 recorded as ref: 46ee183... . The
 #      action case stays refused (Protoctist.jl#18; metadatastician/lintel#15);
 #   6. the lockfile version is the supported v0.0.3 format;
-#   7. a gate caller that carries the comment `DE-ONBOARDED from actions.lock`
+#   7. a gate caller with a comment line containing `DE-ONBOARDED from actions.lock`
 #      (the marker the suite's caller templates ship) has an EMPTY entry:
 #      its own job-level reusable call needs no lock entry (clause 1 is
 #      satisfied even if another workflow uses the same owner/repo@ref as a
@@ -329,8 +329,10 @@ FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1 }
   }
   # The de-onboard marker is a COMMENT that the gate-caller templates carry:
   #   # DE-ONBOARDED from actions.lock
-  # It is read from the workflow itself, never from a hard-coded list, only as
-  # a whole-line comment, and never from inside a block scalar (skipped above).
+  # The phrase may sit anywhere inside a COMMENT line (first non-space character
+  # `#`), as it does in the real templates (`# ⚠ DE-ONBOARDED from actions.lock,
+  # deliberately, ...`). It is read from the workflow itself, never from a
+  # hard-coded list, and never from a data value or a block scalar (skipped above).
   if (line ~ /^[[:space:]]*#.*DE-ONBOARDED from actions\.lock/) deonb[wf] = 1
   sub(/[[:space:]]+#.*$/, "", line)              # strip trailing comment
   # Track whether this line sits inside a job's `steps:` block, by

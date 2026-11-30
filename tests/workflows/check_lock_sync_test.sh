@@ -579,8 +579,8 @@ echo "PASS: lock-sync-gate.yml checks out the PR merge commit"
 # marker is read from the workflow; every other clause is unchanged, so each
 # control below has an unmarked twin or a clause-3 counterpart that still fails.
 SUITE='Suite/Gates@v1'
-gate_wf() { # <marker: yes|no>
-  { [ "$1" = yes ] && printf '# DE-ONBOARDED from actions.lock\n'
+gate_wf() { # <marker: yes | no | the exact comment line to write>
+  { case "$1" in no) ;; yes) printf '# DE-ONBOARDED from actions.lock\n' ;; *) printf '%s\n' "$1" ;; esac
     printf 'name: Gate\non: pull_request\njobs:\n  gate:\n    uses: Suite/Gates/.github/workflows/ci-gate.yml@v1\n'; } > "$work/current/gate.yml"
 }
 other_wf() { # a workflow that uses the suite as a STEP action
@@ -604,6 +604,21 @@ expect 0 'OK' 'a de-onboarded gate caller is satisfied by an empty entry'
 # 1b. the unmarked twin keeps today's behaviour: the SAME files without the marker fail.
 gate_wf no
 expect 1 'refs missing from the lockfile' 'without the marker the empty entry is still refused (behaviour unchanged)'
+
+# 1c. The REAL caller templates (proven-cicd-and-workflows main, per the hub) carry the
+#     phrase partway through a comment line, never as the whole line. These two lines
+#     are copied verbatim (the warning sign, the backticks and the em dash included).
+tmpl_ci_gate='# ⚠ DE-ONBOARDED from actions.lock, deliberately, like the estate-audit and'
+tmpl_creusot='# Full-SHA pin, DE-ONBOARDED from actions.lock, no `secrets:` — see'
+gate_wf "$tmpl_ci_gate"; other_wf; gate_lock empty
+expect 0 'OK' 'real template line (templates/ci-gate-caller.yml:44) is read as the marker'
+gate_wf "$tmpl_creusot"
+expect 0 'OK' 'real template line (gate callers: agda, creusot, rocq, kanren, spark, lean-axioms) is read as the marker'
+gate_lock leaf
+expect 1 'carries a leaf record' 'a leaf record under a real-template marker is flagged'
+# A near miss is not the marker: the phrase is exact.
+gate_wf '# DE-ONBOARDED from actions-lock, deliberately'; gate_lock empty
+expect 1 'refs missing from the lockfile' 'a near-miss phrase (actions-lock) is not the marker'
 
 # 2. marked caller that carries a leaf record is flagged.
 gate_wf yes; gate_lock leaf
