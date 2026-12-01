@@ -3,7 +3,7 @@
 = AFFIRMATION — {{PROJECT_NAME}}, as of <YYYY-MM-DD>
 :toc: macro
 :toclevels: 2
-:std-docs: https://github.com/hyperpolymath/standards/blob/main/docs
+:std-docs: https://github.com/metadatastician/standards/blob/main/docs
 
 _the No-Bullshit file: what we affirm was true and checkable at this moment._
 

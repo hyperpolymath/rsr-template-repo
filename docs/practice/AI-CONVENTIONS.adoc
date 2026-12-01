@@ -21,7 +21,7 @@ Per-tool config files (.cursorrules, .clinerules, etc.) reference this document.
 
 === License
 
-Per estate policy (hyperpolymath/standards `LICENCE-POLICY.adoc` Rule 1 + Addendum A8):
+Per estate policy (metadatastician/standards `LICENCE-POLICY.adoc` Rule 1 + Addendum A8):
 
 - Code / config / scripts: `SPDX-License-Identifier: MPL-2.0`.
 - Prose docs (`*.adoc`, `*.md` narrative): `SPDX-License-Identifier: CC-BY-SA-4.0`.

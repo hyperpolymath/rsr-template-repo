@@ -19,7 +19,7 @@
   :canonical-name "rsr-template-repo"
   :beholding-chora #uuid"0889b37b-defb-831f-973c-e119500db00e"
   :repo-uuid #uuid"8e515699-3fb9-8785-8883-ef2a100c2e02"
-  ; The canon pin: which release of hyperpolymath/standards canon.lock this
+  ; The canon pin: which release of metadatastician/standards canon.lock this
   ; repo implements. It is the ONLY canon pin in this deed (deed_canon
   ; refuses zero or two); the (rsr-profile) clause below declares
   ; capabilities and carries no pin. It moved here so the pin could follow a
@@ -444,7 +444,7 @@
       :enforcement-workflow ".github/workflows/estate-rules.yml"))
   ; eNSAID environment configuration — per-repo configuration for PanLL and
   ; eNSAID-compatible tools.
-  ; Spec: https://github.com/hyperpolymath/standards/tree/main/1-formats/sub-specs/ensaid-config
+  ; Spec: https://github.com/metadatastician/standards/tree/main/1-formats/sub-specs/ensaid-config
   (ensaid
     :version "1.0.0"
     :tool "panll"
@@ -500,12 +500,12 @@
     ; Declares how agents should approach work in this repository.
     ; Read at session start by any AI agent (Claude, Gemini, Copilot, etc.)
     ;
-    ; Reference: ADR-002 (methodology layer) in hyperpolymath/standards
+    ; Reference: ADR-002 (methodology layer) in metadatastician/standards
     (methodology
       (metadata
         :version "1.0.0"
         :last-updated "{{CURRENT_DATE}}"
-        :spec "https://github.com/hyperpolymath/standards/blob/main/1-formats/a2ml/agentic/docs/ADR-002-methodology-layer.adoc")
+        :spec "https://github.com/metadatastician/standards/blob/main/1-formats/a2ml/agentic/docs/ADR-002-methodology-layer.adoc")
       ; ============================================================================
       ; MODE SELECTION
       ; ============================================================================
@@ -602,7 +602,7 @@
     ; Updated at the end of each AI agent session.
     ; Persists what was visited, what was skipped, and what has MUSTs.
     ;
-    ; Reference: ADR-002 (methodology layer) in hyperpolymath/standards
+    ; Reference: ADR-002 (methodology layer) in metadatastician/standards
     (coverage
       (metadata
         :version "1.0.0"
@@ -620,7 +620,7 @@
     ; Things found but not fixed. Carried between sessions.
     ; Becomes the next session's Phase 0 input.
     ;
-    ; Reference: ADR-002 (methodology layer) in hyperpolymath/standards
+    ; Reference: ADR-002 (methodology layer) in metadatastician/standards
     (debt
       (metadata
         :version "1.0.0"
@@ -734,7 +734,7 @@
     ; zig-unified-api-adapter for snap-on/snap-off service discovery. Edit it to
     ; match your project's actual APIs; `just groove-setup` writes :port and the
     ; :enabled flags through scripts/deed-clause.sh.
-    ; See: https://github.com/hyperpolymath/standards/tree/main/groove-protocol
+    ; See: https://github.com/metadatastician/standards/tree/main/groove-protocol
     (groove
       :version "1.0"
       ; Service identity — replace {{REPO}} with your project name
@@ -742,7 +742,7 @@
       :service-version "0.1.0"
       ; Primary port — MUST be unique across the ecosystem. Check PORT-REGISTRY.md
       ; in the standards repo before assigning:
-      ; https://github.com/hyperpolymath/standards/blob/main/PORT-REGISTRY.md
+      ; https://github.com/metadatastician/standards/blob/main/PORT-REGISTRY.md
       ; 0 = not assigned yet — run `just groove-setup` to assign
       :port 0
       ; Health endpoint — used by Groove discovery

@@ -3,7 +3,7 @@
 = AI-Install README Section (canonical snippet)
 
 The canonical README section is now part of the estate provisioning set:
-`hyperpolymath/standards` →
+`metadatastician/standards` →
 `3-practice/provisioning/templates/README-ai-install.adoc.tmpl`.
 It starts with the `\[[ai-install]]` anchor and the heading
 `== AI-Assisted Installation (Recommended)`, then a *Just say it* block whose first

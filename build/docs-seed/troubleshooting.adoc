@@ -55,4 +55,4 @@ just log-tail        # last N lines of logs
 * `docs/architecture.adoc` — internals.
 * `docs/decisions/` — historical record of why things are this shape.
 * `https://github.com/{{OWNER}}/{{PROJECT_NAME}}/issues?q=is%3Aissue+<your symptom>` — has anyone hit this before?
-* `https://github.com/hyperpolymath/standards/issues` — for estate-wide problems.
+* `https://github.com/metadatastician/standards/issues` — for estate-wide problems.
