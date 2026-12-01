@@ -83,7 +83,7 @@ analyser does.
 == Deed and K9 conformance come from the canon, not from this tree
 
 `dogfood-gate.yml` validates the repo deed and the K9 contracts by calling the
-two reusable lanes in hyperpolymath/standards, `deed-conformance.yml` and
+two reusable lanes in metadatastician/standards, `deed-conformance.yml` and
 `k9-conformance.yml`, at the one standards commit every `uses:` in this
 directory pins. That commit supplies the linter, the validator, the K9 contract
 (v1.0.0, D173) and the verdict-grid renderer, so what CI accepts is exactly

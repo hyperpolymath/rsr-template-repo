@@ -17,7 +17,7 @@ Prerequisites — the minimum versions and where to get them:
 * `<tool 2>` v`<version>` — `<install instruction>`.
 * GPG signing key configured (estate policy — all commits must be
   signed). See
-  link:https://github.com/hyperpolymath/standards/blob/main/docs/secure-coding-training.md[standards/docs/secure-coding-training.md].
+  link:https://github.com/metadatastician/standards/blob/main/docs/secure-coding-training.md[standards/docs/secure-coding-training.md].
 
 One-shot setup:
 
@@ -41,7 +41,7 @@ just test        # runs the full test suite
 
 == Code style
 
-We enforce style via CI (governance-reusable.yml from hyperpolymath/standards).
+We enforce style via CI (governance-reusable.yml from metadatastician/standards).
 Locally:
 
 [source,bash]
@@ -51,12 +51,12 @@ just lint        # static checks
 ----
 
 * All commits must be **GPG-signed** (CI enforces; see
-  link:https://github.com/hyperpolymath/standards[standards]).
+  link:https://github.com/metadatastician/standards[standards]).
 * All source files must carry an **SPDX-License-Identifier** header
   (CI enforces).
 * Conventional commits — `feat`, `fix`, `chore`, `refactor`, `docs`,
   `test`, `ci`, `revert` (CHANGELOG is auto-generated from these
-  via link:https://github.com/hyperpolymath/standards/blob/main/.github/workflows/changelog-reusable.yml[`changelog-reusable.yml`]).
+  via link:https://github.com/metadatastician/standards/blob/main/.github/workflows/changelog-reusable.yml[`changelog-reusable.yml`]).
 
 == Branching & PR workflow
 
@@ -88,4 +88,4 @@ When you make a non-obvious design decision, write it down:
 
 * Bugs in `{{PROJECT_NAME}}`: file at `{{OWNER}}/{{PROJECT_NAME}}/issues`.
 * Estate-wide concerns (policy, conventions, CI): file at
-  `hyperpolymath/standards/issues`.
+  `metadatastician/standards/issues`.

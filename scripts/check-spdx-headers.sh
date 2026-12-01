@@ -56,7 +56,7 @@
 #
 # Exit: 0 = every matched file carries a header; 1 = findings; 2 = usage error.
 #
-# Canon: RSR-SPEC §1.3 (licensing); hyperpolymath/standards 0-canon/rsr.
+# Canon: RSR-SPEC §1.3 (licensing); metadatastician/standards 0-canon/rsr.
 
 set -uo pipefail
 

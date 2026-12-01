@@ -1241,7 +1241,7 @@ repo-init archetype="":
     # a metadatastician child is handled the same way.
     #
     # This pass is deliberately NARROW — three exact, identity-bearing lines. A
-    # blanket owner rewrite would be WRONG: `hyperpolymath/standards`,
+    # blanket owner rewrite would be WRONG: `metadatastician/standards`,
     # `hyperpolymath/proven` and the other estate dependencies are real repos
     # every child genuinely points at, and rewriting those would break the
     # child's canon, CI and badges.
