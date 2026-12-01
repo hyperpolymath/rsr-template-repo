@@ -8,7 +8,7 @@ rsr-template-repo. Read `llm-warmup-dev.adoc` first; this adds what a maintainer
 == The provisioning set
 
 This repository is provisioned from the estate canon
-(https://github.com/hyperpolymath/standards, `3-practice/provisioning/`).
+(https://github.com/metadatastician/standards, `3-practice/provisioning/`).
 Repo-specific facts live in `.machine_readable/descriptiles/provisioning_praxis.deed`.
 `provision-set realign` overwrites only the engine: `launcher.sh`,
 `build/just/provision*.{just,sh}` and `build/channels.scm`; change behaviour through the
@@ -29,7 +29,7 @@ A release is a signed tag `v<semver>` on `main`; pushing it runs `.github/workfl
 
 == CI and branch rules
 
-`main` is protected by a ruleset with these rule types: `required_signatures`, `required_linear_history`, `non_fast_forward`, `deletion`, `code_scanning`, `code_coverage` and `copilot_code_review` (read 2026-09-30; re-read with `gh api repos/hyperpolymath/rsr-template-repo/rules/branches/main`). Only squash merges are allowed and auto-merge is on. Every commit must be SSH-signed or the PR cannot land. The workflows under `.github/workflows/` are themselves the estate's reference copies: a change here propagates to every repository minted from the template, so change the canonical reusable in `hyperpolymath/standards` first and pin to it here.
+`main` is protected by a ruleset with these rule types: `required_signatures`, `required_linear_history`, `non_fast_forward`, `deletion`, `code_scanning`, `code_coverage` and `copilot_code_review` (read 2026-09-30; re-read with `gh api repos/hyperpolymath/rsr-template-repo/rules/branches/main`). Only squash merges are allowed and auto-merge is on. Every commit must be SSH-signed or the PR cannot land. The workflows under `.github/workflows/` are themselves the estate's reference copies: a change here propagates to every repository minted from the template, so change the canonical reusable in `metadatastician/standards` first and pin to it here.
 
 Rulesets can block a merge for reasons other than checks (review threads,
 signatures, code owners): enumerate the ruleset's rule types before calling a PR
@@ -37,6 +37,6 @@ mergeable.
 
 == Decisions
 
-Owner rulings for the estate are recorded in `hyperpolymath/standards`
+Owner rulings for the estate are recorded in `metadatastician/standards`
 (issue #787 is the decision surface). Do not re-open a ruled question; cite it.
 Rulings that bind this repository in particular: bun is the only JavaScript runtime (deno, TypeScript, ReScript, Python are banned), A2ML is retired (no `.a2ml` file may exist; descriptive and policy facts are clauses of the repo deed, `*_chora.deed`), and Justfile changes are mirrored in `.machine_readable/contractiles/Justfile`, which is kept byte-identical.

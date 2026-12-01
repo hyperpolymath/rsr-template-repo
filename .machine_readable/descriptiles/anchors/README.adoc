@@ -21,7 +21,7 @@ point is a change to that clause, recorded in git history.
 
 The deed follows the DEED grammar specification,
 `1-formats/deed/spec/DEED-GRAMMAR-SPEC.adoc` in
-https://github.com/hyperpolymath/standards
+https://github.com/metadatastician/standards
 
 ## See Also
 

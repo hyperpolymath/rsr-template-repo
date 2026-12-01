@@ -51,4 +51,4 @@ in `docs/decisions/`, numbered sequentially (0001, 0002, ...).
 == References
 
 * MADR template — `https://adr.github.io/madr/`
-* Estate convention — `hyperpolymath/standards/docs/RSR_OUTLINE.adoc`
+* Estate convention — `metadatastician/standards/docs/RSR_OUTLINE.adoc`
