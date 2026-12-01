@@ -24,7 +24,14 @@
 #      run 41678782554 (2026-11-03), every job past "Set up job" with
 #      metadatastician/standards@46ee183 recorded as ref: 46ee183... . The
 #      action case stays refused (Protoctist.jl#18; metadatastician/lintel#15);
-#   6. the lockfile version is the supported v0.0.3 format.
+#   6. the lockfile version is the supported v0.0.3 format;
+#   7. a gate caller with a comment line containing `DE-ONBOARDED from actions.lock`
+#      (the marker the suite's caller templates ship) has an EMPTY entry:
+#      its own job-level reusable call needs no lock entry (clause 1 is
+#      satisfied even if another workflow uses the same owner/repo@ref as a
+#      step action), and an entry listing that reusable is FLAGGED. The marker
+#      is read from each workflow, not from a list. Unmarked workflows keep
+#      clauses 1-6 exactly as before.
 #
 # Clause 3 is not decoration. It is the clause that catches the failure mode that
 # clauses 1 and 2 are structurally blind to, and it was added only after that
@@ -320,6 +327,13 @@ FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1 }
     match(line, /^[[:space:]]*(-[[:space:]]+)?/)
     blkind = RLENGTH      # column of the opening key (past any "- ")
   }
+  # The de-onboard marker is a COMMENT that the gate-caller templates carry:
+  #   # DE-ONBOARDED from actions.lock
+  # The phrase may sit anywhere inside a COMMENT line (first non-space character
+  # `#`), as it does in the real templates (`# ⚠ DE-ONBOARDED from actions.lock,
+  # deliberately, ...`). It is read from the workflow itself, never from a
+  # hard-coded list, and never from a data value or a block scalar (skipped above).
+  if (line ~ /^[[:space:]]*#.*DE-ONBOARDED from actions\.lock/) deonb[wf] = 1
   sub(/[[:space:]]+#.*$/, "", line)              # strip trailing comment
   # Track whether this line sits inside a job's `steps:` block, by
   # indentation: a `uses:` there is a step action, whatever its path looks
@@ -354,8 +368,10 @@ FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1 }
     # Clause 5's exception needs to know HOW a ref is used: as the target of a
     # job-level reusable-workflow call, or as an action.
     if (n != "") {
-      if (stepind < 0 && line !~ /^[[:space:]]*-/ && raw ~ /\/\.github\/workflows\/[^\/@]+\.ya?ml@/) reusetgt[ck(n)] = 1
-      else actiontgt[ck(n)] = 1
+      # reusetgt/actiontgt are repo-wide (clause 5 needs that). jobreuse/wfaction
+      # are the same facts per workflow, for the de-onboarded gate callers.
+      if (stepind < 0 && line !~ /^[[:space:]]*-/ && raw ~ /\/\.github\/workflows\/[^\/@]+\.ya?ml@/) { reusetgt[ck(n)] = 1; jobreuse[wf, ck(n)] = 1 }
+      else { actiontgt[ck(n)] = 1; wfaction[wf, ck(n)] = 1 }
     }
   }
 }
@@ -385,6 +401,12 @@ END {
       # does not backfill it, and hand-adding it is the fatal direction). It may
       # be present (and is then closed by clause 3) or absent; never required.
       if (ck(u[j]) in reusetgt && !(ck(u[j]) in actiontgt)) continue
+      # A DE-ONBOARDED gate caller carries an EMPTY entry. Its own job-level call
+      # is exempt even when ANOTHER workflow uses the same owner/repo@ref as a
+      # step action (that makes the ref an action repo-wide, which is why the
+      # test above would otherwise demand a lock entry here). It stays required
+      # if THIS workflow also uses the ref as a step action.
+      if (deonb[wf] && ((wf SUBSEP ck(u[j])) in jobreuse) && !((wf SUBSEP ck(u[j])) in wfaction)) continue
       if (!((key SUBSEP ck(u[j])) in lock)) missing = missing " " u[j]
     }
     if (missing != "") {
@@ -392,6 +414,22 @@ END {
         printf "FAIL %s\n     not onboarded: no lockfile entry for this path\n     unlocked refs:%s\n", key, missing
       else
         printf "FAIL %s\n     refs missing from the lockfile:%s\n", key, missing
+      bad = 1
+    }
+
+    # --- clause 7: a DE-ONBOARDED gate caller must not carry a leaf record: the
+    #     reusable it calls at job level is not listed under its entry ---
+    leaf = ""
+    if (deonb[wf]) {
+      for (k in lock) {
+        split(k, kp, SUBSEP)
+        if (kp[1] != key) continue
+        if (((wf SUBSEP kp[2]) in jobreuse) && !((wf SUBSEP kp[2]) in wfaction))
+          leaf = leaf " " (kp[2] in disp ? disp[kp[2]] : kp[2])
+      }
+    }
+    if (leaf != "") {
+      printf "FAIL %s\n     de-onboarded gate caller carries a leaf record (its entry must be empty: '%s': []):%s\n", key, key, leaf
       bad = 1
     }
 
