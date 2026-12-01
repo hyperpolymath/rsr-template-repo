@@ -140,7 +140,7 @@ mint "$P" "$work/parent.log" elder-proj elder-owner "Eldra Author" elder@example
 g -C "$P" add -A; g -C "$P" commit -q -m mint
 printf '\nNotes for elder-proj users.\n' >> "$P/README.adoc"
 mkdir -p "$P/notes"; printf 'elder-proj notes, see https://github.com/elder-owner/elder-proj\n' > "$P/notes/elder-proj-notes.md"
-g -C "$P" rm -q .machine_readable/ai/PLACEHOLDERS.adoc
+g -C "$P" rm -q docs/STATE-VISUALIZER.adoc
 # A path holding characters special to sed and to deed strings, and a type
 # change (a file the parent replaced with a symlink) (Codex review of #277).
 printf 'odd name\n' > "$P/notes/R&D | \"q\".md"
@@ -265,12 +265,12 @@ pass "nothing of the parent's identity, author or contacts survives; the new ans
 tail -n 1 "$G/README.adoc" | grep -qx 'Notes for grand-check users.' || fail 'the parent'"'"'s README edit was not carried and renamed'
 grep -qx 'grand-check notes, see https://github.com/other-owner/grand-check' "$G/notes/elder-proj-notes.md" \
     || fail 'the parent'"'"'s added file was not carried and renamed'
-[ ! -e "$G/.machine_readable/ai/PLACEHOLDERS.adoc" ] || fail 'the parent'"'"'s removal was not carried'
+[ ! -e "$G/docs/STATE-VISUALIZER.adoc" ] || fail 'the parent'"'"'s removal was not carried'
 [ ! -e "$G/tests/e2e/template_instantiation_test.sh" ] || fail 'the deletion of a verbatim-listed file was not carried'
 [ -f "$G/notes/local.txt" ] || fail 'uncommitted work in the checkout was not carried'
 bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths added | grep -qx notes/elder-proj-notes.md \
     && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx README.adoc \
-    && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths removed | grep -qx .machine_readable/ai/PLACEHOLDERS.adoc \
+    && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths removed | grep -qx docs/STATE-VISUALIZER.adoc \
     || { grep -n ':added\|:removed\|:diverged' "$DEED" >&2; fail 'the carried work is not declared in (variant (paths))'; }
 bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths added | grep -qxF 'notes/R&D | "q".md' \
     || { grep -n ':added' "$DEED" >&2; fail 'a path with & | and quotes was not declared intact'; }
