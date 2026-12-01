@@ -169,7 +169,13 @@ function shape(s,   out, i, c, q, p) {
   out = ""; q = ""
   for (i = 1; i <= length(s); i++) {
     c = substr(s, i, 1)
-    if (q != "") { if (c == q) { q = ""; out = out c } else out = out "_" }
+    if (q != "") {
+      # In a double-quoted scalar a backslash escapes the next character, so an
+      # escaped \" does not close it. Single quotes have no backslash escapes.
+      if (q == "\042" && c == "\\") { out = out "_"; if (i < length(s)) { i++; out = out "_" } }
+      else if (c == q) { q = ""; out = out c }
+      else out = out "_"
+    }
     else if ((c == "\"" || c == "\047") && (i == 1 || substr(s, i - 1, 1) ~ /[[:space:]{\[,:]/)) { q = c; out = out c }
     else out = out c
   }
@@ -191,11 +197,82 @@ function flowitems(s,   n, parts, k, v, out) {
   return out
 }
 
+# Decode the escapes of a double-quoted YAML scalar body (quotes already
+# removed). Only ASCII results are materialised; a non-ASCII \u/\U escape becomes
+# "_" (a legal ref character, so a genuine key mismatch still reports loudly as
+# MISMATCHED). An unknown escape keeps its backslash, which namedref() rejects.
+function hexval(h,   k, v, c) {
+  v = 0
+  for (k = 1; k <= length(h); k++) {
+    c = index("0123456789abcdef", tolower(substr(h, k, 1)))
+    if (c == 0) return -1
+    v = v * 16 + c - 1
+  }
+  return v
+}
+function unescape(s,   out, i, c, d, n, v) {
+  out = ""
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1)
+    if (c != "\\" || i == length(s)) { out = out c; continue }
+    d = substr(s, ++i, 1)
+    if (d == "\\" || d == "\042" || d == "/" || d == "\047" || d == " ") out = out d
+    else if (d == "t") out = out "\t"
+    else if (d == "n") out = out "\n"
+    else if (d == "r") out = out "\r"
+    else if (d == "x" || d == "u" || d == "U") {
+      n = (d == "x" ? 2 : (d == "u" ? 4 : 8))
+      v = hexval(substr(s, i + 1, n))
+      if (v < 0 || length(substr(s, i + 1, n)) < n) { out = out "\\" d; continue }
+      i += n
+      if (v >= 1 && v < 128) out = out sprintf("%c", v)
+      else if (v == 0) out = out "\001"
+      else out = out "_"
+    }
+    else out = out "\\" d
+  }
+  return out
+}
+
+# Register refs for the lockfile pass. A flow list may span lines, so the
+# registration is shared between the one-line and the collected forms.
+function addwf(path, fl,   nf, fi, q, lr) {
+  nf = split(fl, fi, "\034")
+  for (q = 1; q <= nf; q++) {
+    if (fi[q] == "") continue
+    lr = ck(fi[q]); disp[lr] = fi[q]; lock[path, lr] = 1
+    lockcount[path]++
+    want[lr] = 1
+    wantsrc[lr] = wantsrc[lr] " " path
+  }
+}
+function adddep(rec, fl,   nf, fi, q, r) {
+  nf = split(fl, fi, "\034")
+  for (q = 1; q <= nf; q++) {
+    if (fi[q] == "") continue
+    r = ck(fi[q]); disp[r] = fi[q]
+    want[r] = 1
+    wantsrc[r] = wantsrc[r] " dependencies:" rec
+  }
+}
+
 # ---------- pass 1: the lockfile ----------
 FILENAME == lockfile {
+  # A flow sequence that opens with [ and closes on a later line: buffer it
+  # (comments stripped) and read it as one list when the ] arrives.
+  if (coll != "") {
+    cl = $0; sub(/(^|[[:space:]])#.*$/, "", cl)
+    collbuf = collbuf " " cl
+    if (index(cl, "]")) {
+      if (coll == "wf") addwf(collkey, flowitems(collbuf)); else adddep(collkey, flowitems(collbuf))
+      coll = ""
+    }
+    next
+  }
   if ($0 ~ /^version:[[:space:]]*/) {
     verline = $0
     sub(/^version:[[:space:]]*/, "", verline)
+    sub(/[[:space:]]+#.*$/, "", verline)       # a trailing comment is not part of the value
     sub(/[[:space:]]*$/, "", verline)
     has_version = 1
     lock_version = verline
@@ -237,6 +314,7 @@ FILENAME == lockfile {
         }
         rval = substr(rval, 2, length(rval) - 2)
         if (quote == "\047") gsub(/\047\047/, "\047", rval)
+        else rval = unescape(rval)          # "ma\x69n" is the name main
       } else if (!plainstring(rval)) {
         invalidscalar[depkey] = (rval == "" ? "<empty or comment-only>" : rval)
         next
@@ -263,14 +341,9 @@ FILENAME == lockfile {
     }
     # "        uses: ['a@v1', 'b@v2']"  -- flow-form nested uses: of that record
     if ($0 ~ /^        uses:[[:space:]]*\[/ && depkey != "") {
-      fl = flowitems($0)
-      nf = split(fl, fi, "\034")
-      for (q = 1; q <= nf; q++) {
-        if (fi[q] == "") continue
-        r = ck(fi[q]); disp[r] = fi[q]
-        want[r] = 1
-        wantsrc[r] = wantsrc[r] " dependencies:" depkey
-      }
+      cl = $0; sub(/(^|[[:space:]])#.*$/, "", cl)
+      if (!index(cl, "]")) { coll = "dep"; collkey = depkey; collbuf = cl; next }
+      adddep(depkey, flowitems(cl))
       next
     }
     next
@@ -284,17 +357,12 @@ FILENAME == lockfile {
     sub(/^    \047/, "", cur)
     sub(/\047:.*$/, "", cur)
     seen_path[cur] = 1
-    if ($0 ~ /\047:[[:space:]]*\[[^]]/) {          # non-empty flow list
-      fl = flowitems($0)
-      nf = split(fl, fi, "\034")
-      for (q = 1; q <= nf; q++) {
-        if (fi[q] == "") continue
-        lr = ck(fi[q]); disp[lr] = fi[q]; lock[cur, lr] = 1
-        lockcount[cur]++
-        want[lr] = 1
-        wantsrc[lr] = wantsrc[lr] " " cur
-      }
+    cl = $0; sub(/(^|[[:space:]])#.*$/, "", cl)
+    if (cl ~ /\047:[[:space:]]*\[/ && !index(cl, "]")) {   # list continues on later lines
+      coll = "wf"; collkey = cur; collbuf = cl
+      next
     }
+    if ($0 ~ /\047:[[:space:]]*\[[^]]/) addwf(cur, flowitems($0))   # non-empty flow list
     next
   }
   if ($0 ~ /^        - \047[^\047]+\047[[:space:]]*$/ && cur != "") {
@@ -311,7 +379,7 @@ FILENAME == lockfile {
 }
 
 # ---------- pass 2: the workflow YAML ----------
-FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1 }
+FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1; datablk = -1 }
 {
   line = $0
   # A block scalar (`run: |`, `script: >-`) is data, not workflow structure: a
@@ -323,7 +391,11 @@ FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1 }
     if (RLENGTH > blkind) next
     blkind = -1
   }
-  if (line ~ /:[[:space:]]*[|>][-+0-9]*[[:space:]]*(#.*)?$/) {
+  # The opener test runs on the line WITHOUT its comment: a comment such as
+  # `# Example: |` (or `key: v  # see: >`) is not a block scalar and must not
+  # blank the real lines that follow it.
+  cmt = line; sub(/(^|[[:space:]])#.*$/, "", cmt)
+  if (cmt ~ /:[[:space:]]*[|>][-+0-9]*[[:space:]]*$/) {
     match(line, /^[[:space:]]*(-[[:space:]]+)?/)
     blkind = RLENGTH      # column of the opening key (past any "- ")
   }
@@ -339,10 +411,19 @@ FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1 }
   # indentation: a `uses:` there is a step action, whatever its path looks
   # like (an action directory may be named tool.yml). Only a `uses:` outside
   # every `steps:` block is a job-level reusable-workflow call.
+  indata = 0
   if (line ~ /[^[:space:]]/) {
     match(line, /^[[:space:]]*/); ind = RLENGTH
     if (stepind >= 0 && ind <= stepind) stepind = -1
     if (line ~ /^[[:space:]]*steps:/) stepind = ind
+    # `with:` / `env:` / ... hold arbitrary caller data: an input NAMED uses is a
+    # value, never a reference. Lines deeper than such a key are data.
+    if (datablk >= 0 && ind <= datablk) datablk = -1
+    if (datablk >= 0) indata = 1
+    else if (line ~ /^[[:space:]]*(-[[:space:]]+)?(with|env|secrets|inputs|outputs):[[:space:]]*\{/) indata = 1
+    else if (line ~ /^[[:space:]]*(-[[:space:]]+)?(with|env|secrets|inputs|outputs):[[:space:]]*$/) {
+      match(line, /^[[:space:]]*(-[[:space:]]+)?/); datablk = RLENGTH
+    }
   }
   # Flow-mapping step: `- {uses: o/r@v1, name: x}`. Pull the uses: scalar out.
   # The match is made on the quote-blanked shape of the line, and needs an
@@ -350,7 +431,9 @@ FNR == 1 { wf = FILENAME; stepind = -1; blkind = -1 }
   # bare `a, uses: b` in plain text) is data, never a reference.
   isflow = 0
   shp = shape(line)
-  if (match(shp, /[{,][[:space:]]*uses:[[:space:]]*[^,}[:space:]]+/) && index(substr(shp, 1, RSTART), "{") > 0) {
+  if (indata) {
+    raw = ""
+  } else if (match(shp, /[{,][[:space:]]*uses:[[:space:]]*[^,}[:space:]]+/) && index(substr(shp, 1, RSTART), "{") > 0) {
     raw = substr(line, RSTART + 1)
     sub(/^[[:space:]]*uses:[[:space:]]*/, "", raw)
     sub(/[,}[:space:]].*$/, "", raw)
@@ -429,7 +512,7 @@ END {
       }
     }
     if (leaf != "") {
-      printf "FAIL %s\n     de-onboarded gate caller carries a leaf record (its entry must be empty: '%s': []):%s\n", key, key, leaf
+      printf "FAIL %s\n     de-onboarded gate caller lists the reusable workflow it calls at job level. Remove only that reusable target from its entry;\n     the entry becomes '%s': [] only when nothing else remains (other step actions stay locked):%s\n", key, key, leaf
       bad = 1
     }
 
@@ -558,6 +641,11 @@ END {
     bad = 1
   }
 
+  if (coll != "") {
+    printf "FAIL actions.lock: UNTERMINATED FLOW LIST (a [ opened for %s is never closed by ])\n", collkey
+    bad = 1
+  }
+
   if (!has_version || lock_version != "\047v0.0.3\047") {
     printf "FAIL actions.lock: INVALID VERSION (%s; expected \047v0.0.3\047)\n", (has_version ? lock_version : "missing")
     bad = 1
@@ -574,8 +662,10 @@ END {
     print "reports \"This run likely failed because of a workflow file issue.\""
     print ""
     print "Fix, in this order:"
-    print "  0. After a Dependabot bump: `just lock-sync-fix` (scripts/lock-sync-fix.sh)"
-    print "     resolves the new refs, rewrites the lock, and re-runs this check."
+    if (fixscript != "") {
+      print "  0. After a Dependabot bump: " (fixrecipe ? "`just lock-sync-fix` / " : "") fixscript
+      print "     resolves the new refs, rewrites the lock, and re-runs this check."
+    }
     print "  1. `gh actions-lock --no-migrate-local-actions`, then review the diff. It does"
     print "     NOT handle job-level reusable-workflow refs and it can de-pin bare SHAs to"
     print "     floating tags - both must be corrected by hand."
@@ -606,4 +696,18 @@ END {
 }
 AWK
 
-"$AWK" -v lockfile="$LOCK" "$PROG" "$LOCK" "${WORKFLOWS[@]}"
+# The fix-up guidance names only what exists: the helper script next to this
+# checker, and a `lock-sync-fix` Justfile recipe in the working directory. A repo
+# that vendors this file without them gets no step 0 instead of a dead pointer.
+FIXSCRIPT=""; FIXRECIPE=0
+here="${BASH_SOURCE[0]%/*}"; [ "$here" = "${BASH_SOURCE[0]}" ] && here="."
+if [ -f "$here/lock-sync-fix.sh" ]; then
+  FIXSCRIPT="$here/lock-sync-fix.sh"
+  if [ -f Justfile ]; then
+    while IFS= read -r jl; do
+      case "$jl" in "lock-sync-fix:"*) FIXRECIPE=1; break ;; esac
+    done < Justfile
+  fi
+fi
+
+"$AWK" -v lockfile="$LOCK" -v fixscript="$FIXSCRIPT" -v fixrecipe="$FIXRECIPE" "$PROG" "$LOCK" "${WORKFLOWS[@]}"
