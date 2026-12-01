@@ -9,7 +9,7 @@
 ;; Minted by provision-set from the languages detected here (idris2, zig).
 ;; Tools Guix does not package: idris2 (via pack). They come from mise, which this
 ;; shell provides:  guix shell -m manifest.scm -- mise install
-;; Canon: hyperpolymath/standards 3-practice/provisioning/PROVISIONING-STANDARD.adoc
+;; Canon: metadatastician/standards 3-practice/provisioning/PROVISIONING-STANDARD.adoc
 (specifications->manifest
  (list "git" "bash" "coreutils" "nss-certs" "just" "mise"
        "shellcheck" "chez-scheme" "gmp" "gcc-toolchain" "zig"))

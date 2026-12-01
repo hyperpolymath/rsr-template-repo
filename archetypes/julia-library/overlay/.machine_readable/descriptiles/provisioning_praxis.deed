@@ -13,7 +13,7 @@
 ;; but `Pkg.test()` (measured in every Julia repo minted from this template
 ;; before 2026-10-30). scripts/julia-quality.jl supplies them.
 ;;
-;; Canon: hyperpolymath/standards 3-practice/provisioning/PROVISIONING-STANDARD.adoc
+;; Canon: metadatastician/standards 3-practice/provisioning/PROVISIONING-STANDARD.adoc
 (praxis-deed
   :schema-version "1.0.0"
   :canonical-name "{{PROJECT_NAME}}-provisioning"

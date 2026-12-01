@@ -41,15 +41,15 @@ gh api --method PUT \
 `base.json`:: Canonical branch protection ruleset for the default branch (`~DEFAULT_BRANCH`).
 Enforces deleted-branch protection, linear history, squash merge, signatures and required
 status checks, without unsatisfiable coverage or deadlocking approval requirements.
-Sourced verbatim from `hyperpolymath/standards` `config/rulesets/base.json` (§7.3).
+Sourced verbatim from `metadatastician/standards` `config/rulesets/base.json` (§7.3).
 
 `branch-floor.json`:: The irreducible branch floor for the default branch: deletion and
 non-fast-forward protection only, with no bypass actors. This is the ruleset that keeps a
 branch recoverable when the richer `Base` ruleset is unavailable or has been removed.
-Sourced verbatim from `hyperpolymath/standards` `config/rulesets/branch-floor.json`.
+Sourced verbatim from `metadatastician/standards` `config/rulesets/branch-floor.json`.
 
 `require-signed-commits.json`:: Standalone, zero-bypass `required_signatures` on the default
-branch (D215). Every new repo is born with it. See `hyperpolymath/standards`
+branch (D215). Every new repo is born with it. See `metadatastician/standards`
 `docs/SIGNING-POLICY.adoc`. Sourced verbatim from `config/rulesets/require-signed-commits.json`.
 
 `require-linear-history.json`:: Standalone, zero-bypass `required_linear_history` (D216).

@@ -3,7 +3,7 @@
 = Formal Verification Proofs
 
 Which prover carries which obligation is set estate-wide by the proof policy,
-`3-practice/PROOF-POLICY.adoc` in `hyperpolymath/standards`. Read it there;
+`3-practice/PROOF-POLICY.adoc` in `metadatastician/standards`. Read it there;
 this page only maps it onto this directory.
 
 == Which prover for which obligation

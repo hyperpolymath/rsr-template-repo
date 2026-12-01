@@ -46,4 +46,4 @@ file may be created here.
 
 == Reference
 
-ADR-002 (methodology layer) in https://github.com/hyperpolymath/standards[hyperpolymath/standards]
+ADR-002 (methodology layer) in https://github.com/metadatastician/standards[metadatastician/standards]

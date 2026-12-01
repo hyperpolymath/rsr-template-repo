@@ -4,7 +4,7 @@
 #
 # validate-k9.sh — pre-push K9 check, through the canonical validator.
 #
-# One validator per family (hyperpolymath/standards,
+# One validator per family (metadatastician/standards,
 # docs/CONTRACTILE-DESCRIPTILE-VALIDATION.adoc): the grep checks that used to
 # live here were a second validator, and they accepted files that contract
 # v1.0.0 (D173) rejects. This runs 1-formats/k9/tools/k9-validate.sh from a
@@ -14,7 +14,7 @@
 #
 # Environment variables:
 #   INPUT_PATH     — Repository to check (default: .)
-#   STANDARDS_DIR  — A hyperpolymath/standards checkout
+#   STANDARDS_DIR  — A metadatastician/standards checkout
 #                    (default: ../standards beside the repository)
 #
 # Exit codes:

@@ -4,7 +4,7 @@
 #
 # validate-deed.sh — pre-push deed check, through the canonical linter.
 #
-# One validator per family (hyperpolymath/standards,
+# One validator per family (metadatastician/standards,
 # docs/CONTRACTILE-DESCRIPTILE-VALIDATION.adoc): the grep checks that used to
 # live here were a second validator. This runs 1-formats/deed/tools/deed_lint.js
 # (Bun) from a standards checkout over the tracked .deed files, as the
@@ -23,7 +23,7 @@
 #
 # Environment variables:
 #   INPUT_PATH     — Repository to check (default: .)
-#   STANDARDS_DIR  — A hyperpolymath/standards checkout
+#   STANDARDS_DIR  — A metadatastician/standards checkout
 #                    (default: ../standards beside the repository)
 #   A2ML_BASE      — Ref whose ledger this one may not grow beyond (optional)
 #

@@ -13,7 +13,7 @@ few, deliberately blunt, and meant to be applied — not admired.
 These principles are the human-readable home of the *Doctrine* that the estate
 arrival-pack projects into every repository's `CLAUDE.md`. The Doctrine list is
 the terse machine-facing summary; this file is the reasoning behind it. Where the
-two differ, the canon (`hyperpolymath/standards`) and the owner's `manifesto`
+two differ, the canon (`metadatastician/standards`) and the owner's `manifesto`
 prevail.
 
 == The load-bearing four
@@ -113,6 +113,6 @@ boundaries are real; and equivalence as identity.
 == Status
 
 * *Licence:* CC-BY-SA-4.0 (documentation).
-* *Canon:* `hyperpolymath/standards` is the source of truth for these principles;
+* *Canon:* `metadatastician/standards` is the source of truth for these principles;
   `hyperpolymath/manifesto` states the doctrine in the owner's voice. This file
   operationalises them for the RSR template and its descendants.

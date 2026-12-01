@@ -303,7 +303,7 @@ hardGateComplete fs wm (c :: cs) (Soft h rest) =
 -- ── Worked example (the template's real must.anchor-clause witness) ─────────
 
 exampleFacts : List Fact
-exampleFacts = [ MkFact "anchor.authority" "hyperpolymath/standards" True ]
+exampleFacts = [ MkFact "anchor.authority" "metadatastician/standards" True ]
 
 exampleMap : WMap
 exampleMap = [ ("must.anchor-clause", Descriptile [MkSpec "anchor.authority" Present]) ]

@@ -115,7 +115,7 @@ render() {
 # The toolchain for this repository (${LANGS}). Rendered at mint by
 # scripts/render-mise.sh from the languages the tree declares; the language→tool
 # table is build/just/provision-lib.sh's, ${DOCTOR_NOTE} ${LOCK_NOTE}
-# Canon: hyperpolymath/standards 3-practice/provisioning (TRUST-DEFAULTS §toolchain).
+# Canon: metadatastician/standards 3-practice/provisioning (TRUST-DEFAULTS §toolchain).
 # Estate policy: no python, node/npm/yarn, make or nix here. JavaScript runs
 # Bun > Deno > pnpm from one package.json (LANGUAGE-POLICY §1.4).
 #
