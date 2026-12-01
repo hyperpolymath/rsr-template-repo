@@ -26,8 +26,8 @@
 #
 # It fires only when one of the workflows named under `workflow_run` COMPLETES; it no longer fires
 # on `in_progress`, and no longer on every workflow (`"**"`). The list is exactly the workflows that
-# carry a check in this repository's profile (proven-cicd-and-workflows/profiles/ci-gate/
-# hyperpolymath/rsr-template-repo.json at the pin below), matched by workflow `name:`. `"**"` plus
+# carry a check in this repository's profile (proven-cicd-and-workflows/
+# profiles/ci-gate/<owner>/<repo>.json at the pin below), matched by workflow `name:`. `"**"` plus
 # `in_progress` spawned one gate run per start and per finish of every workflow, which flooded the
 # installation API rate limit. Trade-off: a rerun no longer flips a stale success to pending at its
 # start; the next `completed` or the 15-minute sweep corrects it (docs/CI-GATE.adoc, "Residual limit").
