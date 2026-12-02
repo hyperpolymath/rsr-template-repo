@@ -187,8 +187,12 @@ jobs:
         run: bash tests/workflows/rhodibot_canary_test.sh
       - name: Non-interactive mint resolves every prompt from the environment
         run: bash tests/workflows/non_interactive_mint_test.sh
-      - name: Mint refuses before writing when nickel or a KYAML yq is missing
+      - name: Mint refuses before writing when just, nickel or a KYAML yq is missing or too old
         run: bash tests/workflows/mint_tools_preflight_test.sh
+      - name: Mint removes :removed-at-mint documents before the map is regenerated
+        run: bash tests/workflows/deed_removed_at_mint_test.sh
+      - name: Mint rewrites no gate file (tamper guard stays quiet on a new repo)
+        run: bash tests/workflows/gate_files_mint_neutral_test.sh
       # repo-init recorded the CHILD's own HEAD as the template commit whenever
       # a repo was created with "Use this template" (metadatastician/lintel).
       - name: Template pin resolves by tree equality (controls)

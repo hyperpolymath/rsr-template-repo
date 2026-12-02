@@ -1109,6 +1109,20 @@ repo-init archetype="":
     # two seds that named rsr-template-repo_chora.deed silently no-opped there.
     DEED_IN="$(bash scripts/deed-field.sh --find .)" \
         || { echo "Error: the tree must carry exactly one *_chora.deed at its root."; exit 1; }
+    # Documents the deed registers as `:removed-at-mint #t` are template-only
+    # pages (PLACEHOLDERS.adoc). The mint deletes them itself, with the other
+    # template-only paths below, and records them in (variant (paths :removed)).
+    # It used to tell the user to `rm` one by hand AFTER the mint, which changed
+    # docs/architecture/REPOSITORY-MAP.adoc under a map the mint had already
+    # written, so estate-rules failed on a fresh repo's first PR
+    # (consent-aware-inspector#1). Invariant for any form that emits a repo: no
+    # generated file is left stale (docs/status/ROADMAP.adoc, Scaffoldia).
+    MINT_DOC_REMOVES=()
+    while IFS= read -r _gone; do
+        [ -n "$_gone" ] || continue
+        MINT_DOC_REMOVES+=("$_gone")
+        MINT_REMOVES+=("$_gone")
+    done < <(bash scripts/deed-removed-at-mint.sh "$DEED_IN")
     sed -i -e "s|\[YOUR-REPO-NAME\]|$(sed_rhs "${PROJECT_NAME}")|g" -e "s|\[YOUR-NAME/ORG\]|$(sed_rhs "${OWNER}")|g" "$DEED_IN"
 
     # --- Instruction-block pass --------------------------------------------
@@ -1646,6 +1660,10 @@ repo-init archetype="":
     # (same reason build/templates is removed above).
     rm -rf archetypes
     rm -rf build/docs-seed          # template-only; its content now lives in docs/
+    for _gone in ${MINT_DOC_REMOVES[@]+"${MINT_DOC_REMOVES[@]}"}; do
+        rm -f -- "$_gone"
+        echo "  removed:     $_gone (deed :removed-at-mint #t)"
+    done
     # Its SD022 exemption goes with it: a child keeping an exemption for a path
     # it does not have fails check-hypatia-ignore.sh (stale exemption). The
     # block runs from its section header to the entry, plus the blank after.
@@ -2048,7 +2066,9 @@ repo-init archetype="":
     echo ""
     echo "Done! Mint complete. Remaining Forge stages (ADR-0003):"
     echo "  1. Review changes: git diff"
-    echo "  2. Remove template cruft: rm .machine_readable/ai/PLACEHOLDERS.adoc"
+    echo "  2. Template-only pages the deed marks :removed-at-mint (PLACEHOLDERS.adoc) are"
+    echo "     already removed, and docs/architecture/REPOSITORY-MAP.adoc regenerated: nothing"
+    echo "     to delete by hand. Re-run 'just repo-map' after any later change to the tree."
     echo "  3. Customize README.adoc; then: grep -rn UNASSIGNED . for what still needs you"
     echo "  4. PROVISION — actually run your build and test commands and watch"
     echo "     them pass (echoed advice is not provisioning)."
