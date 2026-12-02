@@ -50,6 +50,7 @@ Replace this section with a description of *your* project once initialised.
 # 1. Create a repo from this template (or clone it), then from the repo root:
 mise trust                    # allow this repository's mise.toml (needed without a TTY)
 mise install                  # the toolchain, including the yq repo-init needs
+mise exec -- bash scripts/check-mint-tools.sh   # names a missing or too-old tool; just >= 1.42.0
 mise exec -- just repo-init   # interactive bootstrap: fills every {{PLACEHOLDER}}
 
 # 2. See the available tasks:

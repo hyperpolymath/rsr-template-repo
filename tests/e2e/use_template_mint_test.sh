@@ -745,6 +745,43 @@ if grep -qF 'map-staleness-control.txt' "$SM/docs/architecture/REPOSITORY-MAP.ad
 fi
 pass "the committed map is fresh (the index-mode control reproduces lintel's stale map)"
 
+# ── Mint-time invariants (any form that emits a repo must keep them) ────────
+# (consent-aware-inspector#1, #2; Scaffoldia's emitter carries the same two.)
+# 1. No stale generated file. The deed marks PLACEHOLDERS.adoc
+#    `:removed-at-mint #t`; the mint used to tell the user to `rm` it AFTER
+#    writing the map, so the first PR changed the map and estate-rules failed.
+#    The mint removes it itself and the map above is already fresh without it.
+[ ! -e "$C/.machine_readable/ai/PLACEHOLDERS.adoc" ] \
+    || fail 'the mint left a :removed-at-mint #t document in the child'
+if grep -qF 'PLACEHOLDERS.adoc' "$C/docs/architecture/REPOSITORY-MAP.adoc"; then
+    fail 'the minted map still lists the removed PLACEHOLDERS.adoc'
+fi
+if grep -q 'rm .machine_readable/ai/PLACEHOLDERS.adoc' "$work/mint.log"; then
+    fail 'the mint still tells the user to delete PLACEHOLDERS.adoc by hand'
+fi
+grep -q 'removed:.*PLACEHOLDERS.adoc' "$work/mint.log" || fail 'the mint did not say it removed PLACEHOLDERS.adoc'
+# Negative control: with the file back, the map regenerates differently, so the
+# freshness check above is not vacuous (this is the old, manual-rm state).
+mkdir -p "$C/.machine_readable/ai"
+g -C "$T" show "$T_COMMIT:.machine_readable/ai/PLACEHOLDERS.adoc" > "$C/.machine_readable/ai/PLACEHOLDERS.adoc"
+(cd "$C" && bash scripts/gen-repo-map.sh --worktree . >/dev/null)
+if g -C "$C" diff --quiet -- docs/architecture/REPOSITORY-MAP.adoc; then
+    fail 'control: restoring the removed page did not change the map; the staleness check is vacuous'
+fi
+rm "$C/.machine_readable/ai/PLACEHOLDERS.adoc"
+(cd "$C" && bash scripts/gen-repo-map.sh --worktree . >/dev/null)
+g -C "$C" diff --quiet -- docs/architecture/REPOSITORY-MAP.adoc \
+    || fail 'fixture: the map did not return to the committed state'
+pass "(f) the mint removes :removed-at-mint #t documents itself; the committed map is fresh without the manual rm"
+# 2. No rewrite of gate files. They are guarded (ci-gate-tamper-guard-caller.yml
+#    demands an owner-only label on any change), so a mint that rewrote one
+#    made every new repo's first PR need that label. Byte-identical to the template.
+for gf in .github/workflows/ci-gate.yml .github/workflows/ci-gate-tamper-guard-caller.yml scripts/check-required-contexts.sh; do
+    [ -f "$T/$gf" ] || fail "fixture: the template has no $gf"
+    cmp -s "$T/$gf" "$C/$gf" || { diff "$T/$gf" "$C/$gf" | head -10 >&2; fail "the mint rewrote the gate file $gf"; }
+done
+pass "(g) gate files are byte-identical to the template's after a mint"
+
 (cd "$C" && env -u GITHUB_REPOSITORY bash scripts/check-no-placeholders.sh .) > "$work/ph.log" 2>&1 \
     || { cat "$work/ph.log" >&2; fail 'the minted child fails its own placeholder gate'; }
 pass "the minted child passes its own placeholder gate"
