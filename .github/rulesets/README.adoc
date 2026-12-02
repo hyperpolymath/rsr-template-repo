@@ -81,10 +81,28 @@ gh api "/repos/{owner}/{repo}/rulesets" --jq '.[] | "\(.id)\t\(.name)\t\(.enforc
 |===
 | Live ruleset | Enforcement | Target | Rules reported by the API
 
+| `Branch-Floor` (`27372839`) | active | branch | deletion, non-fast-forward, required signatures, pull request (0 approvals), `required_status_checks` with an *empty* context list
 | `Require-Linear-History` (`24258228`) | active | branch | `required_linear_history`
 | `Secret-Scan-Floor` (`24309812`) | active | branch | *none* — `rules: []`
 | `Immutable-Tags` (`22959911`) | active | tag | creation, deletion, non-fast-forward, update, required signatures
 |===
+
+[IMPORTANT]
+====
+Measured 2026-12-02. `Branch-Floor` (`27372839`) has been mounted since
+2026-11-16 (last changed 2026-11-29), so the 2026-11-08 notes below that say it
+is not mounted, and that nothing supplies `deletion` or `non_fast_forward`, are
+out of date. It carries one bypass actor, not zero.
+
+Its `required_status_checks` rule has an *empty* context list, and
+`GET /rules/branches/main` lists no required context. So `main` requires no
+status check at all, although `ci-gate.yml` posts `CI/gate` on every head
+(the estate's interim gate, which `hyperpolymath/mathesis` requires). An empty
+`required_status_checks` rule is a vacuous gate: it reads as protected and
+requires nothing. Adding `CI/gate` as the required context is an owner action
+on the live ruleset (owner ruling 2026-12-02). Until then this is a recorded
+departure, not the intended state.
+====
 
 [IMPORTANT]
 ====
