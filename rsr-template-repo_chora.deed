@@ -500,12 +500,12 @@
     ; Declares how agents should approach work in this repository.
     ; Read at session start by any AI agent (Claude, Gemini, Copilot, etc.)
     ;
-    ; Reference: ADR-002 (methodology layer) in metadatastician/standards
+    ; Reference: ADR-012 (methodology layer, formerly ADR-002) in metadatastician/standards
     (methodology
       (metadata
         :version "1.0.0"
         :last-updated "{{CURRENT_DATE}}"
-        :spec "https://github.com/metadatastician/standards/blob/main/1-formats/a2ml/agentic/docs/ADR-002-methodology-layer.adoc")
+        :spec "https://github.com/metadatastician/standards/blob/main/docs/decisions/ADR-012-methodology-layer.adoc")
       ; ============================================================================
       ; MODE SELECTION
       ; ============================================================================
@@ -602,7 +602,7 @@
     ; Updated at the end of each AI agent session.
     ; Persists what was visited, what was skipped, and what has MUSTs.
     ;
-    ; Reference: ADR-002 (methodology layer) in metadatastician/standards
+    ; Reference: ADR-012 (methodology layer, formerly ADR-002) in metadatastician/standards
     (coverage
       (metadata
         :version "1.0.0"
@@ -620,7 +620,7 @@
     ; Things found but not fixed. Carried between sessions.
     ; Becomes the next session's Phase 0 input.
     ;
-    ; Reference: ADR-002 (methodology layer) in metadatastician/standards
+    ; Reference: ADR-012 (methodology layer, formerly ADR-002) in metadatastician/standards
     (debt
       (metadata
         :version "1.0.0"
