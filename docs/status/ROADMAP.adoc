@@ -18,6 +18,41 @@ version is 0.1.0 (`Justfile`, `CITATION.cff`, tag `v0.1.0`, deed
 
 == Milestones
 
+=== 2026-12-01 — mint fixes from consent-aware-inspector; Scaffoldia transition noted
+
+Direction (owner): the estate is moving to hyperpolymath *Scaffoldia* as the repo
+designer, with this template as one of the forms Scaffoldia emits. Nothing is
+renamed and Scaffoldia itself is not edited here. This repository stays what the
+deed says it is (`(ecosystem :not …)` still lists Scaffoldia as a thing this
+template is not): the template is the *form*; Scaffoldia is the *designer* that
+emits it. Until Scaffoldia's emitter exists, `just repo-init` is the emitter, so
+what it must guarantee is written down as invariants an emitted form has to keep.
+
+Mint-time invariants (any form that emits a repo, this recipe or Scaffoldia's
+emitter, must keep these):
+
+. *No stale generated file.* A document the deed marks `:removed-at-mint #t` is
+  removed by the mint itself, then `docs/architecture/REPOSITORY-MAP.adoc` and
+  the arrival pack are regenerated, so a fresh repo's first PR does not fail
+  estate-rules on a stale map. The mint no longer asks the user to `rm` anything
+  that changes a generated file afterwards
+  (`scripts/deed-removed-at-mint.sh`; `tests/workflows/deed_removed_at_mint_test.sh`,
+  `tests/e2e/use_template_mint_test.sh` (f)).
+. *No rewrite of gate files.* Gate files carry no repository-specific text
+  (`ci-gate.yml` says `profiles/ci-gate/<owner>/<repo>.json`), so the self-name
+  pass leaves them byte-identical and the tamper guard does not demand the
+  owner-only `gate-change-approved` label on a new repo's first PR
+  (`tests/workflows/gate_files_mint_neutral_test.sh`; e2e (g)).
+. *Tool floors are checked early, with a message.* `scripts/check-mint-tools.sh`
+  names a `just` below 1.42.0 (read from `build/just/provision.just`); Ubuntu's apt
+  `just` 1.21 cannot parse the Justfile at all, so run the script directly first
+  (`mint_tools_preflight_test.sh`).
+
+Open for the owner: the tamper guard's full file list lives in
+`proven-cicd-and-workflows`, not here. The local test covers the shapes this
+repository documents (`ci-gate*.yml`, `scripts/check-required-contexts.sh`); if
+the suite protects more paths, add them to the test.
+
 === 2026-11-26 — proven swap, sweep 1 begun
 
 Direction (hub of hubs): swap this template's CI/CD for reusable workflows from
