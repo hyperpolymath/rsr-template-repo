@@ -2063,6 +2063,40 @@ repo-init archetype="":
     echo "Running OpenSSF compliance verification..."
     just verify
 
+    # ── CI-gate profile (owner ruling 2026-12-01, "Mint emits both") ─────────
+    # A repository's required-check list lives in two places kept equal by a
+    # drift gate: the `(ci-gate …)` clause of its deed, and the suite profile
+    # profiles/ci-gate/<owner>/<repo>.json in hyperpolymath/proven-cicd-and-
+    # workflows, which the suite's reusable ci-gate.yml reads at the commit pinned
+    # in .github/workflows/ci-gate.yml. The deed already carries the TEMPLATE'S
+    # own clause: the mint copies the tree as it stands and nothing above
+    # strips or rewrites a clause by name, so the new repo starts with the
+    # template's checks. This step asserts that, then writes the matching
+    # profile to the UNTRACKED, gitignored build/ci-gate-profile/<owner>/<repo>.json
+    # through scripts/ci-gate-drift.sh emit, which runs deed_lint.js
+    # --ci-gate-profile (the one emitter Scaffoldia must also call) and
+    # validates the file. The mint never touches the suite: a person submits
+    # the file, and until it is merged and the pin bumped CI/gate fails closed.
+    # Runs after the replay exit above: the profile is derived and untracked, so
+    # the drift replay (scripts/check-mint-drift.sh) has nothing to diff.
+    # Needs bun, jq and curl, or CI_GATE_DEED_LINT for an offline mint
+    # (scripts/check-mint-tools.sh refuses before anything is written).
+    echo ""
+    echo "── CI gate profile ──────────────────────────────"
+    if ! bash scripts/deed-field.sh --has "$DEED_OUT" ci-gate; then
+        echo "ERROR: $DEED_OUT carries no (ci-gate …) clause, so there is nothing to emit." >&2
+        echo "       The template's deed has one and the mint copies it as it stands; a" >&2
+        echo "       step that dropped it is the defect. See .github/workflows/README.adoc." >&2
+        exit 1
+    fi
+    if ! CI_GATE_REPOSITORY="${OWNER}/${REPO}" CI_GATE_DEED="$DEED_OUT" \
+            bash scripts/ci-gate-drift.sh emit --out "build/ci-gate-profile/${OWNER}/${REPO}.json"; then
+        echo "ERROR: the CI-gate profile was not written, so the suite has nothing to receive." >&2
+        echo "       Offline? Point CI_GATE_DEED_LINT at a deed_lint.js and re-run:" >&2
+        echo "         CI_GATE_REPOSITORY=${OWNER}/${REPO} bash scripts/ci-gate-drift.sh emit --out build/ci-gate-profile/${OWNER}/${REPO}.json" >&2
+        exit 1
+    fi
+
     echo ""
     echo "Done! Mint complete. Remaining Forge stages (ADR-0003):"
     echo "  1. Review changes: git diff"
@@ -2091,3 +2125,5 @@ repo-init archetype="":
     echo "     this mint from (provenance) and (mint-answers) and diffs the result:"
     echo "       scripts/check-template-conformance.sh"
     echo "       scripts/check-variant-drift.sh <template-checkout>"
+    echo "  9. CI GATE — submit build/ci-gate-profile/${OWNER}/${REPO}.json to the suite (the steps"
+    echo "     are printed above); until it is merged and the pin bumped, CI/gate fails closed."

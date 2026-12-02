@@ -10,6 +10,17 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **The deed carries the CI-gate required-check list; the mint emits the suite profile; a drift gate keeps them equal (stage 1; owner ruling 2026-12-01, "Mint emits both").**
+  `rsr-template-repo_chora.deed` gains a `(ci-gate (check :job … :workflow …) …)` clause with the 14 checks of
+  the suite profile at the pinned commit (byte-identical when emitted). `scripts/ci-gate-drift.sh` is the one helper:
+  `check` (run by `just ci-gate-drift` and the new `ci-gate-drift.yml`) fails closed unless the clause equals the profile at
+  the commit that both `ci-gate.yml` jobs pin; `emit` writes the JCS profile through `deed_lint.js --ci-gate-profile` (fetched
+  at a pinned standards commit and verified by SHA-256; the pin is an unmerged standards commit, to be bumped on merge).
+  `just repo-init` ends by writing `build/ci-gate-profile/<owner>/<repo>.json` (gitignored) and printing the submission
+  steps; until the suite carries that profile, `CI/gate` fails closed. The mint now needs bun, jq and curl
+  (`scripts/check-mint-tools.sh` refuses before writing), and `estate-rules.yml` installs Bun before its first mint.
+  Tests: `tests/workflows/ci_gate_drift_test.sh`, a preflight control, and `tests/e2e/use_template_mint_test.sh` (c2).
+  Stage 2 (the suite runs the comparator) is not part of this. Docs: `.github/workflows/README.adoc`.
 * **`just upgrade`: the update half of the mint (draft, proposal-backed).** `scripts/upgrade-mint.sh`
   replays a minted repo's own mint at its recorded pin (base) and at a newer template commit
   (theirs) and three-way-merges both into the repo. Dry run by default; `--apply` makes one

@@ -228,3 +228,14 @@ validate-ai-install:
 # Full validation suite
 validate: validate-rsr validate-state validate-ai-install
     @echo "All validations passed!"
+
+# CI gate drift (stage 1). The deed's (ci-gate …) clause must equal this repo's
+# suite profile at the commit pinned in .github/workflows/ci-gate.yml. It fails
+# closed (a missing profile, no clause, two pins or any difference). Needs bun,
+# curl and network; offline, set CI_GATE_PROFILE_FILE and CI_GATE_DEED_LINT to
+# local files. The same script as .github/workflows/ci-gate-drift.yml; the prose
+# is in .github/workflows/README.adoc, "Mint emission and drift (stage 1)".
+
+# Fail unless the deed's (ci-gate …) clause equals the suite profile at the pinned commit
+ci-gate-drift:
+    bash scripts/ci-gate-drift.sh check

@@ -403,17 +403,47 @@ pass "(b) the four template-machinery tests are byte-identical and pass in the c
 # ── (c) nothing outside the repository's own files changed ──────────────────
 [ "$(cd "$C" && printf '%s\n' "$IGN_LIST" | xargs -d '\n' sha256sum)" = "$IGN_BEFORE" ] \
     || fail 'the mint changed git-ignored files'
-# The one ignored file the mint may CREATE is the arrival pack's declared
+# The ignored files the mint may CREATE are the arrival pack's declared
 # build artefact (.gitignore, arrival-pack/README.adoc), which `just claude-md`
-# writes on every run. Any other new ignored file is a write outside the repo.
+# writes on every run, and the CI-gate profile for the owner to submit to the suite
+# (build/ci-gate-profile/<owner>/<repo>.json, checked in (c2)). Any other new
+# ignored file is a write outside the repo.
 new_ignored=$(comm -13 <(printf '%s\n' "$IGN_LIST") <(ignored_list) \
-    | grep -vxF .machine_readable/arrival-pack/claude-md-data.json || true)
+    | grep -vxF -e .machine_readable/arrival-pack/claude-md-data.json -e build/ci-gate-profile/example-owner/mint-check.json || true)
 [ -z "$new_ignored" ] || { echo "$new_ignored" >&2; fail 'the mint created files outside the repository'; }
 if grep -q 'TEMPLATE INSTRUCTIONS' "$C/mint-probe.md"; then fail 'probe: the strip pass skipped a repository file'; fi
 if grep -qF "$TEMPLATE_REPO" "$C/mint-probe.md"; then fail 'probe: the self-name pass skipped a repository file'; fi
 if grep -qF "${LB}OWNER${RB}" "$C/mint-probe.md"; then fail 'probe: the substitution pass skipped a repository file'; fi
 # The probe stays: it was a repository file at mint, so the map lists it.
-pass "(c) ignored files are byte-identical, none created but the arrival-pack artefact; the same content in a repository file was rewritten"
+pass "(c) ignored files are byte-identical, none created but the arrival-pack artefact and the CI-gate profile; the same content in a repository file was rewritten"
+
+# ── (c2) the mint emits the CI-gate profile, untracked, and says how to submit it
+# Owner ruling 2026-12-01 ("Mint emits both"): the child's deed carries the
+# template's (ci-gate …) clause, and the mint writes the matching suite profile
+# to the gitignored build/ci-gate-profile/<owner>/<repo>.json and prints the
+# submission steps. The profile must be JCS, name the CHILD, and equal the clause.
+PROFILE="$C/build/ci-gate-profile/example-owner/mint-check.json"
+[ -f "$PROFILE" ] || fail 'the mint wrote no build/ci-gate-profile/example-owner/mint-check.json'
+g -C "$C" check-ignore -q build/ci-gate-profile/example-owner/mint-check.json || fail 'the emitted profile is not gitignored'
+[ -z "$(g -C "$C" ls-files build/ci-gate-profile)" ] || fail 'the emitted profile is tracked'
+[ "$(jq -r .repository "$PROFILE")" = example-owner/mint-check ] || fail "the profile names $(jq -r .repository "$PROFILE"), not the child"
+jq -cS . "$PROFILE" | cmp -s - "$PROFILE" || fail 'the emitted profile is not JCS'
+bash "$C/scripts/deed-field.sh" --has "$DEED" ci-gate || fail 'the child deed lost the (ci-gate …) clause'
+[ "$(jq '.checks | length' "$PROFILE")" = "$(grep -c '^    (check :job' "$C/mint-check_chora.deed")" ] \
+    || fail 'the profile and the deed clause hold a different number of checks'
+(cd "$C" && CI_GATE_REPOSITORY=example-owner/mint-check CI_GATE_PROFILE_FILE="$PROFILE" \
+    bash scripts/ci-gate-drift.sh check) > "$work/ci-gate-drift.log" 2>&1 \
+    || { cat "$work/ci-gate-drift.log" >&2; fail 'the drift check fails on the emitted profile of a fresh mint'; }
+grep -q 'bash scripts/validate-ci-gate-profile.sh profiles/ci-gate/example-owner/mint-check.json example-owner/mint-check' "$work/mint.log" \
+    || fail 'the mint did not print the submission steps'
+grep -q 'CI/gate FAILS CLOSED' "$work/mint.log" || fail 'the mint did not say that CI/gate fails closed until the profile is merged'
+# Negative control: the check must be able to fail on this child.
+awk '$0 == "  (ci-gate" { skip = 1 } skip { if ($0 ~ /\)\)$/) skip = 0; next } { print }' "$DEED" > "$work/child-noclause.deed"
+if (cd "$C" && CI_GATE_REPOSITORY=example-owner/mint-check CI_GATE_PROFILE_FILE="$PROFILE" CI_GATE_DEED="$work/child-noclause.deed" \
+        bash scripts/ci-gate-drift.sh check) >/dev/null 2>&1; then
+    fail 'control: the drift check passed on a deed with no (ci-gate …) clause'
+fi
+pass "(c2) the mint emitted a JCS profile for the child, gitignored and equal to the clause; steps printed; the drift check passes on it and fails with no clause"
 
 # ── (d) the drift gate replays the mint, and a fresh mint is green ──────────
 grep -q 'arm the drift gate' "$work/mint.log" || fail 'repo-init does not recommend arming the drift gate'
