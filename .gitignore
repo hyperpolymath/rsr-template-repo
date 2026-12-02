@@ -118,6 +118,11 @@ dist/
 # writes compiled .ttc/.ttm under build/ttc/; these are generated artifacts.
 /build/ttc/
 
+# The CI-gate profile the mint emits for the owner to submit to the suite
+# (scripts/ci-gate-drift.sh emit, .github/workflows/README.adoc). The committed copy lives in
+# hyperpolymath/proven-cicd-and-workflows, so this one stays untracked.
+/build/ci-gate-profile/
+
 # Arrival-pack build artifact (regenerated from deed)
 .machine_readable/arrival-pack/claude-md-data.json
 

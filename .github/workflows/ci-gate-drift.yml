@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MPL-2.0
+# CI gate drift, stage 1 (owner ruling 2026-12-01, "Mint emits both").
+#
+# The repository's required-check list lives in two places: the suite profile
+# profiles/ci-gate/<owner>/<repo>.json in hyperpolymath/proven-cicd-and-workflows,
+# read at the commit pinned in ci-gate.yml, and the `(ci-gate …)` clause of the
+# repo deed. This workflow fails when they differ. Stage 2 (later, after every
+# repository with a suite profile carries the clause) moves the comparison into
+# the suite's own ci-gate.yml; until then it is run here and, from the same
+# script, by `just ci-gate-drift`: scripts/ci-gate-drift.sh. Docs: .github/workflows/README.adoc.
+#
+# It fails closed: a missing profile (404 at the pinned commit), a deed with no
+# clause, two different pins in ci-gate.yml, or any difference is a red check.
+#
+# This workflow's own check is deliberately NOT in the deed clause or the suite
+# profile. Adding it there needs a suite profile change first (and a pin bump),
+# so it is a stage-2 step; until then it is a visible check that no ruleset
+# requires. deed_lint.js is fetched at a pinned standards commit and verified by
+# SHA-256 inside the script (see its header: the pin is an unmerged standards
+# commit and must be bumped once that pull request merges).
+#
+# No `paths:` filter, on purpose: a filtered workflow never reports on the pull
+# requests that miss the filter. No secrets: GITHUB_TOKEN is not used.
+name: CI gate drift
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci-gate-drift:
+    name: ci-gate deed clause equals suite profile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.2"
+      # Prove the instrument works before trusting its reading: pin extraction,
+      # a mismatched pin, a missing clause and a drifting profile must all fail.
+      - name: Drift check self-test (offline controls)
+        run: bash tests/workflows/ci_gate_drift_test.sh
+      - name: Deed clause equals the suite profile at the pinned commit
+        run: bash scripts/ci-gate-drift.sh check

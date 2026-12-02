@@ -6,9 +6,11 @@
 # mint needs later is missing.
 #
 # `just repo-init` rewrites the tree first (archetype overlay, prune, the
-# placeholder sed pass) and only then reaches two tools:
+# placeholder sed pass) and only then reaches these tools:
 #   * a KYAML-capable mikefarah yq, for scripts/format-container-kyaml.sh;
 #   * nickel, for .machine_readable/arrival-pack/generate.sh (`nickel export`).
+#   * bun and jq (and curl, or CI_GATE_DEED_LINT) for the CI-gate profile the mint
+#     emits at its end (scripts/ci-gate-drift.sh emit).
 # Without this check a missing tool stopped the mint after 100+ files were
 # already rewritten. This reads and writes nothing.
 #
@@ -59,6 +61,20 @@ if [ -f .machine_readable/arrival-pack/generate.sh ]; then
     if ! command -v nickel >/dev/null 2>&1 || ! nickel --version >/dev/null 2>&1; then
         v="$(pin nickel .devcontainer/Containerfile 'ARG NICKEL_VERSION=([0-9.]+)')"
         missing+=("nickel: required by .machine_readable/arrival-pack/generate.sh (\`nickel export\`); pinned version ${v:-unknown}. mise.toml does not provide it: install the pinned Nickel release (see .devcontainer/Containerfile and the 'Install verified Nickel' step in .github/workflows/estate-rules.yml)")
+    fi
+fi
+
+# (c) the CI-gate profile the mint emits (scripts/ci-gate-drift.sh emit): bun
+# runs deed_lint.js, jq validates the file, curl fetches the pinned deed_lint.js
+# unless CI_GATE_DEED_LINT names a local one (an offline mint).
+if [ -f scripts/ci-gate-drift.sh ]; then
+    for t in bun jq; do
+        if ! command -v "$t" >/dev/null 2>&1; then
+            missing+=("$t: required to emit the CI-gate profile (scripts/ci-gate-drift.sh emit, .github/workflows/README.adoc); install it (Bun: see the 'Install verified Bun' step in .github/workflows/estate-rules.yml); mise.toml does not provide it")
+        fi
+    done
+    if [ -z "${CI_GATE_DEED_LINT:-}" ] && ! command -v curl >/dev/null 2>&1; then
+        missing+=("curl: required to fetch the pinned deed_lint.js for the CI-gate profile; or set CI_GATE_DEED_LINT to a local deed_lint.js")
     fi
 fi
 

@@ -70,6 +70,26 @@ if [ "$st" -ne 0 ] && grep -q '  - yq' <<<"$out" && grep -q '  - nickel' <<<"$ou
 out="$(check "$work/good")"; st=$?
 if [ "$st" -eq 0 ]; then ok "both present: accepted"; else bad "both present: expected exit 0 (got $st): $out"; fi
 
+
+# The CI-gate profile step (scripts/ci-gate-drift.sh emit) needs bun and jq, and
+# curl unless CI_GATE_DEED_LINT is set. Same base PATH, minus the tool under test.
+nobase() { # nobase TOOL -> dir of the base PATH without TOOL
+    local d="$work/no-$1"; mkdir -p "$d"
+    for f in "$base"/*; do [ "${f##*/}" = "$1" ] || ln -s "$(readlink "$f")" "$d/${f##*/}" 2>/dev/null; done
+    printf '%s' "$d"
+}
+if [ -f "$repo/scripts/ci-gate-drift.sh" ]; then
+    for t in bun jq; do
+        nb="$(nobase "$t")"
+        out="$(PATH="$work/good:$nb" bash "$repo/scripts/check-mint-tools.sh" "$repo" 2>&1)"; st=$?
+        if [ "$st" -ne 0 ] && grep -q "  - $t:" <<<"$out" && ! grep -q '  - yq' <<<"$out"; then ok "no $t: refused, $t named (CI-gate profile)"; else bad "no $t: expected exit 1 naming $t only (got $st): $out"; fi
+    done
+    nb="$(nobase curl)"
+    out="$(PATH="$work/good:$nb" bash "$repo/scripts/check-mint-tools.sh" "$repo" 2>&1)"; st=$?
+    if [ "$st" -ne 0 ] && grep -q '  - curl:' <<<"$out"; then ok "no curl: refused, curl named"; else bad "no curl: expected exit 1 naming curl (got $st): $out"; fi
+    out="$(CI_GATE_DEED_LINT=/dev/null PATH="$work/good:$nb" bash "$repo/scripts/check-mint-tools.sh" "$repo" 2>&1)"; st=$?
+    if [ "$st" -eq 0 ]; then ok "no curl but CI_GATE_DEED_LINT set (offline mint): accepted"; else bad "offline mint: expected exit 0 (got $st): $out"; fi
+fi
 # 5. The real recipe, with neither tool, must stop with the tree untouched.
 cd "$repo" || exit 1
 if [ ! -f build/templates/identity.deed.in ]; then

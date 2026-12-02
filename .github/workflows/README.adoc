@@ -157,6 +157,107 @@ after the newest commit, and only a repository admin's label counts.
   same leaf record for the suite). It is not yet a required context; listing
   `guard / check` in the suite's profile is a later round, once the guard is on the default branch.
 
+== Mint emission and drift (stage 1)
+
+Owner ruling 2026-12-01, "Mint emits both". A repository's CI-gate required-check
+list lives in two places, and a drift gate keeps them equal:
+
+. the *suite profile* `profiles/ci-gate/<owner>/<repo>.json` in
+  hyperpolymath/proven-cicd-and-workflows, which the suite's `ci-gate.yml` reads at
+  the commit pinned in `.github/workflows/ci-gate.yml`; and
+. the *deed clause* `(ci-gate (check :job "<check-run display name>" :workflow
+  ".github/workflows/x.yml") …)` at the top level of `<repo>_chora.deed`.
+
+The clause's grammar and rules are in metadatastician/standards,
+`1-formats/deed/spec/CI-GATE-CLAUSE-SPEC.adoc` and `abnf/clauses/ci-gate.abnf`. The
+single implementation of its checks and of the profile emitter is that
+repository's `1-formats/deed/tools/deed_lint.js` (modes `--ci-gate`,
+`--ci-gate-profile` and `--ci-gate-drift`). Nothing here reimplements it.
+
+=== The template's clause
+
+`rsr-template-repo_chora.deed` carries the 14 checks of the suite's profile for this
+repository at the pinned commit. The profile emitted from the clause is
+byte-identical to the suite's committed file. The clause does not list this
+drift check's own job, `ci-gate-drift.yml`: listing it needs a change to the suite
+profile first and a pin bump after it, which is a stage-2 step. To change a
+check, change the suite profile, merge it, bump the pin, then change the clause in
+the same pull request as the bump (the check reads the profile at the pin, so it stays green until then).
+
+=== The drift check
+
+`.github/workflows/ci-gate-drift.yml` (pull requests, pushes to `main`, manual
+runs; `contents: read`) and `just ci-gate-drift` both run one script,
+`scripts/ci-gate-drift.sh check`. It:
+
+* reads the suite commit from the `uses:` lines of both the `gate` and the
+  `gate-pr` job in `ci-gate.yml`. Each must be a full 40-hex SHA and the two
+  must be the same one;
+* fetches `profiles/ci-gate/<owner>/<repo>.json` at that commit from
+  `raw.githubusercontent.com`. The repository is `GITHUB_REPOSITORY`, or the git
+  remote;
+* fetches `deed_lint.js` from metadatastician/standards at a pinned commit and
+  refuses to run it unless its SHA-256 matches, as `estate-rules.yml` does for
+  `kyaml-format.sh`. The pinned commit belongs to a standards pull request that
+  has not merged: bump `LINT_SHA` and `LINT_SHA256` in the script once it does;
+* runs `deed_lint.js --ci-gate-drift`, which passes only when the deed's clause and
+  the profile hold the same set of `{workflow, job}`.
+
+It fails closed. A 404 for the profile (the suite has none for this repository at
+the pin), a deed with no clause, two different pins, a pin that is a tag or a
+branch, a checksum mismatch, a missing tool and any difference are each a red
+check. Offline, `CI_GATE_PROFILE_FILE` names a local profile and
+`CI_GATE_DEED_LINT` a local `deed_lint.js`; the self-test
+`tests/workflows/ci_gate_drift_test.sh` uses both, plus a fake `curl`, and needs no
+network when a verified local `deed_lint.js` exists.
+
+=== What the mint does
+
+`just repo-init` copies the tree, so the new repository starts with the
+template's clause. At the end of the mint (after the replay exit, because the
+result is untracked) `build/just/repo-init.just`:
+
+. asserts that the deed carries a `(ci-gate …)` clause;
+. calls `scripts/ci-gate-drift.sh emit`, which runs
+  `deed_lint.js --ci-gate-profile`, checks the result with `jq` (members, sorted,
+  unique, JCS form) and writes it to `build/ci-gate-profile/<owner>/<repo>.json`.
+  That path is gitignored: the committed copy belongs to the suite;
+. prints the submission steps. Nothing is pushed and the suite is never touched.
+
+The steps, as printed:
+
+[source,bash]
+----
+git clone https://github.com/hyperpolymath/proven-cicd-and-workflows
+cd proven-cicd-and-workflows && git switch -c ci-gate/<owner>-<repo>
+mkdir -p profiles/ci-gate/<owner> && cp <minted>/build/ci-gate-profile/<owner>/<repo>.json profiles/ci-gate/<owner>/<repo>.json
+bash scripts/validate-ci-gate-profile.sh profiles/ci-gate/<owner>/<repo>.json <owner>/<repo>
+# commit, push, open a pull request; after it merges, bump the pin in
+# <repo>/.github/workflows/ci-gate.yml (both jobs) to the merge commit
+----
+
+Until that profile is merged and the pin is bumped, `CI/gate` fails closed (the
+suite's gate has no profile for the repository) and so does `just ci-gate-drift`.
+Bumping the pin edits a gate file, so the tamper guard above needs the owner's
+approval. A mint needs `bun`, `jq` and `curl` (or `CI_GATE_DEED_LINT` for an
+offline mint); `scripts/check-mint-tools.sh` refuses before it writes anything
+when one is missing.
+
+=== Stage 2
+
+Stage 1 is this template-side check, in the template and in repositories minted
+from it. Stage 2, later and not part of this change, moves the comparator into the
+suite's `ci-gate.yml` once every repository that has a suite profile carries the
+clause ("backfill first, then flip").
+
+=== Requirement for Scaffoldia's emitter
+
+Scaffoldia must emit the same two things when it creates a repository: the
+`(ci-gate …)` clause in the chora deed, and the same JCS profile file with the same
+submission steps. It must produce the file with `deed_lint.js --ci-gate-profile`
+(here, through `scripts/ci-gate-drift.sh emit`) and not write its own JSON, so
+that there is one emitter and the drift check compares like with like.
+
 == The README badges are generated output (GitHub Pages)
 
 Every repository minted from this template publishes one Shields-endpoint JSON
