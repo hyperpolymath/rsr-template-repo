@@ -3,11 +3,8 @@
 #
 # julia_mint_test.sh — e2e: the julia-library overlay mints a working package.
 #
-# Simulates `just repo-init julia-library` end to end (overlay copy ->
-# token substitution -> .in renames -> placeholder gate -> lock coverage ->
-# Pkg.instantiate -> Pkg.test -> uuid derivation checks), on the real
-# toolchain. This is the acceptance test for the overlay and for the two
-# repo-init hunks it depends on (PACKAGE_UUID derivation; .in renames).
+# Exercise the real repo-init recipe on a snapshot of the working tree, then
+# check the generated workflows, package, formatter, docs and JET analysis.
 #
 # Owner rulings exercised here (2026-09-19):
 #   D7  - the package uuid is generated at mint (stable UUIDv8 profile C)
@@ -25,8 +22,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 OVERLAY="$REPO_DIR/archetypes/julia-library/overlay"
 JULIA="${JULIA_BIN:-julia}"
-SCRATCH="${SCRATCH:-$(mktemp -d /tmp/julia-mint-test.XXXXXX)}"
-trap 'rm -rf "$SCRATCH"' EXIT
+WORK="$(mktemp -d "${SCRATCH:-${TMPDIR:-/tmp}}/julia-mint-test.XXXXXX")" || exit 1
+SCRATCH="$WORK/child"
+trap 'rm -rf "$WORK"' EXIT
 
 PASS=0; FAIL=0
 # Print the assertion description in $1 and increment the global PASS count.
@@ -51,74 +49,35 @@ else
     bad "shipped formatting command"
 fi
 
+# Give the template and child distinct histories, as GitHub template generation does.
+template="$WORK/template"
+mkdir -p "$template" "$SCRATCH" || exit 1
+(cd "$REPO_DIR" && git ls-files -z --cached --others --exclude-standard |
+    while IFS= read -r -d '' path; do
+        if [[ -e "$path" || -L "$path" ]]; then printf '%s\0' "$path"; fi
+    done | tar -cf - --null -T -) | tar -xf - -C "$template" || exit 1
+snapshot() {
+    git -C "$1" init -qb main && git -C "$1" add -A &&
+        git -C "$1" -c user.name=fixture -c user.email=fixture@example.org \
+            -c commit.gpgsign=false commit -qm "$2"
+}
+snapshot "$template" "Template under test" || exit 1
+git -C "$template" checkout-index -a --prefix="$SCRATCH/" || exit 1
+snapshot "$SCRATCH" "Initial commit" || exit 1
 cd "$SCRATCH" || exit 1
-
-# ── 1. overlay copy (as repo-init does) ────────────────────────────────
-cp -a "$OVERLAY/." .
-
-# ── 2. token substitution (as repo-init does) + hunk A (uuid derivation)
+git remote add origin https://github.com/hyperpolymath/mintcheck.git || exit 1
 export OWNER=hyperpolymath REPO=mintcheck PROJECT_NAME=MintCheck
-AUTHOR="Jonathan D.A. Jewell"; AUTHOR_EMAIL="owner@hyperpolymath.dev"
-export FORGE=https://github.com
-CURRENT_YEAR=$(date +%Y)
-LB='{{'; RB='}}'
-# Execute the shipped rule rather than a copied UUID algorithm. The previous
-# v5 copy let this acceptance test pass while exercising the retired mint.
-export ARCHETYPE=julia-library
-UUID_RULE=$(awk '
-    /^    if \[ "\$ARCHETYPE" = "julia-library" \]; then$/ { copying = 1 }
-    copying { last = ($0 ~ /^    fi$/); sub(/^    /, ""); print; if (last) exit }
-' "$REPO_DIR/build/just/repo-init.just")
-[ -n "$UUID_RULE" ] || { bad "package UUID block not found in repo-init"; exit 1; }
-UUID_SCRIPT=$(mktemp)
-printf '%s\n' "$UUID_RULE" > "$UUID_SCRIPT"
-# shellcheck disable=SC1090
-. "$UUID_SCRIPT"
-for f in $(grep -rl "{{" . 2>/dev/null || true); do
-    tmp=$(mktemp)
-    sed -e "s|${LB}PROJECT_NAME${RB}|${PROJECT_NAME}|g" \
-        -e "s|${LB}OWNER${RB}|${OWNER}|g" \
-        -e "s|${LB}CURRENT_YEAR${RB}|${CURRENT_YEAR}|g" \
-        -e "s|${LB}PACKAGE_UUID${RB}|${PACKAGE_UUID}|g" \
-        -e "s|${LB}AUTHOR${RB}|${AUTHOR}|g" \
-        -e "s|${LB}AUTHOR_EMAIL${RB}|${AUTHOR_EMAIL}|g" \
-        -e "s|${LB}PROJECT_DESCRIPTION${RB}|Mint check of the julia-library archetype overlay.|g" \
-        "$f" > "$tmp" && mv "$tmp" "$f"
-done
-
-# ── 3. rename rule (patch hunk B) ──────────────────────────────────────
-TOML_FILE=Project.toml
-[ -f "$TOML_FILE" ] || TOML_FILE=Project.toml.in
-if [ -f src/PACKAGE.jl.in ] && [ -f "$TOML_FILE" ]; then
-    PKG_NAME=$(sed -n 's/^name = "\([^"]*\)".*/\1/p' "$TOML_FILE" | head -1)
-    [ -n "$PKG_NAME" ] && [ "$PKG_NAME" != "UNASSIGNED" ] && mv "src/PACKAGE.jl.in" "src/${PKG_NAME}.jl"
+if ! RSR_TEMPLATE_URL="$template" RSR_NON_INTERACTIVE=1 \
+    AUTHOR="Fixture Author" AUTHOR_EMAIL=fixture@example.org \
+    PROJECT_DESCRIPTION="Julia package mint control" just repo-init julia-library </dev/null; then
+    bad "the real Julia mint failed"
+    exit 1
 fi
-for f in Project.toml.in .github/workflows/julia-ci.yml.in .github/workflows/julia-docs.yml.in; do
-    [ -f "$f" ] && mv "$f" "${f%.in}"
+for f in Project.toml src/MintCheck.jl .github/workflows/julia-ci.yml .github/workflows/julia-docs.yml; do
+    [[ -f "$f" ]] || { bad "mint did not produce $f"; exit 1; }
 done
-
-# ── 4. placeholder gate (roster only — GHA ${{ }} is not a token) ─────
-if grep -rnE "${LB}(PROJECT_NAME|PROJECT_DESCRIPTION|OWNER|AUTHOR|AUTHOR_EMAIL|CURRENT_YEAR|PACKAGE_UUID|REPO|FORGE)${RB}" . 2>/dev/null; then
-    bad "unfilled template tokens remain"
-else
-    ok "no unfilled tokens"
-fi
-
-# ── 4b. lock coverage (D6: actions.lock is the pin truth) ──────────────
-# A minted tree holds the spine's workflows and lock as well as the
-# overlay's. Bring them in, merge the archetype's lock fragment as repo-init
-# does, and run the estate's own checker on the result.
-for wf in "$REPO_DIR"/.github/workflows/*.yml; do
-    [ -e ".github/workflows/$(basename "$wf")" ] || cp "$wf" .github/workflows/
-done
-cp "$REPO_DIR/.github/workflows/actions.lock" .github/workflows/actions.lock
-if bash "$REPO_DIR/scripts/rust-tool.sh" merge-actions-lock \
-        .github/workflows/actions.lock "$REPO_DIR/archetypes/julia-library/actions.lock" \
-    && bash "$REPO_DIR/scripts/check-lock-sync.sh" .github/workflows; then
-    ok "merged actions.lock passes check-lock-sync"
-else
-    bad "lockfile coverage gap"
-fi
+if bash scripts/check-lock-sync.sh .github/workflows; then ok "merged actions.lock passes check-lock-sync"
+else bad "lockfile coverage gap"; fi
 
 # Verify the merged child lock with the same frozen verifier used by CI.
 lock_bin="${GH_ACTIONS_LOCK_BIN:-gh-actions-lock}"
@@ -149,20 +108,13 @@ fi
 
 # ── 6. uuid derivation (D7) ────────────────────────────────────────────
 MINTED_UUID=$(sed -n 's/^uuid = "\(.*\)".*/\1/p' Project.toml | head -1)
-if [ "$MINTED_UUID" = "$PACKAGE_UUID" ] \
-    && [ "$MINTED_UUID" = b4839a75-05b9-8c83-a497-2aa751ab7f19 ] \
+if [ "$MINTED_UUID" = b4839a75-05b9-8c83-a497-2aa751ab7f19 ] \
     && [[ "$MINTED_UUID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]; then
     ok "package uuid is the expected UUIDv8 profile C identity"
 else
     bad "package uuid derivation"
 fi
-RE_MINT=$(
-    # shellcheck disable=SC1090
-    . "$UUID_SCRIPT" >/dev/null
-    printf '%s\n' "$PACKAGE_UUID"
-)
-rm -f "$UUID_SCRIPT"
-[ "$RE_MINT" = "$MINTED_UUID" ] && ok "re-mint derives the same uuid (stable identity)" || bad "uuid not stable across re-mints"
+# The UUID generator's deterministic branches are covered above by julia_library_test.sh.
 
 # ── 7. JET analysis — the SHIPPED invocation, actually executed ────────
 #

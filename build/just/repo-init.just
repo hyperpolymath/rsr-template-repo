@@ -1203,7 +1203,7 @@ repo-init archetype="":
     # such references (`resource-algebra#209` for the deed-clause migration)
     # after its mint on 2026-10-14. tests/workflows/self_name_pass_test.sh
     # runs these two lines on fixtures.
-    if [ "$REPO" != "$TEMPLATE_REPO" ]; then
+    if [ "$REPO" != "$TEMPLATE_REPO" ] || [ "$OWNER" != "$TEMPLATE_OWNER" ]; then
         SELF_PROV='instantiated-from|parent|upstream|chain =|lineage|minted from|created from|Template: |reject-if-contains'
         # The template's name and slug are LITERAL text, not patterns: a Julia
         # mint's parent may be <Name>.jl, and `.` in a sed pattern matches any

@@ -58,7 +58,7 @@ echo 'PASS: formatted files pass; directories are ignored; input files are uncha
 
 for file in src/example.jl test/runtests.jl test/cases/example.jl; do
   clean_files
-  printf 'x=1\n' > "$file"
+  printf 'x = [1,    2]\n' > "$file"
   before=$(snapshot)
   if run_fmt; then fail "unformatted $file passed"; fi
   grep -qF 'not formatted' "$fixture/format.log" \
