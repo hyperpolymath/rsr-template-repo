@@ -176,15 +176,10 @@ check_file_either "AUDIT.adoc" "docs/AUDIT.adoc" "Release audit gate"
 # A Julia or Rust child can explicitly prune the entire template seam. An
 # absent directory by itself is never evidence that the scaffold was retired.
 check_interface=true
-if [[ ! -d "$REPO_ROOT/archetypes" && ! -e "$REPO_ROOT/src/interface" ]]; then
-    deed="$(bash "$SCRIPT_DIR/deed-field.sh" --find "$REPO_ROOT")" || exit 1
-    removed="$(bash "$SCRIPT_DIR/deed-field.sh" --list "$deed" variant/paths removed)" || removed=""
-    if grep -Eq '^src/interface/?$' <<< "$removed"; then
-        check_interface=false
-        log_info "The deed records removal of the template interface scaffold"
-    fi
+if bash "$SCRIPT_DIR/interface-pruned.sh" "$REPO_ROOT"; then
+    check_interface=false
+    log_info "The deed records removal of the template interface scaffold"
 fi
-
 # Directories
 check_dir_either ".machine_readable" "machine-readable" "Machine-readable metadata"
 check_dir_exists ".github" "GitHub community metadata"
