@@ -788,6 +788,10 @@ pass "(g) gate files are byte-identical to the template's after a mint"
     || { cat "$work/ph.log" >&2; fail 'the minted child fails its own placeholder gate'; }
 pass "the minted child passes its own placeholder gate"
 
+(cd "$C" && bash scripts/check-internal-links.sh .) > "$work/links.log" 2>&1 \
+    || { cat "$work/links.log" >&2; fail 'the minted child has a broken document link'; }
+pass "links in the minted document registry resolve"
+
 # The mint removes build/docs-seed/; an exemption left for it is stale, and
 # the child's Hypatia exemption gate fails on it (seen minting
 # unified-api-adapter, 2026-11-05).

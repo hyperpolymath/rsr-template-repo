@@ -1683,6 +1683,12 @@ repo-init archetype="":
     rm -rf build/docs-seed          # template-only; its content now lives in docs/
     for _gone in ${MINT_DOC_REMOVES[@]+"${MINT_DOC_REMOVES[@]}"}; do
         rm -f -- "$_gone"
+        # The README document index describes the files the child ships.
+        if [ -f README.adoc ]; then
+            awk -v prefix="* link:$_gone[" 'index($0, prefix) != 1' README.adoc > README.adoc.mint
+            cat README.adoc.mint > README.adoc
+            rm -f README.adoc.mint
+        fi
         echo "  removed:     $_gone (deed :removed-at-mint #t)"
     done
     # Its SD022 exemption goes with it: a child keeping an exemption for a path
