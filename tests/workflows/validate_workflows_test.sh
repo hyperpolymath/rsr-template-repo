@@ -90,7 +90,6 @@ echo ""
 
 REQUIRED_WORKFLOWS=(
     "hypatia-scan.yml"
-    "codeql.yml"
     "scorecard.yml"
     "quality.yml"
     "mirror.yml"

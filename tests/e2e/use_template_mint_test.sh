@@ -359,6 +359,8 @@ MINT_ENV=()
 [ "$(g -C "$C" rev-parse HEAD)" = "$C_HEAD" ] && [ "$(g -C "$C" rev-list --count HEAD)" = "$C_COUNT" ] \
     || { g -C "$C" log --oneline -3 >&2; fail 'the replay committed into the child through an inherited GIT_DIR'; }
 pass "the non-interactive mint completes on a Use-this-template child"
+cmp "$T/.mailmap" "$C/.mailmap" || fail "minting without an alternate email changed existing mappings"
+grep -Fqx "git clone https://github.com/example-owner/mint-check.git" "$C/docs/contributing.adoc" || fail "contributor guide does not clone the child slug"
 DEED="$C/mint-check_chora.deed"
 [ -f "$DEED" ] || fail 'the child deed was not renamed to mint-check_chora.deed'
 field() { bash "$C/scripts/deed-field.sh" "$DEED" "$@"; }

@@ -21,10 +21,10 @@ distribution on your platform.
 ----
 git clone https://github.com/hyperpolymath/rsr-template-repo.git
 cd rsr-template-repo
-just build-release
+{{BUILD_CMD}}
 ----
 
-Output: `{{BUILD_OUTPUT_PATH}}`
+Configure the project-specific `build-release` and `install` recipes before distributing release artifacts.
 
 == Packaging
 
@@ -92,8 +92,8 @@ just run --selftest  # Built-in self-test
 [source,bash]
 ----
 git pull
-just build-release
-just install --prefix=/usr/local
+{{BUILD_CMD}}
+{{TEST_CMD}}
 ----
 
 Or via OPSM: `opsm update {{PACKAGE_NAME}}`

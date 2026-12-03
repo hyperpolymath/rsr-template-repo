@@ -128,6 +128,30 @@ check_one() {
 
 echo "=== $PROVER proof check ==="
 
+# These source roots still exist if someone removes the MANIFEST.
+proof_roots=()
+if [[ -d "$PROOF_DIR" ]]; then proof_roots+=("$PROOF_DIR"); fi
+if [[ "$PROVER" == idris2 ]]; then
+  for dir in src/interface .machine_readable/coaptation/core; do
+    if [[ -d "$dir" ]]; then proof_roots+=("$dir"); fi
+  done
+fi
+if [[ ! -e "$MANIFEST_FILE" && ! -L "$MANIFEST_FILE" ]]; then
+  for dir in "${proof_roots[@]}"; do
+    first="$(find -H "$dir" -name "*.$EXT" -not -path '*/build/*' -print -quit)"
+    if [[ -n "$first" ]]; then
+      echo "FAIL: $first has no MANIFEST. List the proof in $MANIFEST_FILE." >&2
+      exit 1
+    fi
+  done
+  echo "No .$EXT proofs in the conventional roots and no MANIFEST — nothing to check."
+  exit 0
+fi
+if [[ ! -f "$MANIFEST_FILE" || ! -r "$MANIFEST_FILE" ]]; then
+  echo "FAIL: cannot read $MANIFEST_FILE as a regular file." >&2
+  exit 1
+fi
+
 # --- toolchain: absent means FAIL, never skip ---------------------------------
 if ! command -v "$CMD" >/dev/null 2>&1; then
   {
@@ -142,17 +166,6 @@ if ! command -v "$CMD" >/dev/null 2>&1; then
 fi
 "$CMD" --version 2>/dev/null | head -1 || true
 echo
-
-# --- a repo with proofs but no MANIFEST is itself a failure -------------------
-if [ ! -f "$MANIFEST_FILE" ]; then
-  if [ -d "$PROOF_DIR" ] && [ -n "$(find "$PROOF_DIR" -name "*.$EXT" 2>/dev/null)" ]; then
-    echo "FAIL: $PROOF_DIR contains .$EXT proofs but has no MANIFEST." >&2
-    echo "      Create $MANIFEST_FILE listing each as 'gated' or 'quarantine'." >&2
-    exit 1
-  fi
-  echo "no $PROOF_DIR/*.$EXT proofs and no MANIFEST — nothing to check."
-  exit 0
-fi
 
 fails=0
 unexpected_pass=0
@@ -216,7 +229,7 @@ echo
 # The scan covers $PROOF_DIR and every source root the MANIFEST names, so a new
 # module beside a gated one outside $PROOF_DIR (src/interface/Abi/, say) is
 # caught too, not only one under verification/proofs/.
-mapfile -t scan_dirs < <({ echo "$PROOF_DIR"; sort -u "$roots_tmp"; } | sed 's#/*$##' | sort -u)
+mapfile -t scan_dirs < <({ printf '%s\n' "${proof_roots[@]}"; sort -u "$roots_tmp"; } | sed 's#/*$##' | sort -u)
 echo "=== manifest coverage (${scan_dirs[*]}) ==="
 listed="$(sed 's#^\./##' "$listed_tmp" | sort -u)"
 found="$(cd "$ROOT" && find -H "${scan_dirs[@]}" -name "*.$EXT" -not -path '*/build/*' -not -path '*/.git/*' 2>/dev/null | sed 's#^\./##' | sort -u)"

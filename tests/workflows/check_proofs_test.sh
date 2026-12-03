@@ -80,7 +80,16 @@ echo 'verification/proofs/coq|b.v|quarantine| known broken' >"$d/verification/pr
 run "a quarantined module that still fails passes" 0 "$d" coq yes "expected"
 
 d="$(fixture none)"
-run "no proofs and no MANIFEST passes" 0 "$d" coq yes "nothing to check"
+for prover in coq agda lean4 idris2; do
+    run "$prover without obligations needs no toolchain" 0 "$d" "$prover" no "nothing to check"
+done
+mkdir -p "$d/src/interface/Abi"
+echo 'module Abi.Types' > "$d/src/interface/Abi/Types.idr"
+run "Idris2 interface source requires a MANIFEST" 1 "$d" idris2 no "has no MANIFEST"
+if bash "$d/scripts/scan-dangerous.sh" "$d/missing.idr" >/dev/null 2>&1; then
+    echo "FAIL: scanner accepted a missing input" >&2
+    exit 1
+fi
 
 d="$(fixture agdaflags)"; mkdir -p "$d/verification/proofs/agda"; echo 'module A where' >"$d/verification/proofs/agda/A.agda"
 echo 'verification/proofs/agda|A.agda|gated|' >"$d/verification/proofs/agda/MANIFEST"

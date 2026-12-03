@@ -96,6 +96,9 @@ assert_governance_missing() {
 # Positive control: no runtime-policy.yml (or its predecessors) is needed.
 assert_governance_present
 echo 'PASS: governance alone satisfies both validators'
+rm "$WORKFLOWS/codeql.yml"
+assert_governance_present
+echo 'PASS: GitHub default CodeQL setup needs no committed workflow'
 
 # Negative control: removing governance must be observed by both checks.
 rm "$WORKFLOWS/governance.yml"

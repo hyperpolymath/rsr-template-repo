@@ -11,7 +11,7 @@ name: Docs
 
 on:
   push:
-    branches: [main, master]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -25,6 +25,7 @@ concurrency:
 jobs:
   build:
     name: Build docs (read-only)
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -35,8 +36,8 @@ jobs:
           persist-credentials: false
       - name: Layout gate — fail loud while docs/ is absent
         run: |
-          if [ ! -f docs/Project.toml ] || [ ! -f docs/make.jl ] || [ ! -d docs/src ]; then
-            echo "::error::docs-site declared but no Documenter build: docs/Project.toml, docs/make.jl and docs/src/ are required. Either add the build or drop the docs-site capability from the repo deed's (rsr-profile) clause."
+          if [ ! -f docs/Project.toml ] || [ ! -f docs/make.jl ]; then
+            echo "::error::docs-site declared but no Documenter build: docs/Project.toml and docs/make.jl are required. Either add the build or drop the docs-site capability from the repo deed's (rsr-profile) clause."
             exit 1
           fi
       - uses: julia-actions/setup-julia@v3.0.2
@@ -63,7 +64,7 @@ jobs:
   deploy:
     name: Deploy docs to gh-pages
     needs: build
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -82,10 +83,25 @@ jobs:
         run: |
           set -euo pipefail
           AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${TOKEN}" | base64 -w0)"
+          # Keep Git metadata separate from the downloaded site. Only static
+          # site files go to the branch. A concurrent publisher makes the
+          # ordinary fast-forward push fail instead of losing its deployment.
+          GIT_DIR="$(mktemp -d)"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          git init -q --bare -b gh-pages "$GIT_DIR"
+          export GIT_DIR GIT_WORK_TREE="$PWD/site"
+          git config core.bare false
+          git config core.hooksPath /dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://github.com/${REPO}.git"
+          remote_tip="$(git -c http.extraheader="${AUTH}" ls-remote --heads origin refs/heads/gh-pages)"
+          if [ -n "$remote_tip" ]; then
+            git -c http.extraheader="${AUTH}" fetch -q origin refs/heads/gh-pages
+            git update-ref refs/heads/gh-pages FETCH_HEAD
+          fi
           touch site/.nojekyll
-          git -C site init -q -b gh-pages
-          git -C site config user.name "github-actions[bot]"
-          git -C site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C site add -A
-          git -C site commit -q -m "docs: deploy ${SHA:0:12}"
-          git -C site -c http.extraheader="${AUTH}" push -q --force "https://github.com/${REPO}.git" gh-pages:gh-pages
+          git -C "$GIT_WORK_TREE" add --force --all -- .
+          if git rev-parse --verify HEAD >/dev/null 2>&1 && git diff --cached --quiet HEAD; then exit 0; fi
+          git commit -q -m "docs: deploy ${SHA:0:12}"
+          git -c http.extraheader="${AUTH}" push -q origin HEAD:refs/heads/gh-pages

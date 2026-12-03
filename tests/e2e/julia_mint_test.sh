@@ -120,6 +120,21 @@ else
     bad "lockfile coverage gap"
 fi
 
+# Verify the merged child lock with the same frozen verifier used by CI.
+lock_bin="${GH_ACTIONS_LOCK_BIN:-gh-actions-lock}"
+if "$lock_bin" --verify --no-interactive; then
+    ok "GitHub's resolver accepts the merged Julia workflow lock"
+else
+    bad "official lock verification failed (install the CI-pinned gh-actions-lock)"
+fi
+
+if "$JULIA" --project=docs -e 'using Pkg; Pkg.develop(path=pwd()); Pkg.instantiate()' \
+    && "$JULIA" --project=docs docs/make.jl && [ -s docs/build/index.html ]; then
+    ok "Documenter builds the child site with doctests"
+else
+    bad "the minted Documenter site failed to build"
+fi
+
 # ── 5. Pkg.instantiate + Pkg.test (Test + Aqua) ────────────────────────
 if "$JULIA" --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()' >/tmp/julia-mint-inst.log 2>&1; then
     ok "Pkg.instantiate"
