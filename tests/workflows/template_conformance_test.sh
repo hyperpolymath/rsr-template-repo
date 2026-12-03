@@ -137,6 +137,28 @@ if [ "$rc" -ne 0 ]; then ok "leaked work branch rejected (T4)"; else bad "leaked
 if grep -qi "no common ancestor" "$SCRATCH/out"; then ok "unrelated-history signature reported (T4b)"; else bad "unrelated-history signature not reported"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
+say "remote-only branches in a full clone (#203)"
+CHILD="$SCRATCH/remote-child"
+make_child "$CHILD" "hyperpolymath/rsr-template-repo" main "$T_COMMIT" "$T_TREE"
+branch=work/copied
+git -C "$TMPL" branch "$branch" main
+git -C "$CHILD" fetch -q "$TMPL" "refs/heads/$branch:refs/remotes/origin/$branch" || exit 1
+remote_ref="refs/remotes/origin/$branch"
+copy="$(git -C "$CHILD" -c user.name=t -c user.email=t@t commit-tree "$T_TREE" -m "Independent snapshot")" || exit 1
+git -C "$CHILD" update-ref "$remote_ref" "$copy" || exit 1
+rc=$(run_check "$CHILD" "$TMPL")
+if [ "$rc" -eq 1 ] && grep -q 'T4c origin/work/copied' "$SCRATCH/out"; then ok "remote-only identical snapshot rejected"; else bad "remote-only copy missed"; fi
+sed -i 's/:extra-branches ()/:extra-branches ("work\/copied")/' "$CHILD/knot-knot_chora.deed"
+[ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "declared remote snapshot accepted" || bad "declared snapshot rejected"
+git -C "$CHILD" restore knot-knot_chora.deed
+child_commit="$(git -C "$CHILD" -c user.name=t -c user.email=t@t commit-tree "$T_TREE" -p HEAD -m "Child work")" || exit 1
+git -C "$CHILD" update-ref "$remote_ref" "$child_commit" || exit 1
+[ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "related child work with same source tree accepted" || bad "related child work rejected"
+other_tree="$(git -C "$CHILD" rev-parse 'HEAD^{tree}')" || exit 1
+other_root="$(git -C "$CHILD" -c user.name=t -c user.email=t@t commit-tree "$other_tree" -m "Independent work")" || exit 1
+git -C "$CHILD" update-ref "$remote_ref" "$other_root" || exit 1
+[ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "different independent tree accepted" || bad "different tree rejected"
+
 say "negative control 5: drift must be REPORTED (advisory) and visibly found"
 CHILD="$SCRATCH/child-drift"
 make_child "$CHILD" "hyperpolymath/rsr-template-repo" "main" "$T_COMMIT" "$T_TREE"
