@@ -13,7 +13,7 @@ name: Proofs
 #
 # Toolchains (base images are pinned; what is installed on top is version-checked):
 #   idris2 : ghcr.io/stefan-hoeck/idris2-pack@sha256:... (the image pages.yml uses)
-#   lean4, agda, coq : built from build/container/proofs/Containerfile, whose every
+#   lean4, agda, coq : built from build/proofs/Containerfile, whose every
 #            FROM is digest-pinned (scripts/check-container-pins.sh). Each job then
 #            ASSERTS the version the tool reports, so a base that drifts fails by
 #            name instead of as a confusing proof error. The Agda *package build*
@@ -97,7 +97,7 @@ jobs:
           echo "checked out ${SHA}"
 
       - name: Build the Lean4 toolchain image
-        run: docker build --target lean4 -t proofs-lean4 -f build/container/proofs/Containerfile build/container/proofs
+        run: docker build --target lean4 -t proofs-lean4 -f build/proofs/Containerfile build/proofs
 
       - name: Assert the Lean version matches lean-toolchain
         run: |
@@ -147,7 +147,7 @@ jobs:
           echo "checked out ${SHA}"
 
       - name: Build the Agda toolchain image
-        run: docker build --target agda -t proofs-agda -f build/container/proofs/Containerfile build/container/proofs
+        run: docker build --target agda -t proofs-agda -f build/proofs/Containerfile build/proofs
 
       - name: Assert the Agda version matches the MANIFEST
         run: |
@@ -198,7 +198,7 @@ jobs:
           echo "checked out ${SHA}"
 
       - name: Build the Coq toolchain image
-        run: docker build --target coq -t proofs-coq -f build/container/proofs/Containerfile build/container/proofs
+        run: docker build --target coq -t proofs-coq -f build/proofs/Containerfile build/proofs
 
       - name: Assert the Coq version matches the pin
         run: |

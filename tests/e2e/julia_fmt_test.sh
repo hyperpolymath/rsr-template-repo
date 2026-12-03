@@ -51,6 +51,7 @@ for dir in src/nested test/nested test/cases/nested; do
   printf 'this is deliberately invalid Julia (((\n' > "$dir/ignored.jl"
 done
 clean_files
+printf '= Repository source layout\n' > src/README.adoc
 before=$(snapshot)
 run_fmt || { cat "$fixture/format.log" >&2; fail 'formatted files did not pass'; }
 [ "$(snapshot)" = "$before" ] || fail 'positive formatting check rewrote input files'

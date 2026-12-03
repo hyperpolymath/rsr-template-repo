@@ -73,9 +73,15 @@ if ! RSR_TEMPLATE_URL="$template" RSR_NON_INTERACTIVE=1 \
     bad "the real Julia mint failed"
     exit 1
 fi
-for f in Project.toml src/MintCheck.jl .github/workflows/julia-ci.yml .github/workflows/julia-docs.yml; do
+for f in Project.toml src/MintCheck.jl build/proofs/Containerfile .github/workflows/julia-ci.yml .github/workflows/julia-docs.yml; do
     [[ -f "$f" ]] || { bad "mint did not produce $f"; exit 1; }
 done
+if grep -Eq '^src/interface([/]|[|])' verification/proofs/idris2/MANIFEST; then
+    bad "proof manifest still requires the explicitly removed interface"
+fi
+if ! grep -Fq '.machine_readable/coaptation/core|Coaptation.idr|gated|' verification/proofs/idris2/MANIFEST; then
+    bad "pruning the interface removed a retained proof obligation"
+fi
 if bash scripts/check-lock-sync.sh .github/workflows; then ok "merged actions.lock passes check-lock-sync"
 else bad "lockfile coverage gap"; fi
 

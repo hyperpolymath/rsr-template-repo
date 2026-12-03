@@ -870,6 +870,16 @@ repo-init archetype="":
         while IFS= read -r _pruned; do
             [ -n "$_pruned" ] && MINT_REMOVES+=("$_pruned")
         done < <(bash scripts/prune-archetype-modules.sh "archetypes/${ARCHETYPE}" .)
+        # A pruned source tree no longer has modules to compile. Remove only
+        # its manifest rows. Missing sources elsewhere must still fail.
+        for removed in "${MINT_REMOVES[@]}"; do
+            [ "$removed" = src/interface/ ] || continue
+            proof_manifest=verification/proofs/idris2/MANIFEST
+            if [ -f "$proof_manifest" ]; then
+                awk -F '|' 'index($1 "/" $2, "src/interface/") != 1' "$proof_manifest" > "$proof_manifest.tmp"
+                mv "$proof_manifest.tmp" "$proof_manifest"
+            fi
+        done
         echo "  pruned: archetypes/${ARCHETYPE}/prune.txt applied"
     fi
     # The README ships the Idris2-ABI and Zig-FFI badges because the spine carries
