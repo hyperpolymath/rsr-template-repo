@@ -54,6 +54,10 @@ CT_TAG="${CT_TAG:-latest}"
 
 IMAGE_NAME="{{SERVICE_NAME}}"
 FULL_IMAGE="${CT_REGISTRY}/${IMAGE_NAME}:${CT_TAG}"
+if [[ "${1:-}" == --print-image ]]; then
+    printf '%s\n' "$FULL_IMAGE"
+    exit 0
+fi
 CTP_FILE="${SCRIPT_DIR}/${IMAGE_NAME}-${CT_TAG}.ctp"
 
 echo "=== {{PROJECT_NAME}} Cerro Torre Build Pipeline ==="

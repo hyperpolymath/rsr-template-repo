@@ -53,7 +53,7 @@
 #                                              [--report-only] [--quiet]
 #
 #   --repo PATH       the minted repo to check (default: this script's repo)
-#   --template PATH   a template checkout, to enable the advisory drift report
+#   --template PATH   compare remote-only branch provenance and report path drift
 #   --report-only     never exit non-zero (for rollout onto existing children)
 #   --quiet           suppress the per-check PASS lines
 #
@@ -201,7 +201,7 @@ if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
     while IFS= read -r br; do
         [ -z "$br" ] && continue
         [ "$br" = "$DEFAULT" ] && continue
-        printf '%s\n' "$DECLARED" | grep -qxF "$br" && continue
+        printf '%s\n' "$DECLARED" | grep -qxF -- "$br" && continue
         UNEXPECTED="$UNEXPECTED $br"
     done < <(git -C "$TARGET" for-each-ref --format='%(refname:short)' refs/heads/ 2>/dev/null)
 
@@ -213,6 +213,33 @@ if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
         note "deliberately, or delete it. Do not force unrelated histories together."
     else
         ok "T4 branch contract honoured (default=${DEFAULT:-?}, declared extras=${DECLARED:-none})"
+    fi
+
+    # Ordinary clones keep unvisited branches under refs/remotes/origin. A
+    # matching name alone would flag genuine child work. Require an independent
+    # root snapshot with the exact source tree. Full history is necessary to
+    # establish independence. Declared extra branches are allowed by the deed.
+    if [ -n "$TEMPLATE" ] && [ -f "$TEMPLATE/Justfile" ] &&
+       [ "$(git -C "$TARGET" rev-parse --is-shallow-repository)" = false ]; then
+        default_ref="refs/remotes/origin/$DEFAULT"
+        git -C "$TARGET" show-ref --verify --quiet "$default_ref" || default_ref="refs/heads/$DEFAULT"
+        while IFS= read -r ref; do
+            br="${ref#refs/remotes/origin/}"
+            case "$br" in HEAD|"$DEFAULT") continue ;; esac
+            printf '%s\n' "$DECLARED" | grep -Fxq -- "$br" && continue
+            git -C "$TARGET" show-ref --verify --quiet "refs/heads/$br" && continue
+            git -C "$TARGET" rev-parse --verify --quiet "$ref^" >/dev/null && continue
+            git -C "$TARGET" merge-base "$ref" "$default_ref" >/dev/null 2>&1
+            [ "$?" -eq 1 ] || continue  # 0 = related, >1 = comparison unavailable
+            tree="$(git -C "$TARGET" rev-parse "$ref^{tree}")"
+            for source in "refs/heads/$br" "refs/remotes/origin/$br"; do
+                source_tree="$(git -C "$TEMPLATE" rev-parse --verify --quiet "$source^{tree}")" || continue
+                if [ "$tree" = "$source_tree" ]; then
+                    bad "T4c origin/$br is an undeclared independent root matching template $source (tree=$tree)"
+                    break
+                fi
+            done
+        done < <(git -C "$TARGET" for-each-ref --format='%(refname)' refs/remotes/origin/)
     fi
 
     # Byte-identical-tree detector: the cheapest proof of a leaked snapshot.

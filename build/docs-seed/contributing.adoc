@@ -23,8 +23,8 @@ One-shot setup:
 
 [source,bash]
 ----
-git clone git@github.com:{{OWNER}}/{{PROJECT_NAME}}.git
-cd {{PROJECT_NAME}}
+git clone https://{{FORGE}}/{{OWNER}}/{{REPO}}.git
+cd {{REPO}}
 just setup       # installs deps, sets up hooks
 just test        # runs the full test suite
 ----

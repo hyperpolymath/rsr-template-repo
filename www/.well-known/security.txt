@@ -10,5 +10,5 @@
 Contact: mailto:{{SECURITY_EMAIL}}
 Expires: {{CURRENT_YEAR}}-12-31T23:59:59.000Z
 Preferred-Languages: en
-Canonical: https://{{FORGE}}/{{OWNER}}/{{REPO}}/.well-known/security.txt
+Canonical: https://raw.githubusercontent.com/{{OWNER}}/{{REPO}}/HEAD/www/.well-known/security.txt
 Policy: https://{{FORGE}}/{{OWNER}}/{{REPO}}/blob/main/.github/SECURITY.md

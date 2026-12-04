@@ -28,7 +28,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-PATTERNS='believe_me|assert_total|postulate|sorry|Admitted|unsafeCoerce|Obj\.magic'
+PATTERNS='believe_me|assert_total|postulate|sorry|Admitted|unsafeCoerce|Obj[.]magic'
 dangerous=0
 
 # Blank comment content while preserving line count (so grep -n stays accurate).
@@ -39,7 +39,7 @@ strip_comments() {
     v)             lc='';   bo='(*'; bc='*)' ;;   # Coq block comments only
     *)             lc='';   bo='';   bc=''   ;;
   esac
-  awk -v lc="$lc" -v bo="$bo" -v bc="$bc" '
+  awk -v patterns="$PATTERNS" -v lc="$lc" -v bo="$bo" -v bc="$bc" '
     BEGIN { inblk = 0 }
     {
       line = $0; out = ""; i = 1; n = length(line)
@@ -55,22 +55,31 @@ strip_comments() {
           out = out substr(line,i,1); i++
         }
       }
-      print out
+      if (out ~ patterns) print NR ":" out
     }' "$1"
 }
 
-while IFS= read -r f; do
-  [ -z "$f" ] && continue
-  matches="$(strip_comments "$f" | grep -nE "$PATTERNS" || true)"
+if [[ $# -eq 0 && -d verification/proofs ]]; then
+  list="$(mktemp)"
+  trap 'rm -f "$list"' EXIT
+  find verification/proofs \( -name '*.idr' -o -name '*.lean' -o -name '*.agda' -o -name '*.v' \) \
+    -not -path '*/build/*' -print0 > "$list"
+  mapfile -d '' -t files < "$list"
+  set -- "${files[@]}"
+fi
+
+for f in "$@"; do
+  if [[ ! -f "$f" || ! -r "$f" ]]; then
+    echo "FAIL: cannot scan $f as a readable regular file." >&2
+    exit 1
+  fi
+  matches="$(strip_comments "$f")"
   if [ -n "$matches" ]; then
     echo "  DANGEROUS (used in code): $f"
     printf '%s\n' "$matches" | sed 's/^/    /'
     dangerous=$((dangerous + 1))
   fi
-done < <(if [[ $# -gt 0 ]]; then printf '%s\n' "$@"; else
-           find verification/proofs \
-           \( -name '*.idr' -o -name '*.lean' -o -name '*.agda' -o -name '*.v' \) \
-           -not -path '*/build/*' 2>/dev/null | sort; fi)
+done
 
 echo
 if [ "$dangerous" -gt 0 ]; then

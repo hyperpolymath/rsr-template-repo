@@ -68,13 +68,14 @@ fi
 # ═══════════════════════════════════════════════════════════════════════
 bold "Aspect 2: Dangerous patterns"
 
-# Idris2 dangerous patterns
-DANGEROUS_IDRIS=$(grep -rn 'believe_me\|assert_total\|really_believe_me' src/abi/ 2>/dev/null | grep -v "^Binary" | grep -v "test" || true)
-if [ -n "$DANGEROUS_IDRIS" ]; then
-    fail "Dangerous Idris2 patterns found:"
-    echo "$DANGEROUS_IDRIS" | head -5
+# Scan the tracked Idris sources, including the ABI seam and test modules.
+idris_files="$(git ls-files -- 'src/*.idr')"
+if [[ -z "$idris_files" ]]; then
+    echo "  N/A: no tracked Idris source under src/"
+elif git ls-files -z -- 'src/*.idr' | xargs -0 bash scripts/scan-dangerous.sh; then
+    pass "Tracked Idris2 sources passed the escape-hatch scan"
 else
-    pass "No dangerous Idris2 patterns (believe_me, assert_total)"
+    fail "Idris2 source scan failed"
 fi
 
 # Coq/Lean/Haskell/OCaml dangerous patterns, in proof sources only and with

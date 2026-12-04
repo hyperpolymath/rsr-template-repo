@@ -53,9 +53,17 @@ fake "$work/just19" just 'echo "just 1.9.0"'             # string compare would 
 fake "$work/justbad" just 'echo "garbage"'               # no readable version
 realjust="$(command -v just 2>/dev/null || true)"
 
+# Drive both tool requirements from a fixture. A Julia child intentionally
+# has no container config, so its working tree cannot exercise the yq check.
+fixture="$work/fixture"
+mkdir -p "$fixture/scripts" "$fixture/build/container" "$fixture/.machine_readable/arrival-pack"
+cp "$repo/scripts/format-container-kyaml.sh" "$fixture/scripts/" || exit 1
+touch "$fixture/.machine_readable/arrival-pack/generate.sh"
+printf 'services: {}\n' > "$fixture/build/container/compose.yaml"
+
 check() { # check PATHDIRS... -> runs the script with PATH=<dirs>:justok:base
     local p="$work/justok:$base"; for d in "$@"; do p="$d:$p"; done
-    PATH="$p" bash "$repo/scripts/check-mint-tools.sh" "$repo" 2>&1
+    PATH="$p" bash "$repo/scripts/check-mint-tools.sh" "$fixture" 2>&1
 }
 
 mkdir -p "$work/yqonly"; cp "$work/good/yq" "$work/yqonly/"
@@ -80,6 +88,17 @@ if [ "$st" -ne 0 ] && grep -q '  - yq' <<<"$out" && grep -q '  - nickel' <<<"$ou
 out="$(check "$work/good")"; st=$?
 if [ "$st" -eq 0 ]; then ok "both present: accepted"; else bad "both present: expected exit 0 (got $st): $out"; fi
 
+# A tree without container configs has no yq requirement. Retain the nickel
+# probe so a blanket preflight skip cannot make this control pass.
+mv "$fixture/build/container/compose.yaml" "$work/saved-compose.yaml"
+out="$(check "$work/nickelonly")"; st=$?
+if [ "$st" -eq 0 ]; then ok "no container config: yq is optional"; else bad "absent configs required yq: $out"; fi
+out="$(check)"; st=$?
+if [ "$st" -eq 1 ] && grep -q '  - nickel' <<<"$out" && ! grep -q '  - yq' <<<"$out"; then
+    ok "no container config: missing nickel is still reported"
+else bad "absent configs changed the nickel requirement: $out"; fi
+mv "$work/saved-compose.yaml" "$fixture/build/container/compose.yaml"
+
 # 4a. A just below the floor, unreadable, or absent is refused, and named with the minimum.
 for v in just140 just121 just19; do
     mkdir -p "$work/co-$v"; cp "$work/good/yq" "$work/good/nickel" "$work/co-$v/"
@@ -93,7 +112,7 @@ out="$(check "$work/justbad" "$work/co-bad")"; st=$?
 if [ "$st" -ne 0 ] && grep -q '  - just: could not read a version' <<<"$out"; then ok "unreadable just --version: refused"; else bad "unreadable version: expected refusal (got $st): $out"; fi
 # No just on PATH at all (check() always puts justok first, so build the PATH by hand).
 mkdir -p "$work/co-none"; cp "$work/good/yq" "$work/good/nickel" "$work/co-none/"
-out="$(PATH="$work/co-none:$base" bash "$repo/scripts/check-mint-tools.sh" "$repo" 2>&1)"; st=$?
+out="$(PATH="$work/co-none:$base" bash "$repo/scripts/check-mint-tools.sh" "$fixture" 2>&1)"; st=$?
 if [ "$st" -ne 0 ] && grep -q '  - just: not found on PATH' <<<"$out" && grep -q '>= 1.42.0' <<<"$out"; then ok "no just: refused, minimum named"; else bad "no just: expected refusal (got $st): $out"; fi
 # 4b. The floor itself and anything newer pass. 1.49.3 and 1.42.0 guard against a string compare.
 for v in justok justnew; do

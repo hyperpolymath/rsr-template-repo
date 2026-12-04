@@ -6,21 +6,11 @@
 # https://sonarcloud.io/project/overview?id=hyperpolymath_rsr-template-repo
 # Mirrors the boj-server arrangement.
 #
-# WHY THE TOKEN GUARD (added 2026-07-28)
-# --------------------------------------
-# This repo has NO Actions secrets configured at all, so `secrets.SONAR_TOKEN`
-# expanded to the empty string and the scanner failed every run with
-# "Not authorized or project not found" -- a permanent red that blocked merges
-# through the ruleset's code_quality rule. It was never a code-quality signal:
-# the scan never ran.
-#
-# SonarCloud's AUTOMATIC analysis is separately enabled here and does report
-# (check name "SonarCloud Code Analysis"), so no coverage is lost by skipping.
-#
-# The guard makes the state honest rather than red: with no token the job
-# reports that it is unconfigured and exits 0; the moment a SONAR_TOKEN secret
-# is added it runs for real, with no further edit needed. Deleting the workflow
-# would have discarded a correct configuration over a missing secret.
+# The optional CI scanner and the SonarCloud GitHub App report separately.
+# A skipped scanner produces no analysis receipt. For the hosted result,
+# inspect the App check on the requested SHA and its linked project key.
+# Issue #420 tracks the difference between the scanner key and the active
+# App project, including continuity of the original project's history.
 name: SonarQube
 on:
   push:

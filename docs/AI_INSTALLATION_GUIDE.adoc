@@ -35,9 +35,10 @@ cd my-project
 rm -rf .git && git init
 ----
 
-Alternatively, use GitHub's *Use this template* button, which produces a repo
-with no git ancestry; `just repo-init` recovers the template tip via
-`git ls-remote` and records it as the `parent-pin`.
+Alternatively, select *Use this template* with *Include all branches* cleared.
+For GitHub's generate API, set `include_all_branches` to `false`. The child
+starts with its own history. The mint matches its tree to a template commit
+and records the branch, commit and tree in the child deed.
 
 === 3. Run the instantiation
 
@@ -124,11 +125,9 @@ mise exec -- just verify
 An agent's shell is rarely mise-activated, and each command may run in a fresh
 shell, so every `just` call here goes through `mise exec --`.
 
-A successful instantiation leaves **no** `{{TOKEN}}` anywhere in the tree, and
-removes the template-only directories from the minted repository. If
-`scripts/validate-template.sh` or the end-to-end instantiation test are still
-present, the repository was not cured — they are the clearest single marker of
-an un-instantiated repo.
+A successful instantiation records the child identity in its chora deed and
+removes the template-only directories. Run `bash scripts/check-template-conformance.sh --repo .`
+to check the result. The mint retains the validator and its regression tests.
 
 == Privacy
 

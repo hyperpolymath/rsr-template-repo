@@ -380,7 +380,7 @@ log_step "Verifying critical files have been instantiated"
 
 CRITICAL_FILES=(
     "README.adoc"
-    "docs/EXPLAINME.adoc"
+    "EXPLAINME.adoc"
     "Justfile"
 )
 
