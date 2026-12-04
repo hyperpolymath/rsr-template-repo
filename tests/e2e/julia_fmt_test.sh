@@ -51,6 +51,7 @@ for dir in src/nested test/nested test/cases/nested; do
   printf 'this is deliberately invalid Julia (((\n' > "$dir/ignored.jl"
 done
 clean_files
+printf '= Repository source layout\n' > src/README.adoc
 before=$(snapshot)
 run_fmt || { cat "$fixture/format.log" >&2; fail 'formatted files did not pass'; }
 [ "$(snapshot)" = "$before" ] || fail 'positive formatting check rewrote input files'
@@ -58,7 +59,7 @@ echo 'PASS: formatted files pass; directories are ignored; input files are uncha
 
 for file in src/example.jl test/runtests.jl test/cases/example.jl; do
   clean_files
-  printf 'x=1\n' > "$file"
+  printf 'x = [1,    2]\n' > "$file"
   before=$(snapshot)
   if run_fmt; then fail "unformatted $file passed"; fi
   grep -qF 'not formatted' "$fixture/format.log" \

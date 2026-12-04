@@ -12,7 +12,7 @@
 # idris2 job does not use this file: it runs the digest-pinned
 # ghcr.io/stefan-hoeck/idris2-pack image directly (same one pages.yml uses).
 #
-# Build:  docker|podman build --target <lean4|agda|coq> -f build/container/proofs/Containerfile build/container/proofs
+# Build:  docker|podman build --target <lean4|agda|coq> -f build/proofs/Containerfile build/proofs
 #         (linux/amd64 only: the Lean tarball below is the x86-64 release; on an
 #         arm64 host add --platform linux/amd64 and run under emulation.)
 # Run:    lean4/agda: <engine> run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \

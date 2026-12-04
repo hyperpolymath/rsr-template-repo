@@ -109,6 +109,10 @@ predecessors did.
 | optional
 | estate docs gate (standards scripts/check-docs-presence.sh) requires CONTRIBUTING at the ROOT; this is the copy it verifies
 
+| `EXPLAINME.adoc`
+| yes
+| engineering guide, published at the repository root
+
 | `Justfile`
 | yes
 | thin; delegates phases to build/just/*.just

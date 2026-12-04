@@ -359,6 +359,8 @@ MINT_ENV=()
 [ "$(g -C "$C" rev-parse HEAD)" = "$C_HEAD" ] && [ "$(g -C "$C" rev-list --count HEAD)" = "$C_COUNT" ] \
     || { g -C "$C" log --oneline -3 >&2; fail 'the replay committed into the child through an inherited GIT_DIR'; }
 pass "the non-interactive mint completes on a Use-this-template child"
+cmp "$T/.mailmap" "$C/.mailmap" || fail "minting without an alternate email changed existing mappings"
+grep -Fqx "git clone https://github.com/example-owner/mint-check.git" "$C/docs/contributing.adoc" || fail "contributor guide does not clone the child slug"
 DEED="$C/mint-check_chora.deed"
 [ -f "$DEED" ] || fail 'the child deed was not renamed to mint-check_chora.deed'
 field() { bash "$C/scripts/deed-field.sh" "$DEED" "$@"; }
@@ -785,6 +787,10 @@ pass "(g) gate files are byte-identical to the template's after a mint"
 (cd "$C" && env -u GITHUB_REPOSITORY bash scripts/check-no-placeholders.sh .) > "$work/ph.log" 2>&1 \
     || { cat "$work/ph.log" >&2; fail 'the minted child fails its own placeholder gate'; }
 pass "the minted child passes its own placeholder gate"
+
+(cd "$C" && bash scripts/check-internal-links.sh .) > "$work/links.log" 2>&1 \
+    || { cat "$work/links.log" >&2; fail 'the minted child has a broken document link'; }
+pass "links in the minted document registry resolve"
 
 # The mint removes build/docs-seed/; an exemption left for it is stale, and
 # the child's Hypatia exemption gate fails on it (seen minting

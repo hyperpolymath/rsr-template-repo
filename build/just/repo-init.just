@@ -453,6 +453,9 @@ repo-init archetype="":
     [ -n "$AUTHOR_ORG" ] && echo "  Organization: $AUTHOR_ORG"
     [ -n "$AUTHOR_ORCID" ] && echo "  ORCID:       $AUTHOR_ORCID"
     echo "  Forge:       $FORGE"
+    if [ -d build/container ]; then
+        echo "  Container:   $REGISTRY/$SERVICE_NAME (port $PORT)"
+    fi
     echo "  Year:        $CURRENT_YEAR"
     echo "────────────────────────────────────────────────"
     echo ""
@@ -867,6 +870,16 @@ repo-init archetype="":
         while IFS= read -r _pruned; do
             [ -n "$_pruned" ] && MINT_REMOVES+=("$_pruned")
         done < <(bash scripts/prune-archetype-modules.sh "archetypes/${ARCHETYPE}" .)
+        # A pruned source tree no longer has modules to compile. Remove only
+        # its manifest rows. Missing sources elsewhere must still fail.
+        for removed in "${MINT_REMOVES[@]}"; do
+            [ "$removed" = src/interface/ ] || continue
+            proof_manifest=verification/proofs/idris2/MANIFEST
+            if [ -f "$proof_manifest" ]; then
+                awk -F '|' 'index($1 "/" $2, "src/interface/") != 1' "$proof_manifest" > "$proof_manifest.tmp"
+                mv "$proof_manifest.tmp" "$proof_manifest"
+            fi
+        done
         echo "  pruned: archetypes/${ARCHETYPE}/prune.txt applied"
     fi
     # The README ships the Idris2-ABI and Zig-FFI badges because the spine carries
@@ -990,8 +1003,13 @@ repo-init archetype="":
     #   grep -rn UNASSIGNED . — to find what still needs you
     # (Brace tokens are spelled via ${LB}/${RB} throughout this recipe: just
     #  interpolates literal double braces even inside comments.)
+    # Archetype substitutions above take precedence over the standard entry points.
+    SED_ARGS+=(
+        -e "s|${LB}BUILD_CMD${RB}|just build|g"
+        -e "s|${LB}TEST_CMD${RB}|just test|g"
+    )
     for tok in PROJECT_KIND PROJECT_DOMAIN PROJECT_UNIQUE_STRENGTH \
-               TARGET_AUDIENCE LANG_STACK BUILD_CMD TEST_CMD MUST_INVARIANTS \
+               TARGET_AUDIENCE LANG_STACK MUST_INVARIANTS \
                PACKAGE_NAME DEPS BUILD_OUTPUT_PATH MAIN_FUNCTION; do
         SED_ARGS+=(-e "s|${LB}${tok}${RB}|UNASSIGNED|g")
     done
@@ -1054,15 +1072,18 @@ repo-init archetype="":
     if [ -z "$AUTHOR_ORCID" ]; then
         sed -i "/orcid\.org\/${LB}AUTHOR_ORCID${RB}/d" CITATION.cff 2>/dev/null || true
     fi
-    # A .mailmap exists to map an alternate address onto the canonical one.
-    # With no alternate address there is nothing to map, and the sole entry
-    # would keep an unfilled alt-email token in the angle brackets, which is a
-    # malformed mailmap rather than a harmless leftover.
-    # git reads .mailmap from the WORKTREE ROOT only (or via mailmap.file /
-    # mailmap.blob, which nothing here configures). The copy that used to live
-    # under .github/ was therefore inert and was never filled.
-    if [ -z "$AUTHOR_EMAIL_ALT" ]; then
-        printf '# No alternate author address to map.\n' > .mailmap
+    # Only GitHub.com serves the raw-content URL shipped by the template.
+    # Other forges may publish an optional Canonical field at deployment.
+    if [ "$FORGE" != github.com ] && [ -f www/.well-known/security.txt ]; then
+        sed -i "\|^Canonical: https://raw[.]githubusercontent[.]com/${LB}OWNER${RB}/|d" www/.well-known/security.txt
+    fi
+
+    # Preserve the template's maintainer and bot mappings in every child.
+    if [ -n "$AUTHOR_EMAIL_ALT" ]; then
+        mapping="$AUTHOR <$AUTHOR_EMAIL> <$AUTHOR_EMAIL_ALT>"
+        if ! grep -Fqx -- "$mapping" .mailmap; then
+            printf '%s\n' "$mapping" >> .mailmap
+        fi
     fi
 
     # Replace in all text files (skip .git, LICENSE text, and binaries)
@@ -1192,7 +1213,7 @@ repo-init archetype="":
     # such references (`resource-algebra#209` for the deed-clause migration)
     # after its mint on 2026-10-14. tests/workflows/self_name_pass_test.sh
     # runs these two lines on fixtures.
-    if [ "$REPO" != "$TEMPLATE_REPO" ]; then
+    if [ "$REPO" != "$TEMPLATE_REPO" ] || [ "$OWNER" != "$TEMPLATE_OWNER" ]; then
         SELF_PROV='instantiated-from|parent|upstream|chain =|lineage|minted from|created from|Template: |reject-if-contains'
         # The template's name and slug are LITERAL text, not patterns: a Julia
         # mint's parent may be <Name>.jl, and `.` in a sed pattern matches any
@@ -1662,6 +1683,12 @@ repo-init archetype="":
     rm -rf build/docs-seed          # template-only; its content now lives in docs/
     for _gone in ${MINT_DOC_REMOVES[@]+"${MINT_DOC_REMOVES[@]}"}; do
         rm -f -- "$_gone"
+        # The README document index describes the files the child ships.
+        if [ -f README.adoc ]; then
+            awk -v prefix="* link:$_gone[" 'index($0, prefix) != 1' README.adoc > README.adoc.mint
+            cat README.adoc.mint > README.adoc
+            rm -f README.adoc.mint
+        fi
         echo "  removed:     $_gone (deed :removed-at-mint #t)"
     done
     # Its SD022 exemption goes with it: a child keeping an exemption for a path

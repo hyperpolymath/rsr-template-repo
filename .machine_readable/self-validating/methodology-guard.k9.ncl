@@ -68,9 +68,8 @@ let methodology_guard = {
       # check. Splitting the literal across "++" keeps the contiguous token text
       # out of the file (in this comment too) so init cannot match it, while
       # Nickel still evaluates the element back to the full token. Do not
-      # "simplify" it to a plain string. (The PLACEHOLDER token and
-      # "rsr-template-repo" are not init tokens, so they survive as-is.)
-      reject_patterns = ["{{PLACEHOLDER}}", "{{" ++ "PROJECT}}", "rsr-template-repo"],
+      # Keep the parent slug split across literals for the self-name pass too.
+      reject_patterns = ["{{PLACEHOLDER}}", "{{" ++ "PROJECT}}", "= rsr-" ++ "template-repo"],
     },
 
     coverage_updated = {

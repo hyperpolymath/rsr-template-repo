@@ -33,6 +33,7 @@
 
 # ─── Baseline: every RSR repo has these ──────────────────────────────────────
 README.adoc
+EXPLAINME.adoc              # engineering guide, published at the repository root
 LICENSE.adoc               # the licence (MPL-2.0); renamed from LICENSE to the estate AsciiDoc format 2026-10-26
 ?LICENSE                   # forge-facing copy of LICENSES/MPL-2.0.txt. Optional, not required:
                            #   GitHub (and most forges) only detect LICENSE / LICENSE.md /
