@@ -96,6 +96,8 @@ git pull
 {{TEST_CMD}}
 ----
 
+If the project defines an installation recipe, run it after the tests pass to replace the installed build.
+
 Or via OPSM: `opsm update {{PACKAGE_NAME}}`
 
 == Security Notes

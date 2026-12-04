@@ -28,7 +28,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-PATTERNS='believe_me|assert_total|postulate|sorry|Admitted|unsafeCoerce|Obj\.magic'
+PATTERNS='believe_me|assert_total|postulate|sorry|Admitted|unsafeCoerce|Obj[.]magic'
 dangerous=0
 
 # Blank comment content while preserving line count (so grep -n stays accurate).

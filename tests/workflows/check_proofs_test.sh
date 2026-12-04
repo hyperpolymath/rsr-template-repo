@@ -91,6 +91,16 @@ if bash "$d/scripts/scan-dangerous.sh" "$d/missing.idr" >/dev/null 2>&1; then
     exit 1
 fi
 
+d="$(fixture literal-dot)"
+printf 'module Objxmagic\n' > "$d/clean.idr"
+printf 'value = Obj.magic input\n' > "$d/unsafe.idr"
+bash "$d/scripts/scan-dangerous.sh" "$d/clean.idr" >/dev/null
+if bash "$d/scripts/scan-dangerous.sh" "$d/unsafe.idr" >/dev/null; then
+    echo "FAIL: scanner accepted Obj.magic" >&2
+    exit 1
+fi
+echo "  PASS  scanner matches the literal dot in Obj.magic"
+
 d="$(fixture agdaflags)"; mkdir -p "$d/verification/proofs/agda"; echo 'module A where' >"$d/verification/proofs/agda/A.agda"
 echo 'verification/proofs/agda|A.agda|gated|' >"$d/verification/proofs/agda/MANIFEST"
 run "agda: the gate passes PROOF-POLICY §2.1's flags" 0 "$d" agda yes "RESULT: PASS"
