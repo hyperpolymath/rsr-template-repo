@@ -100,6 +100,11 @@ The Six-Sigma leave-one-out gate result has not been seen. Every CI run on
 the merge still needs a look. The Hypatia and Squabble failures on #467 were
 not diagnosed.
 
+Update: the gate was observed on main on 2026-11-26. The Proven suite
+(Six-Sigma leave-one-out gate included) passed on the push of 55508e6,
+run 45734881671, and on every PR run up to 2026-11-26 02:26 UTC. No runner
+re-cut is needed.
+
 === 2026-11-16 — contribution-guide and Hypatia consistency repairs
 
 The contribution canary counts all four supported root/.github guide paths
@@ -171,7 +176,6 @@ the earlier 118-control local passes apply to the pre-Sonar snapshot only.
 
 == Next actions
 
-* Observe the Six-Sigma bench gate on main after #467 and #465. If it is red, the baseline for `root_shape` needs a re-cut from runner runs
 * Wire the RSR oracle dogfood job in dogfood-gate.yml (recon P0.2) once the hypatia M-3 fix lands
 * Record where the estate-wide actions.lock sweep stands now that the 2026-10-01 window has closed (gatekeeper repos first)
 * Rebase rsr-julia-library-template-repo onto this spine (recon P1.3 procedure; ADR-0003 now accepted)
