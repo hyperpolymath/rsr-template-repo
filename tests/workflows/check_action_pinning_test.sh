@@ -28,6 +28,7 @@
 #   - a step placed by an alias, or an explicit `? uses` key, not seen
 #   - a double-quoted escape spelling the `uses` key (`"u\x73es"`)
 #   - a ref split over lines (next line, open quote, continuation) misread
+#   - quoteEnd stack depth, run under Node as well as Bun (V8 overflows, Bun does not)
 # A missing bun is a setup error (exit 2), not a failed assertion (exit 1).
 # PINNING_SCRIPT overrides the script under test (used to confirm the mutants
 # are caught by the new script and missed by the old one).
@@ -105,7 +106,7 @@ lockfile() {
 expect() {
   local desc="$1" want="$2" d="$3" got out
   set +e
-  out=$(cd "$d" && bun "$SCRIPT" 2>&1)
+  out=$(cd "$d" && "${RUNNER:-bun}" "$SCRIPT" 2>&1)
   got=$?
   set -e
   if [[ "$got" -eq "$want" ]]; then
@@ -446,6 +447,21 @@ d=$(case_dir)
 apos=$(head -c 200000 /dev/zero | tr '\0' "'")
 printf "# SPDX-License-Identifier: MPL-2.0\njobs:\n  a:\n    steps:\n      - name: 'x%sx'\n      - uses: actions/checkout@%s\n" "$apos" "$SHA40" > "$d/.github/workflows/a.yml"
 expect "control: 200k doubled apostrophes in a name do not overflow the stack" 0 "$d"
+deep=$d
+
+d=$(case_dir); workflow "$d" a.yml "      - name: \"never closes
+        env: { uses: sample }"
+expect "mutant: quote that never closes stays uncertain" 1 "$d"
+
+# Bun copes with a recursive quoteEnd; Node (V8, as Deno) overflows its stack, so
+# the long-apostrophe case above is run under Node too. Node absent is a setup
+# failure, not a pass.
+if command -v node >/dev/null 2>&1; then
+  RUNNER=node expect "control: 200k doubled apostrophes in a name (node, stack depth)" 0 "$deep"
+else
+  fail=$((fail + 1))
+  echo "FAIL node not found (setup error): the stack-depth case needs a V8 runtime"
+fi
 
 echo
 echo "check-action-pinning: $pass passed, $fail failed"
