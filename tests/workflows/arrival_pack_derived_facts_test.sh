@@ -254,6 +254,16 @@ equal "the list is still read as the field's value"   "$(bash "$READER" --list "
 equal "a quoted list is read as its items by --list"   "$(bash "$READER" --list "$D" '' quoted)" neurosym
 equal "and by --kv, one line per item, never the quote" "$(bash "$READER" --kv "$D" '' | grep -E '^(example|quoted)	' | tr '\t\n' '=,')" 'example=agentic,quoted=neurosym,'
 equal "a quoted list is no scalar, as an unquoted one is not" "$(rc=0; bash "$READER" "$D" '' quoted >/dev/null || rc=$?; echo "$rc")" 1
+# --kv is a record format, so a value may not carry a record or field delimiter.
+sed -i 's/^  (maturity :level beta)$/  :multi "one\\ntwo"\n  :tabbed "a\\tb"\n  :slashed "c\\\\\\\\n"\n  :after "x"\n&/' "$D"
+equal "the fixture holds the three delimiter-bearing fields" "$(grep -cE '^  :(multi "one\\ntwo"|tabbed "a\\tb"|slashed "c\\\\\\\\n")$' "$D")" 3
+KV="$(bash "$READER" --kv "$D" '')"
+equal "--kv keeps a decoded line break inside its record" "$(grep -c '^multi	one\\ntwo$' <<<"$KV")" 1
+equal "--kv keeps a decoded tab inside its field"         "$(grep -c '^tabbed	a\\tb$' <<<"$KV")" 1
+equal "--kv doubles a backslash, so \\n in a value is not a line break" "$(grep -c '^slashed	c\\\\\\\\n$' <<<"$KV")" 1
+equal "every --kv line is one KEY<TAB>value record"       "$(grep -cvE '^[^	]+	[^	]*$' <<<"$KV")" 0
+equal "the field after them is still its own record"      "$(grep -c '^after	x$' <<<"$KV")" 1
+equal "the plain form still prints the decoded value"     "$(bash "$READER" "$D" '' multi)" "$(printf 'one\ntwo')"
 equal "a real clause after the fields is still found" "$(has "$D" maturity)" 0
 OUT="$(render "$T")" || { fail "list-value tree renders"; OUT=""; }
 contains "the pack reports (agentic) and (neurosym) as absent" "$OUT" 'Not yet in its deed: `(agentic)`; `(neurosym)`; `(playbook)`.'
