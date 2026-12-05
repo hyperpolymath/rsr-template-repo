@@ -50,3 +50,26 @@ reason = "test fixtures for the Bun-run workflow tests (proven-tests.yml); this 
 [bench.root_shape]
 command = 'd=$(mktemp -d); git archive HEAD | tar -x -C "$d"; mkdir "$d/.git"; for i in $(seq 20); do bash scripts/check-root-shape.sh "$d" >/dev/null || exit 1; done'
 baselining = true
+
+# Sweep 2 census (advisory, W49 S10): every category of the standards list
+# (metadatastician/standards, TESTING-TAXONOMY.adoc) is declared. Only unit and
+# smoke are run by the umbrella today; a claim here is never stronger than that.
+[taxonomy]
+unit = "enforced"
+smoke = "enforced"
+build = { na = "template repository: the ABI and FFI build only after `just repo-init`" }
+p2p = { na = "template scaffold with no inter-component seam of its own" }
+e2e = { planned = "2026-12-31" }
+execution-runtime = { na = "no long-running runtime in the template; instantiated repos declare theirs" }
+reflexive = { planned = "2026-12-31" }
+lifecycle = { na = "no installable lifecycle in the template itself" }
+property = { na = "no pure function with an algebraic law in the template's own code" }
+mutation = { planned = "2026-12-31" }
+fuzz = { na = "no parser or network surface of its own; the fuzz scaffold lives under tests/fuzz for instances" }
+contract = { planned = "2026-12-31" }
+regression = { planned = "2026-12-31" }
+chaos = { na = "no deployed service in the template" }
+compatibility = { na = "no published API or ABI of its own; instances declare theirs" }
+proof-regression = { planned = "2026-12-31" }
+type-safe = { planned = "2026-12-31" }
+drift = { planned = "2026-12-31" }
