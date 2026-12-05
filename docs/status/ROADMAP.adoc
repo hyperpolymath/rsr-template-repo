@@ -24,7 +24,7 @@ Re-pin ordered 2026-12-05 (owner ruling as relayed by the owner's thread; not in
 `proven-cicd-and-workflows` at `91e1e791b43e26966a6b22d631a8dae0e7d116a2`, up from `a0760cea`. The suite
 folded the tamper guard into the gate (#163), so `ci-gate-tamper-guard-caller.yml` is deleted with its
 `actions.lock` entry; `CI/gate` is the only context. `ci-gate.yml` gains `checks: read` and the template's
-`if:`. `proven.yml` (suite `9009d1d`) is a separate umbrella and is not touched. Open for the owner: the
+`if:`, and `gate-pr` takes the template's Dependabot exclusion and its own permissions block. `proven.yml` (suite `9009d1d`) is a separate umbrella and is not touched. Open for the owner: the
 suite template now says DE-ONBOARDED from `actions.lock`; this repository stays onboarded (its lock-sync
 gate requires it) until the owner rules otherwise.
 

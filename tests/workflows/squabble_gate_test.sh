@@ -624,7 +624,10 @@ for (const id of ["gate", "gate-pr"]) {
 // Whole conditions, whitespace-normalised, equal to the predicates in the suite's templates/ci-gate-caller.yml.
 const norm = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
 need(norm(gate.jobs?.gate?.if) === "github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate' && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1)))", "the gate if: is not exactly the suite template's predicate");
-need(norm(gate.jobs?.["gate-pr"]?.if) === "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository", "the gate-pr if: is not exactly the suite template's predicate");
+need(norm(gate.jobs?.["gate-pr"]?.if) === "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'", "the gate-pr if: is not exactly the suite template's predicate");
+// gate-pr carries its own permissions block (the suite template's): the job-level grant must not be inherited silently.
+const gpp = gate.jobs?.["gate-pr"]?.permissions ?? {};
+need(same(Object.keys(gpp).sort(), ["actions", "checks", "contents", "pull-requests", "statuses"]) && gpp.statuses === "write" && gpp.actions === "read" && gpp.contents === "read" && gpp["pull-requests"] === "read" && gpp.checks === "read", "gate-pr permissions are not exactly statuses write, actions read, contents read, pull-requests read, checks read");
 // The suite folded the tamper guard into the gate (proven-cicd-and-workflows#163): no separate guard caller may remain.
 const leftover = readdirSync(workflowsDir).filter((n) => /ci-gate-tamper-guard/.test(n));
 need(leftover.length === 0, `a retired tamper guard caller is still present: ${leftover.join(", ")}`);
@@ -651,6 +654,9 @@ shape_neg 'adding in_progress back is caught' 's/types: \[completed\]/types: [co
 shape_neg 'reverting to the workflows wildcard is caught' '/^    workflows:$/,/^    types:/ { /^      - /d }; s/^    workflows:$/    workflows: ["**", "!CI gate"]/' gate
 shape_neg 'dropping one profile workflow from the list is caught' '/- "Rust CI"/d' gate
 shape_neg 'a concurrency block is caught' 's/^permissions:/concurrency: {group: x}\npermissions:/' gate
+shape_neg 'dropping the Dependabot clause from the gate-pr if: is caught' "s/ \&\& github.event.pull_request.user.login != 'dependabot\[bot\]'//" gate
+shape_neg 'dropping the gate-pr permissions block is caught' '/^  gate-pr:/,$ { /^    permissions:$/,/^      checks: read$/d }' gate
+shape_neg 'dropping checks: read from the gate-pr permissions is caught' '/^  gate-pr:/,$ { /^      checks: read$/d }' gate
 shape_neg 'a wrong context on gate-pr is caught' '/gate-pr:/,$ s/context: "CI\/gate"/context: "CI\/other"/' gate
 shape_neg 'dropping checks: read from the permissions is caught' '/^  checks: read$/d' gate
 shape_neg 'the pre-91e1e791 gate if: (no run_attempt clause) is caught' "s/ && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))//; s/(github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate'/(github.event_name != 'workflow_run' || github.event.workflow_run.name != 'CI gate'/" gate

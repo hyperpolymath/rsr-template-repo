@@ -102,7 +102,13 @@ jobs:
   # Because a pull request can edit this file, the gate tamper guard, which the reusable now folds into
   # the one `CI/gate` status, fails a pull request that touches gate files unless the owner has approved it.
   gate-pr:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    permissions:
+      statuses: write
+      actions: read
+      contents: read
+      pull-requests: read
+      checks: read
     uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@91e1e791b43e26966a6b22d631a8dae0e7d116a2 # cicd-suite ci-gate
     with:
       context: "CI/gate"

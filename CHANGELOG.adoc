@@ -86,6 +86,8 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   `.github/workflows/ci-gate-tamper-guard-caller.yml` and its `actions.lock` entry are removed. `ci-gate.yml`
   gains `checks: read` and the template's `if:` (an `in_progress` event is admitted only for a re-run; this caller
   still triggers on `completed` alone). `tests/workflows/squabble_gate_test.sh` and the other references are updated.
+  `gate-pr` also takes the suite template's Dependabot exclusion (`github.event.pull_request.user.login != 'dependabot[bot]'`) and its own
+  `permissions:` block (statuses write, actions, contents, pull-requests and checks read); the squabble gate test checks both, with three new mutants.
 * **Lint policy stated once, in the gates.** `editorconfig-checker` runs with
   `-disable-indent-size` (Caddyfiles take tabs in `.editorconfig`); a handful of
   files with stray trailing whitespace, one tab and two missing or extra final
