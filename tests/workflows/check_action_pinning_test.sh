@@ -28,6 +28,8 @@
 #   - a step placed by an alias, or an explicit `? uses` key, not seen
 #   - a double-quoted escape spelling the `uses` key (`"u\x73es"`)
 #   - a ref split over lines (next line, open quote, continuation) misread
+#   - a double-quoted step name that runs onto a second line read as keys
+#   - quoteEnd recursing once per doubled apostrophe (stack depth under Deno)
 # A missing bun is a setup error (exit 2), not a failed assertion (exit 1).
 # PINNING_SCRIPT overrides the script under test (used to confirm the mutants
 # are caught by the new script and missed by the old one).
@@ -105,7 +107,7 @@ lockfile() {
 expect() {
   local desc="$1" want="$2" d="$3" got out
   set +e
-  out=$(cd "$d" && bun "$SCRIPT" 2>&1)
+  out=$(cd "$d" && "${RUNNER:-bun}" "$SCRIPT" 2>&1)
   got=$?
   set -e
   if [[ "$got" -eq "$want" ]]; then
@@ -425,6 +427,35 @@ expect "mutant: whole workflow in flow form after the --- marker" 1 "$d"
 
 d=$(case_dir); printf '# SPDX-License-Identifier: MPL-2.0\n---\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@%s\n---\n        uses: hello\n...\n---\nenv:\n  uses: hello\n' "$SHA40" > "$d/.github/workflows/a.yml"
 expect "control: document markers end the jobs block" 0 "$d"
+
+# --- multi-line quoted scalars (#476 follow-up) ------------------------------
+d=$(case_dir); workflow "$d" a.yml "      - name: \"build
+          env: { uses: sample }\"
+        uses: actions/checkout@$SHA40"
+expect "control: double-quoted name over two lines, key-like text inside" 0 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - name: \"build
+          env: { uses: sample }\"
+      - uses: evil/act@v1"
+expect "mutant: step after a multi-line quoted name still read" 1 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - name: \"never closes
+        env: { uses: sample }"
+expect "mutant: quote that never closes stays uncertain" 1 "$d"
+
+# A long run of doubled apostrophes in a name. Bun copes with the old recursive
+# quoteEnd; Node (V8, as Deno) overflows its stack, so this case runs under Node
+# too. Node absent is a setup error, not a pass.
+doubled=$(printf "''%.0s" $(seq 20000))
+d=$(case_dir); workflow "$d" a.yml "      - name: 'a$doubled'
+        uses: actions/checkout@$SHA40"
+expect "control: 20000 doubled apostrophes in a name (bun)" 0 "$d"
+if command -v node >/dev/null 2>&1; then
+  RUNNER=node expect "control: 20000 doubled apostrophes in a name (node, stack depth)" 0 "$d"
+else
+  fail=$((fail + 1))
+  echo "FAIL node not found (setup error): the stack-depth case needs a V8 runtime"
+fi
 
 echo
 echo "check-action-pinning: $pass passed, $fail failed"

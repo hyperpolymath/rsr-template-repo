@@ -190,11 +190,15 @@ function colonEnds(t, j) {
 function quoteEnd(t, i) {
   const c = t[i];
   let j = i + 1;
-  while (j < t.length && t[j] !== c) {
-    j += c === '"' && t[j] === "\\" ? 2 : 1;
+  for (;;) {
+    while (j < t.length && t[j] !== c) {
+      j += c === '"' && t[j] === "\\" ? 2 : 1;
+    }
+    // A doubled apostrophe is one escaped apostrophe: step over it. A loop, not
+    // a recursive call, so a long run of them cannot exhaust the stack (Deno).
+    if (c === "'" && t[j + 1] === "'") j += 2;
+    else return j;
   }
-  if (c === "'" && t[j + 1] === "'") return quoteEnd(t, j + 1);
-  return j;
 }
 
 function quotedToken(t, i) {
@@ -284,6 +288,20 @@ function blockKey(body) {
 // Whether a quoted scalar opens at the start of `s` and does not close on it.
 function openQuote(s) {
   return (s[0] === "'" || s[0] === '"') && quoteEnd(s, 0) >= s.length;
+}
+
+// The line after the one on which the quoted scalar opening `s` (the text of
+// line i from the quote on) ends. A quote that runs onto later lines is skipped
+// whole, so its text is not read as keys. One that never closes leaves the rest
+// of the file uncertain.
+function afterQuote(lines, i, s, state) {
+  let text = s;
+  for (let k = i + 1; k < lines.length; k += 1) {
+    text += "\n" + lines[k];
+    if (quoteEnd(text, 0) < text.length) return k + 1;
+  }
+  state.uncertain = true;
+  return i + 1;
 }
 
 // What a block `uses:` value declares: { ref }, or { why } when the value does
@@ -398,8 +416,7 @@ function lineRefs(lines, i, state) {
   }
   const key = blockKey(body);
   if (key === null) {
-    if (openQuote(body)) state.uncertain = true;
-    return [[], i + 1];
+    return [[], openQuote(body) ? afterQuote(lines, i, body, state) : i + 1];
   }
   state.st.push({ col, seg: key.name });
   const keyPath = [...path, key.name];
@@ -409,8 +426,7 @@ function lineRefs(lines, i, state) {
   const v = stripProps(key.rest.trimStart());
   if (v[0] === "{" || v[0] === "[") return flowAt(lines, i, line.length - v.length, keyPath, state);
   if (BLOCK_SCALAR.test(v)) return [[], blockScalarEnd(lines, i, col)];
-  if (openQuote(v)) state.uncertain = true;
-  return [[], i + 1];
+  return [[], openQuote(v) ? afterQuote(lines, i, v, state) : i + 1];
 }
 
 // The `uses` keys in a flow collection's tokens, each as { path, ref } or
