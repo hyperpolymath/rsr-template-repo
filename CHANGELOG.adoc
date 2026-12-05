@@ -79,6 +79,14 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Changed
 
+* **The CI gate callers are re-pinned to proven-cicd-and-workflows `82b8af756db52ae003fe96813c4252668089ee25` (ordered 2026-12-05, as relayed by the owner's thread), and the folded tamper-guard caller is deleted.**
+  The suite folded the tamper guard into the gate (hyperpolymath/proven-cicd-and-workflows#163): the gate publishes
+  one `CI/gate` status, the separate `CI/gate-tamper-guard` context is no longer written, and the suite's
+  `ci-gate-tamper-guard.yml` reusable no longer exists at the new pin, so
+  `.github/workflows/ci-gate-tamper-guard-caller.yml` and its `actions.lock` entry are removed. `ci-gate.yml`
+  gains `checks: read` and the template's `if:` (an `in_progress` event is admitted only for a re-run). `ci-gate.yml` is now byte-identical to the suite template rendered at the pin: the repository's own comments and its curated 12-workflow `workflow_run` list (`completed` only) are replaced by the template's `["**", "!CI gate"]` with `completed` and `in_progress`. `tests/workflows/squabble_gate_test.sh` and the other references are updated.
+  `gate-pr` also takes the suite template's Dependabot exclusion (`github.event.pull_request.user.login != 'dependabot[bot]'`) and its own
+  `permissions:` block (statuses write, actions, contents, pull-requests and checks read); the squabble gate test checks both, with three new mutants.
 * **Lint policy stated once, in the gates.** `editorconfig-checker` runs with
   `-disable-indent-size` (Caddyfiles take tabs in `.editorconfig`); a handful of
   files with stray trailing whitespace, one tab and two missing or extra final
