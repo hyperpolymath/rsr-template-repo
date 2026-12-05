@@ -19,6 +19,9 @@
 #                                         a scalar one line, as --list / the plain form would).
 #                                         For a gate that needs several fields: each separate
 #                                         call re-tokenises the whole deed.
+#                                         A value is one field: a backslash, line break, carriage
+#                                         return or tab in it is written \\ \n \r \t (the plain
+#                                         form and --list print the decoded value).
 #   deed-field.sh --has DEED PATH         exit 0 iff the clause exists
 #   deed-field.sh --strict DEED           exit 0 iff the deed is exactly one balanced form:
 #                                         nothing but whitespace and comments before or after
@@ -161,6 +164,18 @@ function show(x) {
   if (x == "#f") return "false"
   return x
 }
+# A value as one --kv field: the record and field delimiters, and the backslash
+# that writes them, are escaped (\\ \n \r \t), so a line is always one record.
+# Plain index/substr: awks disagree on a backslash in a gsub replacement.
+function swap(x, c, r,    o, i) {
+  o = ""
+  while ((i = index(x, c)) > 0) { o = o substr(x, 1, i - 1) r; x = substr(x, i + 1) }
+  return o x
+}
+function rec(x) {
+  x = swap(show(x), "\\", "\\\\")
+  return swap(swap(swap(x, "\n", "\\n"), "\r", "\\r"), "\t", "\\t")
+}
 END {
   o = 0
   for (t = 1; t <= nt; t++)
@@ -187,11 +202,11 @@ END {
         for (u = vt + 1; u < le; u++) {
           if (tok[u] == "(") ld++
           else if (tok[u] == ")") ld--
-          else if (ld == 0) print k "\t" show(tok[u])
+          else if (ld == 0) print k "\t" rec(tok[u])
         }
       } else if (nx != ")" && nx != "") {
         if (nx ~ /^A#[a-z0-9]+$/ && substr(tok[vt + 1], 1, 1) == "S") nx = tok[vt + 1]
-        print k "\t" show(nx)
+        print k "\t" rec(nx)
       }
     }
     exit 0
