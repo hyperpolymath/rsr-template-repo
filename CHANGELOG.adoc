@@ -84,8 +84,7 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   one `CI/gate` status, the separate `CI/gate-tamper-guard` context is no longer written, and the suite's
   `ci-gate-tamper-guard.yml` reusable no longer exists at the new pin, so
   `.github/workflows/ci-gate-tamper-guard-caller.yml` and its `actions.lock` entry are removed. `ci-gate.yml`
-  gains `checks: read` and the template's `if:` (an `in_progress` event is admitted only for a re-run; this caller
-  still triggers on `completed` alone). `tests/workflows/squabble_gate_test.sh` and the other references are updated.
+  gains `checks: read` and the template's `if:` (an `in_progress` event is admitted only for a re-run). `ci-gate.yml` is now byte-identical to the suite template rendered at the pin: the repository's own comments and its curated 12-workflow `workflow_run` list (`completed` only) are replaced by the template's `["**", "!CI gate"]` with `completed` and `in_progress`. `tests/workflows/squabble_gate_test.sh` and the other references are updated.
   `gate-pr` also takes the suite template's Dependabot exclusion (`github.event.pull_request.user.login != 'dependabot[bot]'`) and its own
   `permissions:` block (statuses write, actions, contents, pull-requests and checks read); the squabble gate test checks both, with three new mutants.
 * **Lint policy stated once, in the gates.** `editorconfig-checker` runs with
