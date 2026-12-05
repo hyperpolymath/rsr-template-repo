@@ -81,9 +81,18 @@
 //   (whose tag ref is deliberate and resolved at mint time). Both were reported
 //   as unpinned, which made the gate unsatisfiable the moment a lockfile existed.
 //
-//   The actions/github-script exemption compares the repository name exactly.
-//   A substring test would let any repository whose name contains that text skip
-//   every check.
+//   The actions/github-script exemption compares the repository name exactly
+//   and covers a released version tag only. A substring test would let any
+//   repository whose name contains that text skip every check, and an exempt
+//   repository at `@main` is as mutable as any other.
+//
+//   Properties in flow context. An anchor or tag before a flow key or value is
+//   skipped before the token is read, so `&a "x, y"`, `&a "k":v` and
+//   `!<tag:yaml.org,2002:str> jobs:` read as the scalar they decorate.
+//
+//   Reusable workflows resolve only by their full ref in the lock, never by the
+//   repository root a subpath action falls back to. A leading BOM is dropped, and
+//   indentation counts spaces and tabs only, not other Unicode blanks.
 //
 // Exit 0 if every ref is pinned, 1 otherwise, listing `file:line: ref (reason)`
 // for each unpinned ref and `file:line: reason` for each value it cannot read.
@@ -122,6 +131,17 @@ const SHA = /@[a-f0-9]{40}$/;
 const LOCK_COMMIT = /^sha1-[0-9a-f]{40}$/;
 const EXEMPT_PREFIX = ["./", "$", "docker://"];
 const EXEMPT_REPO = "actions/github-script";
+// The exemption covers a released version tag only (`v7`, `v7.1`, `v7.1.2`). A
+// branch (`@main`), a bare name or any other ref is mutable and is checked like
+// every other action.
+const EXEMPT_TAG = /^v\d+(?:\.\d+){0,2}$/;
+// A reusable workflow lives at `<owner>/<repo>/.github/workflows/<file>@<ref>`.
+// The lock keys it by that full ref; it never resolves it through the repository
+// root, which is how it keys a subpath action such as github/codeql-action/init.
+const REUSABLE_PATH = /^\.github\/workflows\//i;
+// A node property in flow context: an anchor, a verbatim tag (`!<tag:a,b>`, whose
+// URI may hold a comma or a colon) or a shorthand tag. Matched sticky.
+const FLOW_PROPS = /(?:&[^\s,[\]{}]*|!<[^>\s]*>|![^\s,[\]{}]*)/y;
 
 function workflowFiles() {
   if (!existsSync(WF) || !statSync(WF).isDirectory()) return [];
@@ -235,6 +255,14 @@ function flowTokens(t) {
       i = eol;
       continue;
     }
+    // Properties change nothing the node holds: skip them, so a quoted scalar or
+    // a `:` that follows reads as it would without them (`&a "k":v`).
+    FLOW_PROPS.lastIndex = i;
+    const prop = FLOW_PROPS.exec(t);
+    if (prop !== null) {
+      i += prop[0].length;
+      continue;
+    }
     const [tok, next] = flowToken(t, i, toks.at(-1)?.q === true);
     toks.push(tok);
     i = next;
@@ -336,8 +364,10 @@ function flowDepth(toks) {
   return depth;
 }
 
+// Columns of leading indentation. Only spaces and tabs count: `trimStart` also
+// strips a BOM (U+FEFF) and other Unicode blanks, which YAML reads as content.
 function indentOf(line) {
-  return line.length - line.trimStart().length;
+  return line.length - line.replace(/^[ \t]+/, "").length;
 }
 
 // The text of the flow collection that lines[i] opens at column `at`, and the
@@ -489,7 +519,8 @@ function isActionPath(path) {
 // A file with an alias is read without paths (an alias can place any node at
 // any path), as is the rest of a file once a line cannot be placed.
 function declaredRefs(text) {
-  const lines = text.split("\n");
+  // A YAML stream may open with a BOM; it is not part of the first line.
+  const lines = text.replace(/^\uFEFF/, "").split("\n");
   const anyPath = ALIAS.test(text);
   const state = { st: [], uncertain: false };
   const out = [];
@@ -554,7 +585,7 @@ function unpinnedReason(ref, wfPath, lock) {
   const at = ref.lastIndexOf("@");
   const name = at === -1 ? ref : ref.slice(0, at);
   const tag = at === -1 ? "" : ref.slice(at + 1);
-  if (name.toLowerCase() === EXEMPT_REPO || SHA.test(ref)) return null;
+  if ((name.toLowerCase() === EXEMPT_REPO && EXEMPT_TAG.test(tag)) || SHA.test(ref)) return null;
   if (lock === null) return "not an inline SHA and there is no lockfile";
   const entry = lock.workflows.get(wfPath);
   if (entry === undefined) return "this workflow has no entry in actions.lock";
@@ -562,7 +593,9 @@ function unpinnedReason(ref, wfPath, lock) {
   const root = name.split("/").slice(0, 2).join("/");
   // Either key may resolve it: a candidate counts only when this workflow lists
   // it AND the lock holds a resolved commit for it.
-  const listed = [normRef(ref), normRef(`${root}@${tag}`)].filter((c) => entry.has(c));
+  const sub = name.split("/").slice(2).join("/");
+  const keys = REUSABLE_PATH.test(sub) ? [ref] : [ref, `${root}@${tag}`];
+  const listed = keys.map(normRef).filter((c) => entry.has(c));
   if (listed.length === 0) return "not listed under this workflow in actions.lock";
   if (!listed.some((c) => LOCK_COMMIT.test(lock.deps.get(c) ?? ""))) {
     return "actions.lock has no resolved sha1 commit for it";

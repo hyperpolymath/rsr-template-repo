@@ -28,6 +28,12 @@
 #   - a step placed by an alias, or an explicit `? uses` key, not seen
 #   - a double-quoted escape spelling the `uses` key (`"u\x73es"`)
 #   - a ref split over lines (next line, open quote, continuation) misread
+#   - quoted flow value with a comma after an anchor swallowing a later `uses`
+#   - reusable workflow resolved through its repository root in the lock
+#   - actions/github-script exempt at `@main` (only a version tag is exempt)
+#   - anchored quoted key meeting its colon directly (`&a "uses":x`)
+#   - a BOM counted as indentation
+#   - a verbatim tag with a comma (`!<tag:yaml.org,2002:str> jobs:`) hiding a key
 #   - quoteEnd stack depth, run under Node as well as Bun (V8 overflows, Bun does not)
 # A missing bun is a setup error (exit 2), not a failed assertion (exit 1).
 # PINNING_SCRIPT overrides the script under test (used to confirm the mutants
@@ -452,6 +458,59 @@ deep=$d
 d=$(case_dir); workflow "$d" a.yml "      - name: \"never closes
         env: { uses: sample }"
 expect "mutant: quote that never closes stays uncertain" 1 "$d"
+
+# --- holes found after the flow/anchor hardening ----------------------------
+d=$(case_dir); workflow "$d" a.yml "      - { name: &a \"x, 'y\", uses: evil/act@v1 }"
+expect "mutant: quoted flow value with a comma after an anchor swallows the uses key" 1 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - { name: &a \"x, y\", uses: actions/checkout@$SHA40 }"
+expect "control: anchored quoted flow value with a comma, pinned ref" 0 "$d"
+
+d=$(case_dir)
+job "$d" a.yml "    uses: actions/checkout/.github/workflows/evil.yml@v7.0.1"
+lock_for "$d" a.yml "$CHECKOUT"
+expect "mutant: reusable workflow resolved through its repository root in the lock" 1 "$d"
+
+d=$(case_dir)
+job "$d" a.yml "    uses: actions/checkout/.github/workflows/ok.yml@v7.0.1"
+lock_for "$d" a.yml "actions/checkout/.github/workflows/ok.yml@v7.0.1"
+expect "control: reusable workflow listed under its full ref" 0 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - uses: actions/github-script@main"
+expect "mutant: exempt repository at a branch ref" 1 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - uses: actions/github-script"
+expect "mutant: exempt repository with no ref" 1 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - uses: actions/github-script@v7.1.0
+      - uses: actions/github-script@v8"
+expect "control: exempt repository at a version tag" 0 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - { &a \"uses\":evil/act@v1 }"
+expect "mutant: anchored quoted key meets its colon directly" 1 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - { &a \"uses\": actions/checkout@$SHA40 }"
+expect "control: anchored quoted key, pinned ref" 0 "$d"
+
+d=$(case_dir)
+printf '\xef\xbb\xbfjobs:\n a:\n  steps:\n   - uses: evil/act@v1\n' > "$d/.github/workflows/a.yml"
+expect "mutant: BOM before the first key shifts it a column, so a job reads as its sibling" 1 "$d"
+
+d=$(case_dir)
+printf '\xef\xbb\xbfjobs:\n a:\n  steps:\n   - uses: actions/checkout@%s\n' "$SHA40" > "$d/.github/workflows/a.yml"
+expect "control: BOM before the first key, pinned ref" 0 "$d"
+
+d=$(case_dir); workflow "$d" a.yml "      - { !<tag:yaml.org,2002:str> uses: evil/act@v1 }"
+expect "mutant: verbatim tag with a comma on a flow key" 1 "$d"
+
+d=$(case_dir); printf '# SPDX-License-Identifier: MPL-2.0\n{ !<tag:yaml.org,2002:str> jobs: { a: { steps: [ { uses: evil/act@v1 } ] } } }\n' > "$d/.github/workflows/a.yml"
+expect "mutant: verbatim tag on the flow key jobs" 1 "$d"
+
+d=$(case_dir); printf '# SPDX-License-Identifier: MPL-2.0\n!<tag:yaml.org,2002:str> jobs:\n  a:\n    steps:\n      - uses: evil/act@v1\n' > "$d/.github/workflows/a.yml"
+expect "mutant: verbatim tag on the block key jobs" 1 "$d"
+
+d=$(case_dir); printf '# SPDX-License-Identifier: MPL-2.0\n!<tag:yaml.org,2002:str> jobs:\n  a:\n    steps:\n      - uses: actions/checkout@%s\n' "$SHA40" > "$d/.github/workflows/a.yml"
+expect "control: verbatim tag on the block key jobs, pinned ref" 0 "$d"
 
 # Bun copes with a recursive quoteEnd; Node (V8, as Deno) overflows its stack, so
 # the long-apostrophe case above is run under Node too. Node absent is a setup
