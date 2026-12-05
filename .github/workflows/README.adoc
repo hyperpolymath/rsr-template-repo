@@ -125,9 +125,9 @@ because a reusable's check-run name is `<caller job> / <job>` and can never equa
   fork's or Dependabot's token cannot write statuses) so the pull request that
   adds or changes the gate gets `CI/gate` itself and waits, within a bounded
   budget, for the checks the profile names. `gate-pr` runs from the pull
-  request's own branch, so the tamper guard below is what makes an edit to the
+  request's own branch, so the tamper guard (folded into `CI/gate`, below) is what makes an edit to the
   gate visible.
-* It also runs on `workflow_run` (`completed` and `in_progress`: a rerun flips the
+* It also runs on `workflow_run` (`completed` only here; the reusable also handles `in_progress`: a rerun flips the
   status to pending, so a stale success never survives), on a 15-minute
   `schedule` sweep and on `workflow_dispatch`. GitHub runs those from the copy on
   the default branch: a pull request cannot alter that job, its pin or its list.
@@ -140,27 +140,25 @@ because a reusable's check-run name is `<caller job> / <job>` and can never equa
   reusable, `ref: main`), because the lock-sync gate requires it. An A3 `estate-gate` replaces it by changing the pin and the
   context.
 
-=== `ci-gate-tamper-guard-caller.yml`: the gate tamper guard
+=== The gate tamper guard is folded into `CI/gate`
 
-`ci-gate-tamper-guard-caller.yml` is a thin caller of the suite's reusable
-`ci-gate-tamper-guard.yml`, pinned to the same commit as the gate. It runs on
-`pull_request_target`, so GitHub uses the default-branch copy and a pull request
-cannot edit the guard that judges it; it never checks out or runs pull request
-code. A pull request that touches a gate file (`.github/workflows/ci-gate*.yml`,
-and `scripts/check-required-contexts.sh`, among the suite's gate files) fails
-`guard / check` until the owner applies the label `gate-change-approved`
-after the newest commit, and only a repository admin's label counts.
+There is no separate guard caller. The suite folded the tamper guard into the gate
+(proven-cicd-and-workflows#163): `ci-gate.yml` now judges a pull request that touches
+a gate file and publishes the result inside the one `CI/gate` status, from the
+reusable's own default-branch evaluators. The former separate context
+`CI/gate-tamper-guard` and the `pull_request_target` caller are gone, so a ruleset
+requires `CI/gate` only. A pull request that touches a gate file
+(`.github/workflows/ci-gate*.yml`, `scripts/check-required-contexts.sh`, among the
+suite's gate files) makes `CI/gate` fail until the owner applies the label
+`gate-change-approved` after the newest commit; only a repository admin's label
+counts.
 
 * Only the owner applies `gate-change-approved`. An agent must never apply it.
   It is tamper-evident, not tamper-proof; the suite's `docs/CI-GATE.adoc`,
   "Tamper guard", states the limit.
-* The guard has a fixed set of protected paths in the suite's script; the caller
-  takes no `paths` input. In this repository
-  `.machine_readable/required-contexts-allow.txt` (the `CI/gate => status:` mapping)
-  is not in that set, so a change to it is not flagged by the guard.
-* It is onboarded in `actions.lock` like `ci-gate.yml` (its own workflow key, the
-  same leaf record for the suite). It is not yet a required context; listing
-  `guard / check` in the suite's profile is a later round, once the guard is on the default branch.
+* The guard has a fixed set of protected paths in the suite's script. In this
+  repository `.machine_readable/required-contexts-allow.txt` (the `CI/gate => status:`
+  mapping) is not in that set, so a change to it is not flagged by the guard.
 
 == Mint emission and drift (stage 1)
 

@@ -6,7 +6,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
-good=a0760cea695a815a96b3944f3d03ee015da856d0; ghost=0123456789abcdef0123456789abcdef01234567
+good=91e1e791b43e26966a6b22d631a8dae0e7d116a2; ghost=0123456789abcdef0123456789abcdef01234567
 cat > "$t/stub.sh" <<RESOLVER_EOF
 #!/usr/bin/env bash
 [ "\$2" = "$good" ]
