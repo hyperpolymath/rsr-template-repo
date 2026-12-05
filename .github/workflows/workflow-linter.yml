@@ -12,9 +12,11 @@ on:
       - main
     paths:
       - '.github/workflows/**'
+      - 'scripts/check-action-pinning.js'
   pull_request:
     paths:
       - '.github/workflows/**'
+      - 'scripts/check-action-pinning.js'
   workflow_dispatch:
 
 concurrency:
@@ -102,10 +104,10 @@ jobs:
           fi
 
           if [ -n "$unpinned" ]; then
-            echo "ERROR: Found unpinned actions:"
-            echo ""
-            echo "Replace version tags with SHA pins, e.g.:"
-            echo "  uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6.0.1"
+            echo "ERROR: Found unpinned actions:" >&2
+            echo "" >&2
+            echo "Replace version tags with SHA pins, e.g.:" >&2
+            echo "  uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6.0.1" >&2
             exit 1
           fi
           echo "All actions are SHA-pinned"
