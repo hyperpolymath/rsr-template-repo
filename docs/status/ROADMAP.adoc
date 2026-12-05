@@ -22,8 +22,16 @@ version is 0.1.0 (`Justfile`, `CITATION.cff`, tag `v0.1.0`, deed
 
 * Merged since the last entry: #490, #491, #497 (governance badge test split by responsibility), #520 (sweep 2: `[taxonomy]` census of 18 categories, 2 enforced, 8 N/A with reasons, 8 planned for 2026-12-31). Standards #1635, #1700, #1701 and #1702 are merged.
 * Blocked: #519 (longer `root_shape` bench loop, `seq 300`). The bench gate compares the new workload with the old baseline and rates it Unacceptable (above 2.5x tolerance), which a `bench-approved` label cannot approve. It needs a suite-side baseline reset; owner or hub decision. It stays a draft, with no bypass.
-* Not started: the F1 kit scaffolds PR (no spec exists for those files). #518 (re-pin the gate callers to suite 91e1e791) is open and the owner's.
+* Not started: the F1 kit scaffolds PR (no spec exists for those files). #518 (re-pin the gate callers to suite 82b8af75) is open and the owner's.
 * Later: proof witnesses, full `--cubical`, Sonar S7688/S131/S7679 in `upgrade-mint.sh`, standards #1703 (nine ADR-012 findings), sweeps 3 and 4 (wait for the owner).
+
+=== 2026-12-05 — CI gate callers re-pinned to suite 82b8af75; tamper-guard caller deleted
+
+Re-pin (successor to #522, owner-confirmed by selector in the session thread): `.github/workflows/ci-gate.yml` (both jobs) now pins
+`proven-cicd-and-workflows` at `82b8af756db52ae003fe96813c4252668089ee25`, up from `a0760cea`. The suite
+folded the tamper guard into the gate (#163), so `ci-gate-tamper-guard-caller.yml` is deleted with its
+`actions.lock` entry; `CI/gate` is the only context. `ci-gate.yml` gains `checks: read` and the template's
+`if:`, and `gate-pr` takes the template's Dependabot exclusion and its own permissions block. `proven.yml` (suite `9009d1d`) is a separate umbrella and is not touched. `ci-gate.yml` is now byte-identical to the template rendered at the pin (comments and the curated 12-workflow `workflow_run` list replaced by `["**", "!CI gate"]`, `completed` and `in_progress`); the lock key is `[]` with no leaf record, as the template says.
 
 === 2026-12-01 — mint fixes from consent-aware-inspector; Scaffoldia transition noted
 
