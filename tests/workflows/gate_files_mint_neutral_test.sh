@@ -4,7 +4,7 @@
 #
 # gate_files_mint_neutral_test.sh — the mint must leave gate files byte-identical.
 #
-# Why. ci-gate-tamper-guard-caller.yml fails any pull request that touches a
+# Why. the gate tamper guard (folded into CI/gate since suite #163) fails any pull request that touches a
 # gate file until the OWNER applies `gate-change-approved`. ci-gate.yml carried
 # a comment naming the template's own profile file; the self-name pass rewrote
 # it, so every new repo's FIRST pull request touched a gate file and demanded
