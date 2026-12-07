@@ -902,6 +902,10 @@ repo-init archetype="":
     if [ ! -d src/interface ]; then
         sed -i -e '/img\.shields\.io\/badge\/Idris-Inside-/d' \
                -e '/img\.shields\.io\/badge\/Zig-Zero--overhead-/d' README.adoc 2>/dev/null || true
+        # The same holds for the prose that claims or names the seam (README, agent
+        # instructions, PR template, comments). Removed by exact, listed sites; a stale
+        # site stops the mint (scripts/drop-pruned-seam-claims.sh).
+        bash scripts/drop-pruned-seam-claims.sh .
     fi
 
     # Seed docs/ from the documentation seed, BEFORE substitution so the seed's

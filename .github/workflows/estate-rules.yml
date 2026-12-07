@@ -75,6 +75,8 @@ jobs:
         run: bash tests/workflows/proof_claims_rows_test.sh
       - name: Proof-record rows retired for modules the mint removed (positive and negative controls)
         run: bash tests/workflows/retire_removed_proof_rows_test.sh
+      - name: Seam claims dropped by a mint that prunes the seam (every site matches; fail-closed)
+        run: bash tests/workflows/drop_pruned_seam_claims_test.sh
       # The rule above checks the file EXTENSION only, so a Markdown body
       # renamed to .adoc passes it. This one checks the file actually parses.
       # asciidoctor's --failure-level defaults to FATAL, so a document emitting
@@ -528,6 +530,8 @@ jobs:
       # here it reports NOT RUN, loudly, and the fail-closed control for its absence still runs.
       - name: Docs archetype mint (prune at mint) end to end
         run: bash tests/e2e/docs_mint_test.sh
+      - name: Pruned mints make no seam claim, per archetype (docs, rust-cli, julia-library; plain as control)
+        run: bash tests/e2e/pruned_seam_claims_test.sh
   # The context the CI gate and the rulesets require. It passes only if BOTH
   # halves passed, and it runs when either failed, so a failure is reported
   # under this name as it was when this was one job. `!cancelled()`, not
