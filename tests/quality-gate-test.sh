@@ -16,7 +16,6 @@
 # fixtures' "N/A for" lines cannot leak into the outer `just quality`.
 #
 # Usage: bash tests/quality-gate-test.sh        Exit: 0 all cases hold | 1 a case failed
-# shellcheck disable=SC2016  # fixture scripts and deeds hold literal $variables on purpose
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -92,9 +91,8 @@ run_quality() {
     local d="$1"
     mkdir -p "$d/.shim"
     printf '#!/bin/sh\nexit 0\n' > "$d/.shim/lychee"; chmod +x "$d/.shim/lychee"
-    # shellcheck disable=SC2016  # the shim's own $* and ${CARGO_RC} must stay literal
     # cargo records each invocation and exits ${CARGO_RC:-0}: proves workspace verbs really run.
-    printf '#!/bin/sh\necho "$*" >> "%s/.cargo.log"\nexit "${CARGO_RC:-0}"\n' "$d" > "$d/.shim/cargo"; chmod +x "$d/.shim/cargo"
+    printf '%s\n' '#!/bin/sh' "echo \"\$*\" >> \"$d/.cargo.log\"" "exit \"\${CARGO_RC:-0}\"" > "$d/.shim/cargo"; chmod +x "$d/.shim/cargo"
     # The shim records every file it is asked to check, then runs the real checker: proves the gate ran it.
     printf '#!/bin/sh\necho "$*" >> "%s/.shlog"\nexec "%s" "$@"\n' "$d" "$REAL_SHELLCHECK" > "$d/.shim/shellcheck"; chmod +x "$d/.shim/shellcheck"
     OUT="$(cd "$d" && PATH="$d/.shim:$PATH" just quality 2>&1)"; ST=$?
@@ -306,7 +304,7 @@ if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check'" && has 'tooling: 2 file\(s\) che
    && grep -qx 'tools/a.sh' "$d/.shlog" && grep -qx 'tools/b.sh' "$d/.shlog"; then ok "(y1) docs repo + declared shell tooling passes; shellcheck really ran on every matched file (log asserted)"
 else bad "(y1) declared tooling should pass (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | tail -6 >&2; fi
 # (y2) a shellcheck failure in tooling fails the root
-d=$(new_fixture y2-shellcheck-fails docs "$TL"); mktool "$d"; printf '#!/usr/bin/env bash\necho $unquoted\n' > "$d/tools/bad.sh"
+d=$(new_fixture y2-shellcheck-fails docs "$TL"); mktool "$d"; printf '%s\n' '#!/usr/bin/env bash' "echo \$unquoted" > "$d/tools/bad.sh"
 run_quality "$d"
 if [ "$ST" -ne 0 ] && has 'FAIL: tooling tools/bad.sh: shellcheck' && ! has 'FAIL: tooling tools/a.sh'; then ok "(y2) a shellcheck failure in tooling -> quality FAILS naming the file"
 else bad "(y2) a shellcheck failure must fail quality (exit $ST)"; fi
@@ -364,7 +362,7 @@ run_quality "$d"
 if [ "$ST" -ne 0 ] && has 'FAIL: tooling web/a.js: bun syntax check'; then ok "(y9) a js syntax error in tooling -> quality FAILS"
 else bad "(y9) a js syntax error must fail quality (exit $ST)"; fi
 # (y10) the gate is not a docs-only feature and is never skipped: a library repo's bad tooling fails too
-d=$(new_fixture y10-library docs "$TL"); mktool "$d"; printf '#!/usr/bin/env bash\necho $x\n' > "$d/tools/bad.sh"
+d=$(new_fixture y10-library docs "$TL"); mktool "$d"; printf '%s\n' '#!/usr/bin/env bash' "echo \$x" > "$d/tools/bad.sh"
 sed -i 's/:archetype "docs"/:archetype "library"/' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
 run_quality "$d"
 if [ "$ST" -ne 0 ] && has 'FAIL: tooling tools/bad.sh: shellcheck'; then ok "(y10) tooling is gated for every archetype (a library's bad script fails quality too)"
@@ -412,20 +410,20 @@ done
 
 # --- the default clause generator (scripts/tooling-default.sh) -------------------------------------------
 gen="$REPO/scripts/tooling-default.sh"
-tree="$WORK/z-tree"; mkdir -p "$tree/scripts" "$tree/tests/sub" "$tree/session"
+tree="$WORK/z-tree"; mkdir -p "$tree/scripts" "$tree/tests/sub" "$tree/misc"
 printf '#!/usr/bin/env bash\necho a\n' > "$tree/scripts/a.sh"; printf '#!/usr/bin/env bash\necho t\n' > "$tree/tests/sub/t.sh"
-printf 'const x = 1;\n' > "$tree/scripts/x.js"; printf '#!/usr/bin/env bash\necho s\n' > "$tree/session/other.sh"
+printf 'const x = 1;\n' > "$tree/scripts/x.js"; printf '#!/usr/bin/env bash\necho s\n' > "$tree/misc/other.sh"
 clause="$(bash "$gen" "$tree")"
 if printf '%s\n' "$clause" | grep -q '"scripts/\*\*/\*.sh"' && printf '%s\n' "$clause" | grep -q '"tests/\*\*/\*.sh"' \
    && printf '%s\n' "$clause" | grep -q '"scripts/\*\*/\*.js"' && ! printf '%s\n' "$clause" | grep -q 'build/just\|www/tests\|\.github'; then
     ok "(z1) the generator emits only the paths that match a file now (nothing stale)"
 else bad "(z1) generator output: $clause"; fi
 d=$(new_fixture z2-default docs "$clause"); cp -r "$tree/." "$d/"
-rm -rf "$d/session"
+rm -rf "$d/misc"
 run_quality "$d"
 if [ "$ST" -eq 0 ] && has 'tooling: 3 file\(s\) checked, all passed'; then ok "(z2) a docs repo carrying the generated default clause passes quality (the clause parses and every path matches)"
 else bad "(z2) the generated clause should pass (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | tail -6 >&2; fi
-if [ "$(bash "$gen" --uncovered "$tree")" = "session/other.sh" ]; then ok "(z3) --uncovered lists exactly the script no declared set covers"
+if [ "$(bash "$gen" --uncovered "$tree")" = "misc/other.sh" ]; then ok "(z3) --uncovered lists exactly the script no declared set covers"
 else bad "(z3) --uncovered gave: $(bash "$gen" --uncovered "$tree")"; fi
 mkdir -p "$WORK/z-empty"
 if [ -z "$(bash "$gen" "$WORK/z-empty")" ]; then ok "(z4) a tree with no scripts yields no clause (never a stale one)"; else bad "(z4) empty tree must print nothing"; fi
@@ -528,6 +526,70 @@ rm -f "$d/build/just/provision-lib.sh"; ln -s "$WORK/engine-q.sh" "$d/build/just
 run_quality "$d"
 if [ "$ST" -ne 0 ] && has "cannot read the provisioning deed's :archetype" && ! has 'EXEMPT'; then ok "(q) an engine without deed-get -> FAILS closed"
 else bad "(q) a too-old engine must fail closed (exit $ST)"; fi
+
+# --- (w) the DEFAULT tooling clause, written the way repo-init writes it (scripts/tooling-default.sh --into) ---
+# A docs-only repository that carries the template's own shell must be declared docs-only AND declare that
+# shell as tooling. The fixture holds a copy of every shell/js file the template tracks, at its own path
+# (so the clause is the one a mint of this template writes), under :archetype "docs". Nothing else is faked:
+# the policy, the pinned parser and shellcheck are the real ones, and the shellcheck shim logs each file.
+copy_template_tooling() { # DIR — every tracked shell/js file, at its own path, never overwriting what the fixture holds
+    local dir="$1" p
+    # .shellcheckrc is part of what a mint carries (root allowlist): without it shellcheck cannot follow `source=`.
+    cp "$REPO/.shellcheckrc" "$dir/.shellcheckrc"
+    while IFS= read -r -d '' p; do
+        [[ -f "$REPO/$p" && ! -L "$REPO/$p" ]] || continue
+        mkdir -p "$dir/$(dirname "$p")"
+        [[ -e "$dir/$p" ]] || cp "$REPO/$p" "$dir/$p"
+    done < <(git -C "$REPO" ls-files -z -- '*.sh' '*.js' '*.mjs' '*.cjs')
+}
+PRAXIS_REL=.machine_readable/descriptiles/provisioning_praxis.deed
+d=$(REAL=1 new_fixture w1-default docs); copy_template_tooling "$d"
+if (cd "$d" && bash scripts/tooling-default.sh --into "$PRAXIS_REL" .) > "$WORK/w1.into" 2>&1 \
+   && [[ -z "$(cd "$d" && bash scripts/tooling-default.sh --uncovered .)" ]]; then
+    ok "(w1) tooling-default.sh --into writes the clause, and no shell/js of the template is left uncovered"
+else bad "(w1) --into must write the clause and cover every shell/js file"; cat "$WORK/w1.into" >&2; fi
+run_quality "$d"
+declared_n="$(cd "$d" && find . -type f -name '*.sh' ! -path './.shim/*' | wc -l)"
+logged_n="$(sort -u "$d/.shlog" 2>/dev/null | wc -l)"
+if [ "$ST" -eq 0 ] && has 'tooling: [0-9]+ file\(s\) checked, all passed' && has 'EXEMPT: ' && [ "$logged_n" -eq "$declared_n" ]; then
+    ok "(w1) the default clause makes a docs repo carrying the template's shell pass quality; shellcheck really ran on ${logged_n} file(s) (log asserted)"
+else bad "(w1) a docs repo with the default tooling clause should pass quality (exit $ST; shellcheck logged ${logged_n} of ${declared_n})"; printf '%s\n' "$OUT" | tail -8 >&2; fi
+# every file the clause matched was handed to shellcheck: the log names each *.sh the clause covers (a sample that cannot be luck)
+miss=0
+for p in scripts/quality-policy.sh tests/quality-gate-test.sh build/just/provision-lib.sh session/dispatch.sh benches/template_bench.sh .claude/hooks/session-start.sh features/ssg/ssg-bootstrap.sh; do
+    grep -qx -- "$p" "$d/.shlog" || { miss=1; echo "  not shellchecked: $p" >&2; }
+done
+if [ "$miss" -eq 0 ]; then ok "(w1) the five shell files outside the old default globs are shellchecked, with scripts/ and tests/"; else bad "(w1) a covered file was not shellchecked"; fi
+# control: the SAME tree without the clause is NOT docs-only (shell is code to the scan), so the clause is what makes z1 pass
+d=$(REAL=1 new_fixture w2-noclause docs); copy_template_tooling "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:' && ! has 'EXEMPT'; then ok "(w2) control: the same tree without the (tooling) clause fails the docs claim"
+else bad "(w2) without the clause the shell must count as code (exit $ST)"; fi
+# control: a script that fails shellcheck, once declared, fails quality naming the file
+d=$(REAL=1 new_fixture w3-broken docs); copy_template_tooling "$d"
+(cd "$d" && bash scripts/tooling-default.sh --into "$PRAXIS_REL" . >/dev/null)
+printf '%s\n' '#!/usr/bin/env bash' "rm -rf \$UNQUOTED/x" > "$d/scripts/zz-broken.sh"   # matched by the declared scripts/**/*.sh
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling scripts/zz-broken\.sh: shellcheck'; then ok "(w3) control: a declared script that fails shellcheck fails quality, naming it"
+else bad "(w3) a failing declared script must fail quality (exit $ST)"; fi
+# --into: idempotent, keeps an existing declaration, refuses a deed it cannot extend (and writes nothing)
+d="$WORK/w4"; mkdir -p "$d/tools"; printf '#!/usr/bin/env bash\necho a\n' > "$d/tools/a.sh"
+mkdir -p "$d/scripts"; cp "$REPO/scripts/tooling-default.sh" "$d/scripts/"
+printf '(praxis-deed\n  :archetype "docs"\n  :opsm-note "")\n' > "$d/p.deed"
+(cd "$d" && bash scripts/tooling-default.sh --into p.deed . >/dev/null); cp "$d/p.deed" "$d/p.once"
+(cd "$d" && bash scripts/tooling-default.sh --into p.deed . >/dev/null)
+if cmp -s "$d/p.deed" "$d/p.once" && [ "$(grep -c '^  (tooling' "$d/p.deed")" -eq 1 ]; then ok "(w4) --into is idempotent: a second run keeps the declaration, byte for byte"
+else bad "(w4) --into must not declare tooling twice"; fi
+printf '(praxis-deed\n  :archetype "docs"\n  (tooling (set :paths ("tools/*.sh") :check "shell"))\n  :opsm-note "")\n' > "$d/q.deed"; cp "$d/q.deed" "$d/q.once"
+(cd "$d" && bash scripts/tooling-default.sh --into q.deed . >/dev/null)
+if cmp -s "$d/q.deed" "$d/q.once"; then ok "(w4) an existing (tooling …) declaration is kept as the owner wrote it"; else bad "(w4) an existing declaration must not be rewritten"; fi
+printf '(praxis-deed\n  :archetype "docs"\n  :opsm-note "") ;; trailing comment\n' > "$d/r.deed"; cp "$d/r.deed" "$d/r.once"
+(cd "$d" && bash scripts/tooling-default.sh --into r.deed . >/dev/null 2>&1); rc=$?
+if [ "$rc" -eq 3 ] && cmp -s "$d/r.deed" "$d/r.once"; then ok "(w4) a deed whose last line has a trailing comment is refused (exit 3) and left untouched"
+else bad "(w4) an unextendable deed must be refused without a write (exit $rc)"; fi
+printf '(praxis-deed\n  :archetype "docs")\n' > "$d/s.deed"; cp "$d/s.deed" "$d/s.once"; mkdir -p "$d/none"
+(cd "$d/none" && bash "$d/scripts/tooling-default.sh" --into "$d/s.deed" . >/dev/null 2>&1)
+if cmp -s "$d/s.deed" "$d/s.once"; then ok "(w4) a tree with no scripts declares nothing and writes nothing"; else bad "(w4) nothing to declare must write nothing"; fi
 
 echo ""
 if [ "$FAILS" -ne 0 ]; then echo "quality-gate-test: ${FAILS} of ${CASES} checks FAILED" >&2; exit 1; fi

@@ -201,6 +201,44 @@ else
     echo "  NOT RUN: idris2 is not installed; the Coaptation proof was NOT checked here (this is not a pass)"
 fi
 
+echo "── 7. shell is tooling, not product: the mint declares it ──"
+# repo-init writes the default (tooling …) clause (scripts/tooling-default.sh --into) after the prune, so
+# the clause names only what is on disk. `quality` then runs bash -n + shellcheck on every declared file
+# (tests/quality-gate-test.sh exercises that gate on the template's own shell with shellcheck logged; this
+# leg proves the MINT writes the right clause and that the files it declares pass the same checkers).
+tooling_ok() { # DIR — the deed declares exactly the clause the generator derives from the tree as it is now
+    local dir="$1" praxis="$1/.machine_readable/descriptiles/provisioning_praxis.deed" gen last
+    gen="$(cd "$dir" && bash scripts/tooling-default.sh .)"
+    [ -n "$gen" ] || return 1
+    [ "$(grep -Ec '^[[:space:]]*\(tooling([[:space:]]|$)' "$praxis")" -eq 1 ] || return 1
+    last="$(printf '%s\n' "$gen" | tail -n1)"
+    printf '%s\n' "$gen" | sed '$d' | while IFS= read -r l; do grep -Fxq -- "$l" "$praxis" || exit 1; done || return 1
+    grep -Fxq -- "${last})" "$praxis"
+}
+no_uncovered() { [ -z "$(cd "$1" && bash scripts/tooling-default.sh --uncovered .)" ]; }
+shellcheck_all() { # DIR — bash -n and shellcheck (the tooling gate's checkers) on every shell file of the mint
+    local dir="$1" f n=0
+    command -v shellcheck >/dev/null 2>&1 || { echo "FAIL: shellcheck is required" >&2; return 1; }
+    while IFS= read -r f; do
+        n=$((n + 1))
+        bash -n "$dir/$f" || { echo "bash -n: $f" >&2; return 1; }
+        (cd "$dir" && shellcheck "$f") >/dev/null 2>&1 || { echo "shellcheck: $f" >&2; (cd "$dir" && shellcheck "$f" >&2); return 1; }
+    done < <(cd "$dir" && git ls-files '*.sh')
+    [ "$n" -gt 0 ]
+}
+yes "docs mint: the deed declares exactly the clause the generator derives from the pruned tree (nothing stale, nothing missing)" tooling_ok "$D"
+yes "docs mint: no shell/js is left outside the declared tooling paths" no_uncovered "$D"
+yes "docs mint: every shell file it carries passes bash -n and shellcheck" shellcheck_all "$D"
+yes "plain mint: the deed declares exactly the generated clause" tooling_ok "$P"
+yes "plain mint: no shell/js is left outside the declared tooling paths" no_uncovered "$P"
+yes "plain mint: every shell file it carries passes bash -n and shellcheck" shellcheck_all "$P"
+yes "the mint carries .shellcheckrc (shellcheck follows source= only through it)" test -f "$D/.shellcheckrc"
+# control: a declared path whose files are gone is stale, and the comparison sees it
+cp -r "$D" "$work/stale-tooling" 2>/dev/null
+rm -f "$work"/stale-tooling/scripts/rust-helpers-check.sh
+rm -rf "$work"/stale-tooling/session "$work"/stale-tooling/benches
+no "control: with the shell files of a declared path removed, the declaration no longer matches the tree" tooling_ok "$work/stale-tooling"
+
 echo
 echo "docs_mint_test: $pass checks passed, $failed failed"
 [ "$failed" -eq 0 ]
