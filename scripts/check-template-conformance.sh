@@ -286,7 +286,7 @@ if [ -n "$TEMPLATE" ]; then
         elif ! cmp -s "$TEMPLATE/$rel" "$TARGET/$rel"; then
             DRIFTED=$((DRIFTED+1)); [ "$DRIFTED" -le 15 ] && echo "    differs  $rel"
         fi
-    done < <(cd "$TEMPLATE" && git ls-files 2>/dev/null || find . -type f | sed 's|^\./||')
+    done < <(if cd "$TEMPLATE" && git ls-files 2>/dev/null; then :; else find . -type f | sed 's|^\./||'; fi)
 
     [ "$MISSING" -eq 0 ] && [ "$DRIFTED" -eq 0 ] && echo "    (none — no template-owned path diverged)"
     [ "$MISSING" -gt 0 ] && warn "D1 $MISSING template-owned path(s) missing from this repo"

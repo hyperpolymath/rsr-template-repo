@@ -23,7 +23,10 @@ b"
 g0 -C "$R" add -A
 for mode in "" --worktree; do
     rc=0; bash "$repo/scripts/gen-repo-map.sh" $mode "$R" 2>"$work/err" >/dev/null || rc=$?
-    [ "$rc" -eq 2 ] && grep -q 'containing a newline' "$work/err" && grep -qF 'notes/a\nb' "$work/err" \
-        || { cat "$work/err" >&2; fail "a newline path was not refused by name (mode '${mode:-index}', exit $rc)"; }
+    if [ "$rc" -eq 2 ] && grep -q 'containing a newline' "$work/err" && grep -qF 'notes/a\nb' "$work/err"; then
+        :
+    else
+        { cat "$work/err" >&2; fail "a newline path was not refused by name (mode '${mode:-index}', exit $rc)"; }
+    fi
 done
 echo 'PASS: gen-repo-map.sh refuses a path holding a newline, by name, in both modes'

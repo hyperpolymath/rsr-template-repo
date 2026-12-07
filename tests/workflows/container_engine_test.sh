@@ -9,7 +9,7 @@
 # the Bash 4 lowercase expansion, which macOS's Bash 3.2 rejects.
 set -uo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-cd "$repo"
+cd "$repo" || exit 1
 command -v just >/dev/null || { echo "FAIL: just is required" >&2; exit 1; }
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }

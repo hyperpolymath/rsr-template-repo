@@ -26,12 +26,12 @@ use std::path::Path;
 /// True for a line that begins a new `updates:` entry, i.e. matches
 /// `^[ \t]*-[ \t]*package-ecosystem:`.
 fn is_entry_start(line: &str) -> bool {
-    let t = line.trim_start_matches(|c| c == ' ' || c == '\t');
+    let t = line.trim_start_matches([' ', '\t']);
     let t = match t.strip_prefix('-') {
         Some(t) => t,
         None => return false,
     };
-    t.trim_start_matches(|c| c == ' ' || c == '\t')
+    t.trim_start_matches([' ', '\t'])
         .starts_with("package-ecosystem:")
 }
 
@@ -41,8 +41,8 @@ fn ecosystem_name(entry: &str) -> String {
     match entry.find(needle) {
         Some(p) => {
             let rest = &entry[p + needle.len()..];
-            let rest = rest.trim_start_matches(|c| c == ' ' || c == '\t');
-            let rest = rest.trim_start_matches(|c| c == '\'' || c == '"');
+            let rest = rest.trim_start_matches([' ', '\t']);
+            let rest = rest.trim_start_matches(['\'', '"']);
             rest.chars()
                 .take_while(|c| c.is_ascii_alphabetic() || *c == '-')
                 .collect()

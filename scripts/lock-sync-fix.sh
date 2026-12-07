@@ -70,9 +70,12 @@ default_resolver() {
       out=$(git ls-remote "https://github.com/$or.git" "refs/tags/$arg" "refs/tags/$arg^{}" "refs/heads/$arg") \
         || return 1
       # peeled commit wins for an annotated tag, then the tag object, then a branch
-      sha=$(printf '%s\n' "$out" | $AWK -v t="refs/tags/$arg" -v h="refs/heads/$arg" '
+      IFS= read -r -d '' _sq73 <<'__SQ__' || true
+
         $2 == t "^{}" { p = $1 } $2 == t { l = $1 } $2 == h { b = $1 }
-        END { print (p != "" ? p : (l != "" ? l : b)) }')
+        END { print (p != "" ? p : (l != "" ? l : b)) }
+__SQ__
+      sha=$(printf '%s\n' "$out" | $AWK -v t="refs/tags/$arg" -v h="refs/heads/$arg" "$_sq73")
       [ -n "$sha" ] || return 1
       printf '%s\n' "$sha" ;;
     ids)
@@ -80,10 +83,13 @@ default_resolver() {
         gh api "repos/$or" --jq '"\(.owner.id) \(.id)"' && return 0
       fi
       out=$(curl -fsS "https://api.github.com/repos/$or") || return 1
-      printf '%s\n' "$out" | tr -d '\n' | $AWK '{
+      IFS= read -r -d '' _sq83 <<'__SQ__' || true
+{
         match($0, /"id": *[0-9]+/); r = substr($0, RSTART, RLENGTH); gsub(/[^0-9]/, "", r)
         o = $0; sub(/.*"owner": *\{[^}]*"id": */, "", o); sub(/[^0-9].*/, "", o)
-        if (r == "" || o == "") exit 1; print o, r }' ;;
+        if (r == "" || o == "") exit 1; print o, r }
+__SQ__
+      printf '%s\n' "$out" | tr -d '\n' | $AWK "$_sq83" ;;
     nested)
       local f code body
       for f in action.yml action.yaml; do
@@ -118,7 +124,8 @@ mapfile -t WORKFLOWS < <(printf '%s\n' "$WF_DIR"/*.yml "$WF_DIR"/*.yaml | sort -
 
 # ---------------- phase 1: uses: refs from the workflow YAML ----------------
 # output: <path>\t<owner/repo@ref, owner/repo lowercased>\t<trailing # tag or empty>
-"$AWK" '
+IFS= read -r -d '' _sq121 <<'__SQ__' || true
+
 function norm(r,   at, path, ref, n, parts) {
   at = 0
   for (n = length(r); n > 0; n--) { if (substr(r, n, 1) == "@") { at = n; break } }
@@ -204,12 +211,15 @@ END {
     if ((rn[i] in reuse) && !(rn[i] in action)) continue
     printf "%s\t%s\t%s\t%s\n", rp[i], rn[i], (rc[i] == "" ? "-" : rc[i]), (rs[i] == "" ? "-" : rs[i])
   }
-}' "${WORKFLOWS[@]}" > "$T/uses.tsv"
+}
+__SQ__
+"$AWK" "$_sq121" "${WORKFLOWS[@]}" > "$T/uses.tsv"
 
 # ---------------- phase 2: parse the existing lock ----------------
 # W path entry | P path | R key field value | N key nestedref
-"$AWK" '
-# one-line flow sequence `[ 'a@v1', "b@v2" ]` -> prints "<tag>\t<cur>\t<item>" per item
+IFS= read -r -d '' _sq211 <<'__SQ__' || true
+
+# one-line flow sequence `[ a@v1, "b@v2" ]` -> prints "<tag>\t<cur>\t<item>" per item
 function flow(tag, key, s,   n, parts, k, v) {
   sub(/^[^[]*\[/, "", s); sub(/\].*$/, "", s)
   n = split(s, parts, ",")
@@ -228,7 +238,9 @@ indep && /^    \047[^\047]+\047:/ { dk = $0; sub(/^    \047/, "", dk); sub(/\047
 indep && /^        (ref|commit|owner_id|repo_id):/ { f = $0; sub(/^        /, "", f); k = f; sub(/:.*$/, "", k); sub(/^[a-z_]+:[[:space:]]*/, "", f); print "R\t" dk "\t" k "\t" f; next }
 indep && /^            - \047[^\047]+\047/ { v = $0; sub(/^            - \047/, "", v); sub(/\047.*$/, "", v); print "N\t" dk "\t" v; next }
 indep && /^        uses:[[:space:]]*\[/ && dk != "" { flow("N", dk, $0); next }
-' "$LOCK" > "$T/lock.tsv"
+
+__SQ__
+"$AWK" "$_sq211" "$LOCK" > "$T/lock.tsv"
 
 lk() { local r="${1%%@*}"; printf '%s@%s' "${r,,}" "${1#*@}"; }
 

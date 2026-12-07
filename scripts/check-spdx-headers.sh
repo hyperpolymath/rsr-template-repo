@@ -86,7 +86,6 @@ ROOT="$(cd "$ROOT" && pwd)"
 
 ok()   { [ "$QUIET" -eq 1 ] || printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
 bad()  { printf '  \033[31mFAIL\033[0m  %s\n' "$1"; }
-warn() { [ "$QUIET" -eq 1 ] || printf '  \033[33mWARN\033[0m  %s\n' "$1"; }
 note() { [ "$QUIET" -eq 1 ] || printf '        %s\n' "$1"; }
 info() { [ "$QUIET" -eq 1 ] || printf '  \033[34minfo\033[0m  %s\n' "$1"; }
 

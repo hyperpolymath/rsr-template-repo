@@ -11,7 +11,7 @@
 # so the lint cannot pass because the grep stopped matching.
 set -uo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-cd "$repo"
+cd "$repo" || exit 1
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
 
@@ -24,13 +24,13 @@ scan() { grep -nHE "$pattern" "$@"; }
 # Negative control: a planted offender must be detected.
 tmp=$(mktemp -d) || { echo "FAIL: mktemp" >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
-for planted in '${X,,}' '${X^^}' '${X,}' '${X^}' '${REPO,,}' '${a[0],,}'; do
+for planted in "\${X,,}" "\${X^^}" "\${X,}" "\${X^}" "\${REPO,,}" "\${a[0],,}"; do
     printf 'recipe:\n    #!/usr/bin/env bash\n    v="%s"\n' "$planted" > "$tmp/planted.just"
     if scan "$tmp/planted.just" >/dev/null; then echo "PASS: control: planted $planted is detected"
     else bad "control: planted $planted was NOT detected; the lint is broken"; fi
 done
 # Positive control: the portable forms must not be flagged.
-printf 'r:\n    v="$(printf %%s "$X" | tr "[:upper:]" "[:lower:]")"\n    case "$a" in [yY]*) v=1 ;; esac\n    w="${X//[._]/-}"\n' > "$tmp/clean.just"
+printf "r:\\n    v=\"\$(printf %%s \"\$X\" | tr \"[:upper:]\" \"[:lower:]\")\"\\n    case \"\$a\" in [yY]*) v=1 ;; esac\\n    w=\"\${X//[._]/-}\"\\n" > "$tmp/clean.just"
 if scan "$tmp/clean.just" >/dev/null; then bad "control: portable forms were wrongly flagged"
 else echo "PASS: control: portable forms are not flagged"; fi
 

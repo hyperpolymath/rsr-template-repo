@@ -78,4 +78,4 @@ expect template-violated 1 "violated [blocking]: (maturity :level) is unknown" "
 expect template-missing  1 "unresolved [blocking]: (maturity) is absent"    "$chora" "$work/STATE-missing.deed"
 expect fork-silent       0 "not-applicable: (lineage :type) is fork"        "$work/fork_chora.deed" "$work/STATE-broken.deed"
 
-exit "$fail"
+(exit "$fail")

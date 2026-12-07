@@ -20,6 +20,38 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   scripts (only paths that match a file now) and `--uncovered` lists scripts it does not cover. NOT wired into `repo-init`: the template's
   shipped scripts do not pass shellcheck (see the PR). Globs follow shell semantics, as in plasma's rule. Tests: 81 checks in `tests/quality-gate-test.sh`. Planned: the scan calls plasma's
   `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
+* **A mint that prunes the ABI/FFI seam no longer claims it has one (owner ruling 2026-12-07, every archetype).** `docs`, `rust-cli` and
+  `julia-library` mints removed `src/interface/` but kept the prose saying it exists: the README's "Typed ABI/FFI seam" bullet and intro
+  phrase, the agent instructions (`.github/copilot-instructions.md`, `.clinerules`), the PR-template checkbox, the e2e workflow template's path
+  filters, the proof MANIFEST comment, one `PROOF-NEEDS.adoc` paragraph and three Justfile comments (both Justfiles). `scripts/drop-pruned-seam-claims.sh`
+  removes them at mint by a listed, exact set of sites; a site that no longer matches stops the mint (nothing written). Measured against mints of
+  the previous template commit: the only differences in `rust-cli` and `julia-library` output are those removals plus five reworded lines; a
+  plain mint (which keeps the seam) is unchanged. Tests: `tests/workflows/drop_pruned_seam_claims_test.sh`, `tests/e2e/pruned_seam_claims_test.sh`.
+  The same pass trims pages that only mention the seam (onboarding warm-ups and quick-start tree, `AI-CONVENTIONS`, the `RSR_OUTLINE` table, a
+  `READINESS` example, a `.gitignore` comment, `humans.txt`, the Guix description, the `docs/README` index, an `AFFIRMATION` example row, two
+  aspect-test comments), removes `docs/developer/ABI-FFI-README.adoc`, which exists only to document the seam, and prunes
+  `.machine_readable/configs/eclexiaiser.toml` (`scripts/prune-eclexiaiser-sources.sh`: functions whose `source` is gone are dropped; with none left the
+  manifest is invalid for the estate's validator, so it is removed). Both removals are declared in `(variant (paths :removed))`.
+  `scripts/validate-template.sh` no longer requires the ABI/FFI page of a tree that declared the seam removed. Left as written on purpose: the governance
+  audits (historical records) and one historical sentence in `RSR_OUTLINE`. Not handled: `docs/status/TEST-NEEDS.adoc` (a test inventory of the template itself).
+* **`just repo-init docs`: prune at mint for documentation-only repositories (owner ruling 2026-12-07).** A new `docs` archetype
+  (capability preset `docs-site`) removes at mint the template's Zig/Idris2 interface seam and sample ABI proofs (with their
+  `verification/proofs/idris2/MANIFEST` rows), so the minted `:archetype "docs"` claim does not fail on day one. Each removal is declared in
+  the minted deed's `(variant (paths :removed))`; the proof-record rows of the removed proofs are retired, not deleted
+  (`scripts/retire-removed-proof-rows.sh`; the claims table stays empty: nothing is claimed proven). The machinery code that stays (the four
+  `scripts/*.rs` helpers and the Coaptation proof) is declared as workspaces of the minted `provisioning_praxis.deed` and wired to real checks:
+  `scripts/rust-helpers-check.sh` (rustfmt, clippy, a build as `scripts/rust-tool.sh` builds, a behaviour check of each helper with controls)
+  and `scripts/check-proofs.sh idris2` for Coaptation (fail-closed without idris2). The MANIFEST pruning now covers every removed path, not
+  only `src/interface/`. A library mint (plain, `rust-cli`, `julia-library`) is unchanged: verified by a byte-for-byte comparison of the
+  three mints against the previous template commit (only the template-commit pins and the machinery files changed here differ).
+  Test: `tests/e2e/docs_mint_test.sh` (44 checks, a control beside each). Open: shell outside `scripts/` is still code to the whole-tree scan until the
+  `(tooling …)` clause of #542 lands and the mint emits it.
+* **Docs-only code set gains `*.cjs`, `*.py` and `*.sh` (owner ruling 2026-12-07).** `scripts/quality-policy.sh`'s whole-tree scan now treats
+  shell, Python and CommonJS as code, so a repository declaring `:archetype "docs"` that carries scripts must declare them as a workspace
+  (or remove them). The engine has no shell language: a `scripts` workspace is wired by its own praxis deed's `:fmt-check`/`:lint`/`:test`
+  overrides, and an unwired one fails (no exemption is invented). Tests: 8 more checks (53 total). The template itself is not a docs repo, so
+  its own `quality` is unaffected; a docs repo minted from it carries about 210 tracked `*.sh` files (scripts/, tests/, .github/hooks,
+  build/just, .machine_readable/…). Planned: the scan calls plasma's `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
 * **`quality` accepts "N/A" only for a repository that declares itself documentation-only, with declared sub-workspaces (owner rulings 2026-12-07).**
   "N/A is not a pass" stands. The one typed exemption: a verb's N/A is accepted only if `provisioning_praxis.deed` DECLARES
   `:archetype "docs"` (read raw: an inferred docs, an empty field or a commented-out line declares nothing) AND a whole-tree scan
@@ -133,6 +165,11 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Fixed
 
+* **`tests/interface-pruned-test.sh` failed in every pruned minted child.** It asserted "this template is not pruned", which is false in a
+  `rust-cli`, `julia-library` or `docs` mint (the scaffold is declared removed there), so `tests/proven_suite_test.sh` failed in each. It now
+  asserts the state of the tree it runs in: scaffold present means never pruned; absent means the deed must declare it.
+* **`scripts/prune-dependabot-ecosystems.rs` is clippy-clean** (`manual_pattern_char_comparison`, 4 sites; char arrays as patterns, no behaviour change), so
+  `clippy -D warnings`, the estate Rust lint, can gate the helpers.
 * The CLAUDE.md arrival pack told every repo that there are no `.a2ml` files
   and that ANCHOR, AGENTIC, ECOSYSTEM, STATE, NEUROSYM and PLAYBOOK are deed
   clauses. That is false in a repo that took the pack while its remaining A2ML
