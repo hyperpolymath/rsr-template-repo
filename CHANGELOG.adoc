@@ -64,7 +64,7 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   in parallel with `estate-rules-core` (every other step). The job id `estate-rules`, which the CI gate and
   the required contexts name, is kept as a final job that needs both and fails if either did not succeed.
   Every step is unchanged (same name, same command; the tool installs the mints need are repeated in the
-  new job). `tests/workflows/kyaml_ratchet_test.sh` now reads the steps of `estate-rules-core`.
+  new job). `tests/workflows/kyaml_ratchet_test.sh` now reads the steps of `estate-rules-core`. The core job also gains the step that runs `tests/workflows/check_no_placeholders_test.sh` (the test arrives with the placeholder SIGPIPE fix; owner ruling: its wiring rides in this gate-file change, so that fix must land first).
 * **The template pins one Agda: 2.8.0.2 (owner ruling 2026-12-07).** The `agda` stage of `build/proofs/Containerfile` installs the official release binary (fixed URL, SHA-256-checked) instead of Ubuntu apt's 2.6.3; `proofs.yml` asserts `AGDA_WANT: 2.8.0.2`; `scripts/provision-agda-stdlib.sh` now requires exactly that Agda (`AGDA_VERSION_WANT`, replacing the `AGDA_MIN_VERSION` floor); the MANIFEST records the 2.8.0.2 recheck. Downstream repos pick it up through template-drift PRs.
 
 ==== Removed

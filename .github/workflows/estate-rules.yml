@@ -111,6 +111,8 @@ jobs:
         run: bash tests/workflows/deed_template_sync_test.sh
       - name: OpenSSF compliance gate self-test (a2ml-only fails; deed passes; tokens fail)
         run: bash tests/workflows/openssf_compliance_test.sh
+      - name: Placeholder gate self-test (many real tokens must still fail, no SIGPIPE false negative)
+        run: bash tests/workflows/check_no_placeholders_test.sh
       - name: Canon lockstep decision controls (spine strict, instance lag passes)
         run: bash tests/workflows/canon_pin_check_test.sh
       - name: Canon lockstep adoption tool controls
