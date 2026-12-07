@@ -8,8 +8,8 @@
 ;;   * an empty value "" means "use the per-language default";
 ;;   * a verb key (build test bench lint fmt fmt-check run deps) replaces the default command;
 ;;   * `:archetype "docs"` is a DECLARATION that the repository holds no code: it is the only
-;;     thing that lets `just quality` accept "N/A for" from a verb, and only while language
-;;     detection reports nothing but docs. An empty value is inferred, never exempt.
+;;     thing that lets `just quality` accept an N/A verb (scripts/quality-policy.sh), and only while a
+;;     whole-tree scan finds no code. An empty value is inferred, never exempt.
 ;;   * a part of the repository that is something else is declared, one per line, beside
 ;;     :archetype:  (workspaces (workspace :path "experiments/x" :archetype "library")).
 ;;     `just quality` gates each workspace by what it is; the root's no-code evidence

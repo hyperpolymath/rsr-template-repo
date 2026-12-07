@@ -10,23 +10,21 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
-* **`quality` accepts "N/A" only for a repository that declares itself documentation-only (owner ruling 2026-12-07, "fix at source").**
-  The rule "N/A is not a pass" stands. The one typed exemption: a verb's `N/A for` output is accepted by `just quality` only if
-  the deed DECLARES `:archetype "docs"` (read raw with `deed archetype ""`, so an inferred docs never exempts) AND
-  `detect_langs` reports exactly `docs` AND an unbounded whole-tree scan (`code_anywhere`) finds no code marker or source file (detect_langs is depth-limited; a depth-4 Cargo.toml would otherwise be exempted). Exempted verbs print `EXEMPT: '<verb>' N/A, repository declared documentation-only …`
-  and the summary says "EXEMPT", not "ran". A declared-docs repository that has grown a language marker fails and names the
-  languages. A non-zero verb fails exempt or not; `hygiene` and `test` are never exempted. The predicate is one function,
-  `docs_only_declared` in `build/just/provision-lib.sh` (lib 0.6.1; verb `docs-only`, recipe `provision::docs-only`).
-  `.machine_readable/contractiles/Justfile` carried the old `quality: fmt-check lint test` + unconditional "All quality checks
-  passed!" echo; it now carries the hardened recipe and the `hygiene` recipe it calls (that copy was already out of step with the
-  root in other places, see the PR). Tests: `tests/quality-gate-test.sh` (17 checks incl. controls and deep-code cases), run by `just test`.
-  **Declared sub-workspaces:** the deed may declare `(workspaces (workspace :path "P" :archetype "A"))` beside `:archetype`.
-  The root's no-code scan excludes exactly those paths (and `first()` no longer lets them claim the root's languages);
-  `quality` then runs `fmt-check`/`lint`/`test` per workspace with that directory as provisioning root, under the same N/A
-  rule. A missing path, a docs workspace holding code, a non-docs workspace holding none, or a malformed line fails
-  (`provision-lib.sh ws-list` / `ws-check`, lib 0.7.0). Tests: 25 checks in `tests/quality-gate-test.sh`.
-  Docs: `docs/SETUP.adoc#docs-only`. NOT done here: `provision-lib.sh` is vendored from canon (`standards`), so the same change
-  must land upstream or the next `provision-set realign` will overwrite it.
+* **`quality` accepts "N/A" only for a repository that declares itself documentation-only, with declared sub-workspaces (owner rulings 2026-12-07).**
+  "N/A is not a pass" stands. The one typed exemption: a verb's N/A is accepted only if `provisioning_praxis.deed` DECLARES
+  `:archetype "docs"` (read raw: an inferred docs, an empty field or a commented-out line declares nothing) AND a whole-tree scan
+  finds no code marker or source file (the engine's `detect_langs` is depth-limited; a depth-4 `Cargo.toml` would slip through).
+  Exempt verbs print `EXEMPT:` lines and the summary says "EXEMPT", not "ran". A declared-docs repository holding code fails and names it.
+  `(workspaces (workspace :path "P" :archetype "A"))` in the same deed declares parts that are something else: the root scan excludes
+  exactly those paths and `fmt-check`/`lint`/`test` run again per workspace with `PROVISION_ROOT=<path>`; a missing path, a docs
+  workspace holding code, a stale non-docs workspace, or a malformed declaration fails.
+  The policy is repo-owned (`scripts/quality-policy.sh`, called by the `quality` recipe in both Justfiles); the engine gains only
+  generic interfaces (lib 0.7.0): a typed `PROVISION-RESULT` line on stderr per contract verb, readers `deed-get` / `workspaces` /
+  `workspaces-malformed`, and a `deed()` that skips whole-line comments and `(workspace …)` lines (previously a commented
+  `:archetype "docs"` was read as a declaration). Until the engine emits the typed line the policy classifies by the "N/A for" text and
+  prints `TRANSITIONAL: …`. Tests: `tests/quality-gate-test.sh` (37 checks, with controls), run by `just test`. Docs: `docs/SETUP.adoc#docs-only`.
+  NOT done here: `provision-lib.sh` is vendored from canon (`standards`); the engine patch, and a grammar for the praxis deed, are patches
+  for the owner (in the PR body), or the next `provision-set realign` overwrites the engine half.
 * **The deed carries the CI-gate required-check list; the mint emits the suite profile; a drift gate keeps them equal (stage 1; owner ruling 2026-12-01, "Mint emits both").**
   `rsr-template-repo_chora.deed` gains a `(ci-gate (check :job … :workflow …) …)` clause with the 14 checks of
   the suite profile at the pinned commit (byte-identical when emitted). `scripts/ci-gate-drift.sh` is the one helper:
