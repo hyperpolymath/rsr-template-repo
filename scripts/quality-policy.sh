@@ -184,13 +184,13 @@ fi
 # the same globs the same way, so its exclusion and this gate's checked set are the same files; a looser
 # `*` would let `build/just/*.sh` scope out `build/just/sub/x.sh`, a file this gate never checks.
 expand_glob() {
-    ( shopt -s globstar nullglob; IFS=$'\n'
-      # shellcheck disable=SC2086  # the glob is meant to expand here
-      for f in $1; do
+    ( shopt -s globstar nullglob
+      # compgen -G expands the pattern itself under the shell options above, so it is never word-split here.
+      while IFS= read -r f; do
           [[ -f "$f" && ! -L "$f" ]] || continue
           case "/$f/" in */.git/*|*/node_modules/*|*/target/*|*/vendor/*|*/third_party/*) continue ;; esac
           printf '%s\n' "$f"
-      done )
+      done < <(compgen -G "$1" || true) | sort )
 }
 
 # Expand every declared set now. tool_set_check[i], tool_set_files[i] (newline list), plus the union.
