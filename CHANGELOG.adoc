@@ -10,6 +10,18 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **`quality` accepts "N/A" only for a repository that declares itself documentation-only (owner ruling 2026-12-07, "fix at source").**
+  The rule "N/A is not a pass" stands. The one typed exemption: a verb's `N/A for` output is accepted by `just quality` only if
+  the deed DECLARES `:archetype "docs"` (read raw with `deed archetype ""`, so an inferred docs never exempts) AND
+  `detect_langs` reports exactly `docs`. Exempted verbs print `EXEMPT: '<verb>' N/A, repository declared documentation-only …`
+  and the summary says "EXEMPT", not "ran". A declared-docs repository that has grown a language marker fails and names the
+  languages. A non-zero verb fails exempt or not; `hygiene` and `test` are never exempted. The predicate is one function,
+  `docs_only_declared` in `build/just/provision-lib.sh` (lib 0.6.1; verb `docs-only`, recipe `provision::docs-only`).
+  `.machine_readable/contractiles/Justfile` carried the old `quality: fmt-check lint test` + unconditional "All quality checks
+  passed!" echo; it now carries the hardened recipe and the `hygiene` recipe it calls (that copy was already out of step with the
+  root in other places, see the PR). Tests: `tests/quality-gate-test.sh` (13 checks incl. controls), run by `just test`.
+  Docs: `docs/SETUP.adoc#docs-only`. NOT done here: `provision-lib.sh` is vendored from canon (`standards`), so the same change
+  must land upstream or the next `provision-set realign` will overwrite it.
 * **The deed carries the CI-gate required-check list; the mint emits the suite profile; a drift gate keeps them equal (stage 1; owner ruling 2026-12-01, "Mint emits both").**
   `rsr-template-repo_chora.deed` gains a `(ci-gate (check :job … :workflow …) …)` clause with the 14 checks of
   the suite profile at the pinned commit (byte-identical when emitted). `scripts/ci-gate-drift.sh` is the one helper:

@@ -6,7 +6,10 @@
 ;;   * one key per line, value in double quotes, and no double quote inside a value
 ;;     (put anything that needs quoting in build/just/setup-local.sh or a script);
 ;;   * an empty value "" means "use the per-language default";
-;;   * a verb key (build test bench lint fmt fmt-check run deps) replaces the default command.
+;;   * a verb key (build test bench lint fmt fmt-check run deps) replaces the default command;
+;;   * `:archetype "docs"` is a DECLARATION that the repository holds no code: it is the only
+;;     thing that lets `just quality` accept "N/A for" from a verb, and only while language
+;;     detection reports nothing but docs. An empty value is inferred, never exempt.
 ;; Canon: metadatastician/standards 3-practice/provisioning/PROVISIONING-STANDARD.adoc
 (praxis-deed
   :schema-version "1.0.0"

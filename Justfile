@@ -142,7 +142,11 @@ clean-all: clean
 # (unit tests in src/main.zig, test/integration_test.zig). It compiles only after
 # `just repo-init` has filled the template tokens, so an un-initialised template
 # fails here loudly instead of reporting a pass over nothing.
-test: provision::test
+test: provision::test test-quality-gate
+
+# Self-test the `quality` gate's typed docs-only exemption (fixtures; fail-closed, with controls)
+test-quality-gate:
+    bash tests/quality-gate-test.sh
 
 # Run tests with verbose output
 test-verbose: provision::test
@@ -240,10 +244,32 @@ test-all: test e2e aspect bench readiness
 # either wired up (the julia-library archetype wires fmt/fmt-check/lint with
 # scripts/julia-quality.jl) or removed from this recipe deliberately — never
 # echoed over.
+#
+# The ONE exception is a typed, declared exemption: a repository with no code at
+# all (a documentation-only repo) can never have fmt-check/lint to run. It may have
+# those verbs report N/A only if BOTH hold (`just provision::docs-only`, one
+# predicate in build/just/provision-lib.sh):
+#   1. the deed DECLARES `:archetype "docs"` (an empty field that is merely
+#      INFERRED as docs does not count), and
+#   2. language detection reports exactly `docs` and nothing else.
+# Each exempted verb prints an `EXEMPT:` line. A declared-docs repo that has grown
+# code fails outright, naming the languages. A verb that exits non-zero fails,
+# exempt or not, and hygiene/test are never exempted from running.
 quality:
     #!/usr/bin/env bash
     set -uo pipefail
     rc=0
+    exempt=0
+    ran=0
+    if reason="$(just provision::docs-only 2>&1)"; then
+        exempt=1
+    else
+        dst=$?
+        if [ "$dst" -eq 3 ]; then
+            echo "FAIL: ${reason}" >&2
+            rc=1
+        fi
+    fi
     for verb in fmt-check lint hygiene test; do
         echo ""
         echo "── ${verb} ──"
@@ -255,13 +281,28 @@ quality:
             continue
         fi
         if printf '%s\n' "$out" | grep -q 'N/A for'; then
+            if [ "$exempt" -eq 1 ]; then
+                echo "EXEMPT: '${verb}' N/A, repository declared documentation-only (:archetype \"docs\") and no code language detected"
+                exempt_n=$(( ${exempt_n:-0} + 1 ))
+                continue
+            fi
             echo "FAIL: '${verb}' ran nothing — N/A for every detected language." >&2
             echo "      N/A is not a pass: wire the verb for this language, or drop" >&2
-            echo "      it from the 'quality' recipe on purpose." >&2
+            echo "      it from the 'quality' recipe on purpose. (Only a repository that declares" >&2
+            echo "      :archetype \"docs\" with no code detected may be exempt.)" >&2
             rc=1
+            continue
         fi
+        ran=$(( ran + 1 ))
     done
-    [ "$rc" -eq 0 ] && echo "" && echo "All quality checks ran and passed."
+    if [ "$rc" -eq 0 ]; then
+        echo ""
+        if [ "${exempt_n:-0}" -gt 0 ]; then
+            echo "Quality gate passed: ${ran} verb(s) ran and passed; ${exempt_n} verb(s) EXEMPT (declared documentation-only, nothing to run)."
+        else
+            echo "All quality checks ran and passed."
+        fi
+    fi
     exit "$rc"
 
 # File hygiene: yaml/toml parse, merge markers, large files, editorconfig.

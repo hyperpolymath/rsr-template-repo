@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+#
+# quality-gate-test.sh — self-test for the `quality` recipe's typed N/A exemption.
+#
+# Rule under test (owner ruling 2026-12-07): a verb's "N/A for" output is accepted by
+# `just quality` ONLY IF the deed DECLARES `:archetype "docs"` AND language detection
+# reports exactly `docs`. An inference is not a declaration; N/A is otherwise not a pass.
+#
+# Each case builds a throwaway repo around the REAL `quality` recipe (extracted from
+# the root Justfile, never re-typed) and the REAL provisioning engine, with stubbed
+# hygiene/test verbs. Fail-closed: any case that does not behave as stated fails the
+# script, an empty extraction fails the script, and a control case proves the harness
+# can observe a failure at all. It prints no raw fixture output on success, so the
+# fixtures' "N/A for" lines cannot leak into the outer `just quality`.
+#
+# Usage: bash tests/quality-gate-test.sh        Exit: 0 all cases hold | 1 a case failed
+set -uo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+command -v just >/dev/null 2>&1 || { echo "FAIL: just is not installed; the quality gate cannot be exercised." >&2; exit 1; }
+
+WORK="$(mktemp -d)"
+trap 'case "$WORK" in /*) [ -d "$WORK" ] && rm -rf -- "$WORK" ;; esac' EXIT
+
+FAILS=0
+CASES=0
+ok()  { CASES=$((CASES+1)); printf '  PASS  %s\n' "$1"; }
+bad() { CASES=$((CASES+1)); FAILS=$((FAILS+1)); printf '  FAIL  %s\n' "$1" >&2; }
+
+# The real recipe, verbatim: from `quality:` up to the next top-level comment block.
+RECIPE="$WORK/quality.recipe"
+awk '/^quality:/{p=1} /^# File hygiene:/{p=0} p' "$REPO/Justfile" > "$RECIPE"
+if [ "$(wc -l < "$RECIPE")" -lt 10 ] || ! grep -q 'provision::docs-only' "$RECIPE"; then
+    echo "FAIL: could not extract the real quality recipe from Justfile (or it lacks the docs-only predicate)." >&2
+    exit 1
+fi
+
+# new_fixture NAME ARCHETYPE [EXTRA_DEED_LINES] [HYGIENE_BODY] [TEST_BODY]
+new_fixture() {
+    local d="$WORK/$1" arch="$2" extra="${3:-}" hyg="${4:-@echo hygiene-ok}" tst="${5:-@echo test-ok}"
+    mkdir -p "$d/build/just" "$d/.machine_readable/descriptiles"
+    cp "$REPO/build/just/provision-lib.sh" "$REPO/build/just/provision.just" "$d/build/just/"
+    {
+        echo "(praxis-deed"
+        echo "  :repo \"hyperpolymath/fixture\""
+        echo "  :archetype \"$arch\""
+        [ -n "$extra" ] && printf '%s\n' "$extra"
+        echo "  :opsm-note \"\")"
+    } > "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+    {
+        echo "mod provision 'build/just/provision.just'"
+        echo "fmt-check: provision::fmt-check"
+        echo "lint: provision::lint"
+        printf 'hygiene:\n    %s\n' "$hyg"
+        printf 'test:\n    %s\n' "$tst"
+        cat "$RECIPE"
+    } > "$d/Justfile"
+    printf '%s' "$d"
+}
+
+# run_quality DIR — runs the real recipe in DIR; sets OUT (stdout+stderr) and ST.
+# lychee, if installed on the host, is shadowed by a no-op so `lint` behaves the same
+# everywhere (the docs lint command is host-dependent; it is not what is under test).
+run_quality() {
+    local d="$1"
+    mkdir -p "$d/.shim"
+    printf '#!/bin/sh\nexit 0\n' > "$d/.shim/lychee"; chmod +x "$d/.shim/lychee"
+    OUT="$(cd "$d" && PATH="$d/.shim:$PATH" just quality 2>&1)"; ST=$?
+}
+
+has() { printf '%s\n' "$OUT" | grep -qE -- "$1"; }
+
+# --- harness control (f) ----------------------------------------------------
+# A recipe that must fail (test verb exits 1, nothing exempt) has to be OBSERVED as
+# failing, and an expect-pass check run against it has to be reported as a failure.
+# If this cannot tell the two apart, every other PASS below is meaningless.
+d=$(new_fixture control library "" "@echo hygiene-ok" "@exit 1")
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'test' exited"; then ok "(f) control: a failing quality run is observed as failing (exit $ST)"
+else bad "(f) control: harness did not observe a deliberately failing run (exit $ST)"; fi
+# ...and the opposite polarity: a fully wired library (no N/A, nothing exempt) is
+# observed as passing, so exit status is not stuck at either value.
+d=$(new_fixture control-pass library '  :fmt-check "true"
+  :lint "true"')
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has 'All quality checks ran and passed' && ! has 'EXEMPT'; then ok "(f) control: a fully wired run is observed as passing (exit $ST)"
+else bad "(f) control: harness did not observe a deliberately passing run (exit $ST)"; fi
+
+# --- (a) declared docs + only docs -> passes, with EXEMPT lines ---------------
+d=$(new_fixture a-declared-docs docs)
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check' N/A, repository declared documentation-only \(:archetype \"docs\"\) and no code language detected" \
+   && has 'hygiene-ok' && has 'test-ok' && ! has 'FAIL' && ! has 'All quality checks ran and passed'; then
+    ok "(a) declared docs + docs only -> passes, loud EXEMPT line, summary does not claim the verbs ran"
+else bad "(a) declared docs + docs only (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' >&2; fi
+
+# --- (b) empty archetype (inferred docs) + only docs -> FAILS ----------------
+d=$(new_fixture b-inferred-docs "")
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' ran nothing" && ! has 'EXEMPT'; then
+    ok "(b) empty archetype, inferred docs -> FAILS, no exemption (an inference is not a declaration)"
+else bad "(b) inferred docs must not be exempt (exit $ST)"; fi
+
+# --- (c) declared docs + a Cargo.toml -> FAILS, naming rust ------------------
+d=$(new_fixture c-docs-with-rust docs)
+printf '[package]\nname = "x"\nversion = "0.0.0"\n' > "$d/Cargo.toml"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'FAIL: contradiction: .*declares :archetype "docs" but code languages were detected: rust' && ! has 'EXEMPT'; then
+    ok "(c) declared docs + Cargo.toml -> FAILS naming rust"
+else bad "(c) declared docs with code present must fail naming the language (exit $ST)"; fi
+
+# --- (c2) the same with two languages: both are named -----------------------
+d=$(new_fixture c2-docs-with-two docs)
+printf '{}\n' > "$d/package.json"; printf 'const std = @import("std");\n' > "$d/build.zig"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'detected: zig bun' && ! has 'EXEMPT'; then ok "(c2) declared docs + build.zig + package.json -> FAILS naming zig and bun"
+else bad "(c2) multiple detected languages must all be named (exit $ST)"; fi
+
+# --- (d) declared library + N/A -> FAILS as today ---------------------------
+d=$(new_fixture d-library library)
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' ran nothing" && ! has 'EXEMPT'; then ok "(d) declared library + N/A -> FAILS as before"
+else bad "(d) declared library must not be exempt (exit $ST)"; fi
+
+# --- (e) a verb that exits non-zero under declared docs -> FAILS -------------
+d=$(new_fixture e-verb-fails docs '  :fmt-check "exit 7"')
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' exited" ; then ok "(e) declared docs, fmt-check exits non-zero -> FAILS (exemption never masks a failure)"
+else bad "(e) a failing verb must fail even when exempt (exit $ST)"; fi
+
+# --- (g) hygiene / test are never exempted from running or passing -----------
+d=$(new_fixture g-hygiene-fails docs "" "@exit 1")
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'hygiene' exited"; then ok "(g) declared docs, hygiene fails -> FAILS"
+else bad "(g) hygiene failure must fail under declared docs (exit $ST)"; fi
+d=$(new_fixture g2-test-na docs "" "@echo hygiene-ok" "@echo 'info  test: N/A for docs (archetype: docs) — nothing to run'")
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has "EXEMPT: 'test' N/A"; then ok "(g2) declared docs, test reports N/A -> EXEMPT (declared, evidenced)"
+else bad "(g2) test N/A under a valid declaration should be an EXEMPT line (exit $ST)"; fi
+
+# --- (h) predicate itself: exit codes 0 / 1 / 3 -----------------------------
+pred() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh docs-only >/dev/null 2>&1); echo $?; }
+if [ "$(pred "$WORK/a-declared-docs")" = 0 ]; then ok "(h) predicate: declared docs, no code -> 0"; else bad "(h) predicate exit 0"; fi
+if [ "$(pred "$WORK/b-inferred-docs")" = 1 ]; then ok "(h) predicate: inferred docs -> 1"; else bad "(h) predicate exit 1"; fi
+if [ "$(pred "$WORK/c-docs-with-rust")" = 3 ]; then ok "(h) predicate: declared docs + code -> 3"; else bad "(h) predicate exit 3"; fi
+
+echo ""
+if [ "$FAILS" -ne 0 ]; then echo "quality-gate-test: ${FAILS} of ${CASES} checks FAILED" >&2; exit 1; fi
+echo "quality-gate-test: ${CASES} checks passed"

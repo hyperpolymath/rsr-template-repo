@@ -131,6 +131,29 @@ just config-show    # where the toolchain and config are declared
 
 Anything that does not apply to a library says so and exits 0; nothing is faked.
 
+[#docs-only]
+=== Documentation-only repositories (`:archetype "docs"`)
+
+`just quality` treats "N/A" as a failure: a verb that ran nothing for any detected
+language is not a pass. A repository with no code at all (so `fmt-check` and
+`lint` have nothing to run) can still pass `quality`, but only by *declaring* itself
+documentation-only. Both conditions must hold:
+
+. *Declaration* — `.machine_readable/descriptiles/provisioning_praxis.deed` says
+  `:archetype "docs"`. An empty `:archetype ""` that the engine merely _infers_ as
+  docs does not count: an inference is not a declaration.
+. *Evidence* — language detection reports exactly `docs` and nothing else.
+
+Each exempted verb then prints `EXEMPT: '<verb>' N/A, repository declared
+documentation-only (:archetype "docs") and no code language detected`, and the
+summary says the verbs were exempt, not that they ran. `hygiene` and `test` still
+run and must pass, and a verb that exits non-zero fails whether exempt or not.
+If a declared-docs repository grows a `Cargo.toml`, `package.json`, `build.zig`
+or any other language marker, `quality` fails and names the detected languages:
+remove the `"docs"` declaration (set the real archetype) or wire the verbs.
+`just provision::docs-only` runs the predicate alone (exit 0 exempt, 1 not
+declared, 3 declared but code detected). Self-test: `tests/quality-gate-test.sh`.
+
 == 7. Keep it current
 
 [source,bash]

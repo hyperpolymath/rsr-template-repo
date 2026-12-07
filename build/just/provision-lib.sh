@@ -20,11 +20,14 @@
 #          system-deps <adoc|ai>
 #   predicates (print why and exit 1, or exit 0 silently):
 #          guix-stub FILE, mise-lock-gaps, mise-banned
+#   docs-only: exit 0 only for a repository that DECLARES `:archetype "docs"` AND has
+#          no code language marker (the one typed exemption `quality` accepts N/A under);
+#          exit 1 not declared, exit 3 declared docs but code detected (both say why)
 #
 # Exit: 0 ok | 1 a FAIL was found / a step failed | 2 usage error
 set -uo pipefail
 
-PROVISION_LIB_VERSION="0.6.0"
+PROVISION_LIB_VERSION="0.6.1"
 ROOT="${PROVISION_ROOT:-$(pwd)}"
 cd "$ROOT" || exit 2
 DEED=".machine_readable/descriptiles/provisioning_praxis.deed"
@@ -322,6 +325,28 @@ lang_cmd() { # $1 lang, $2 verb  -> prints a shell command, or nothing (= N/A)
     docs:test) have asciidoctor && echo "for f in \$(git ls-files '*.adoc'); do asciidoctor -o /dev/null --failure-level=WARN \"\$f\" || exit 1; done" ;;
     docs:lint) have lychee && echo "lychee --offline --no-progress \$(git ls-files '*.adoc' '*.md')" ;;
   esac
+}
+
+# The typed exemption behind `just quality` accepting "N/A for ...". A repository
+# is documentation-only when, and only when, BOTH hold:
+#   1. DECLARATION: the deed says `:archetype "docs"`. Read raw with `deed archetype ""`,
+#      NOT ARCHETYPE: line above infers docs when the field is empty, and an inference
+#      must never exempt (a fresh mint that has not detected code yet would pass).
+#   2. EVIDENCE: detect_langs reports exactly `docs` and nothing else. A declared-docs
+#      repository that grew a Cargo.toml, package.json, build.zig, ... is a contradiction.
+# Exit 0 exempt | 1 not declared (prints why) | 3 declared but code detected (prints which).
+docs_only_declared() {
+  local declared; declared=$(deed archetype "")
+  if [ "$declared" != docs ]; then
+    echo "not documentation-only: the deed does not declare :archetype \"docs\" (declared: ${declared:-<none>}; inferred: $ARCHETYPE). An inference is not a declaration."
+    return 1
+  fi
+  if [ "${LANGS[*]}" != docs ]; then
+    echo "contradiction: the deed declares :archetype \"docs\" but code languages were detected: ${LANGS[*]}. Remove the \"docs\" declaration (set the real archetype) or wire the verbs; N/A is not exempt here."
+    return 3
+  fi
+  echo "documentation-only: declared :archetype \"docs\" and no code language detected"
+  return 0
 }
 
 # Run a contract verb across every detected language. N/A is reported, not
@@ -968,6 +993,7 @@ case "${1:-}" in
   opsm)               cmd_opsm ;;
   search)             shift; cmd_search "${1:-}" ;;
   lang-run)           shift; lang_run "${1:?verb}" ;;
+  docs-only)          docs_only_declared; exit $? ;;
   version)            echo "provision-lib $PROVISION_LIB_VERSION" ;;
   guix-dir)           guix_dir ;;
   set-files)          set_files ;;
