@@ -187,8 +187,17 @@ while IFS= read -r hit; do
     rel="${hit#"$REPO_ROOT"/}"
     is_allowed "$rel" && continue
     # Re-check the file for at least one non-metasyntactic token.
+    #
+    # The reader must NOT be `grep -q`. Under `set -o pipefail`, `-q` exits at
+    # the first non-meta token; the writer then dies of SIGPIPE on its next
+    # write, the pipeline status becomes 141, the `if` reads false, and a real
+    # leak is silently MISSED. Measured on a fixture of one real token repeated
+    # N times: missed in about half the runs at N=600-800 (9-12 KB) and in every
+    # run at N>=2000. Reading all of the input and discarding the output removes
+    # the early exit, so the writer always finishes (tests/workflows/
+    # check_no_placeholders_test.sh).
     if grep -ohE '\{\{[A-Z][A-Z0-9_]*\}\}' "$hit" \
-        | grep -qvE "^\{\{($META_TOKENS)\}\}$"; then
+        | grep -vE "^\{\{($META_TOKENS)\}\}$" >/dev/null; then
         LEAKS+=("$rel")
     fi
 done < <(repo_files | sort)
