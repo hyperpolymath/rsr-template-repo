@@ -55,6 +55,8 @@ g() {
 for v in REPO OWNER TEMPLATE_REPO TEMPLATE_OWNER RSR_MINT_DATE; do
     [ -n "${!v:-}" ] || { echo "chain-mint: $v is not set (run through just repo-init)" >&2; exit 2; }
 done
+# These arrive in the environment (the loop above requires them), so they are already exported; saying so keeps that visible.
+export REPO OWNER TEMPLATE_REPO TEMPLATE_OWNER RSR_MINT_DATE
 # A sparse checkout lists paths it has not checked out; read as a tree, their
 # absence is a deletion of most of the repository (Codex review of #277). A
 # chain mint carries and rewrites the whole tree, so it needs all of it.

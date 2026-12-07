@@ -119,7 +119,7 @@ fi
 # ── What the mint edits ─────────────────────────────────────────────────────
 VERBATIM_LIST="$ROOT/.machine_readable/mint-verbatim.txt"
 mapfile -t VERBATIM < <(
-    [ -f "$VERBATIM_LIST" ] && sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$VERBATIM_LIST" | grep -v '^$' || true
+    if [ -f "$VERBATIM_LIST" ]; then sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$VERBATIM_LIST" | grep -v '^$' || true; fi
 )
 
 is_verbatim() {

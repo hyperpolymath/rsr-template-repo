@@ -125,13 +125,16 @@ workflow_json() {
   : > "$cache.failed" || return 1
   # Raw validation and alias expansion must see the same source bytes.
   cp -- "$workflow" "$cache.yaml" || return 1
-  preflight="$(yq -p yaml -o yaml -r -N '
+  IFS= read -r -d '' _sq128 <<'__SQ__' || true
+
     ([.. | select(kind == "map") | to_entries | group_by(.key) |
       .[] | select(length > 1)] | length) as $duplicates |
     ([.. | select(kind == "map") | to_entries[] | .key |
       select(kind != "scalar" or (tag != "!!str" and tag != "!!merge"))] | length) as $keys |
     [$duplicates, $keys] | @tsv
-  ' "$cache.yaml")" || return 1
+  
+__SQ__
+  preflight="$(yq -p yaml -o yaml -r -N "$_sq128" "$cache.yaml")" || return 1
   while IFS=$'\t' read -r duplicates keys; do
     [[ "$duplicates" =~ ^[0-9]+$ && "$keys" =~ ^[0-9]+$ ]] || return 1
     if (( duplicates > 0 )); then

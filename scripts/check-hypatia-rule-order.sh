@@ -192,7 +192,8 @@ workflow_pins() (
   trap 'rm -rf "$snapshot_dir"' EXIT
   cp -- "$workflow" "$snapshot_dir/workflow.yml" || return 1
   workflow="$snapshot_dir/workflow.yml"
-  preflight="$(yq -p yaml -o yaml -r -N '
+  IFS= read -r -d '' _sq195 <<'__SQ__' || true
+
     ([.. | select(kind == "map") | to_entries | group_by(.key) |
       .[] | select(length > 1)]) as $duplicates |
     ([.. | select(kind == "map") | to_entries[] | .key |
@@ -200,7 +201,9 @@ workflow_pins() (
     ([$duplicates[] | select(.[0].key == "HYPATIA_SHA")] | length) as $sha_duplicates |
     ([$duplicates[] | select(.[0].key == "hypatia-ref")] | length) as $ref_duplicates |
     [($duplicates | length), $keys, $sha_duplicates, $ref_duplicates] | @tsv
-  ' "$workflow")" || return 1
+  
+__SQ__
+  preflight="$(yq -p yaml -o yaml -r -N "$_sq195" "$workflow")" || return 1
   while IFS=$'\t' read -r duplicates keys sha_duplicates ref_duplicates; do
     [[ "$duplicates" =~ ^[0-9]+$ && "$keys" =~ ^[0-9]+$ &&
        "$sha_duplicates" =~ ^[0-9]+$ && "$ref_duplicates" =~ ^[0-9]+$ ]] || return 1
