@@ -131,6 +131,66 @@ just config-show    # where the toolchain and config are declared
 
 Anything that does not apply to a library says so and exits 0; nothing is faked.
 
+[#docs-only]
+=== Documentation-only repositories (`:archetype "docs"`)
+
+`just quality` treats "N/A" as a failure: a verb that ran nothing for any detected
+language is not a pass. A repository with no code at all (so `fmt-check` and
+`lint` have nothing to run) can still pass `quality`, but only by *declaring* itself
+documentation-only. Both conditions must hold:
+
+. *Declaration* — `.machine_readable/descriptiles/provisioning_praxis.deed` says
+  `:archetype "docs"`. An empty `:archetype ""` that the engine merely _infers_ as
+  docs does not count: an inference is not a declaration.
+. *Evidence* — language detection reports exactly `docs` and nothing else, _and_ a scan of the
+  whole tree (no depth limit; `.git`, `node_modules`, `target`, `vendor`, `third_party` excluded)
+  finds no code marker (`Cargo.toml`, `package.json`, `build.zig`, `*.ipkg`, ...) or source file
+  (`*.rs`, `*.js`, `*.mjs`, `*.zig`, `*.idr`, `*.jl`, `*.ex`, `*.gleam`, `*.ml`, `*.hs`, `*.affine`,
+  `*.adb`, `*.ads`). Detection alone is depth-limited, so a nested crate would otherwise slip through.
+
+Each exempted verb then prints `EXEMPT: '<verb>' N/A, repository declared
+documentation-only (:archetype "docs") and no code language detected`, and the
+summary says the verbs were exempt, not that they ran. `hygiene` and `test` still
+run and must pass, and a verb that exits non-zero fails whether exempt or not.
+If a declared-docs repository grows a `Cargo.toml`, `package.json`, `build.zig`
+or any other language marker, `quality` fails and names the detected languages:
+remove the `"docs"` declaration (set the real archetype) or wire the verbs.
+
+==== Declared sub-workspaces
+
+A documentation repository that carries one code part (say a Rust crate under
+`experiments/`) declares that part instead of giving up the `"docs"` declaration. In
+`provisioning_praxis.deed`, beside `:archetype`:
+
+[source,lisp]
+----
+(workspaces
+  (workspace :path "experiments/text-roundtrip-wasm" :archetype "library"))
+----
+
+Then `just quality`:
+
+. runs the root verbs as above; the root's whole-tree scan excludes exactly the declared
+  workspace paths and nothing else, so code anywhere else still fails;
+. runs `fmt-check`, `lint` and `test` again for each workspace, with the workspace directory as
+  the provisioning root (languages detected inside it), one `══ workspace … ══` section each;
+  N/A fails unless that workspace declares `:archetype "docs"` and holds no code. (`hygiene` is
+  repository-wide and runs once, at the root.)
+. fails if any workspace fails, if a declared path is missing, if a `"docs"` workspace holds
+  code, if a non-docs workspace holds none (a stale declaration), or if a declaration does
+  not parse. A malformed line is never ignored.
+
+The policy is repo-owned, in `scripts/quality-policy.sh`; the vendored provisioning engine
+carries none. It reads each verb's typed outcome, the engine's
+`PROVISION-RESULT verb=<v> outcome=<ran|na|override> …` line on stderr, not the prose. An engine
+that does not yet emit it is classified by the "N/A for" text, and the script says so loudly
+(`TRANSITIONAL: …`). Declarations live in `provisioning_praxis.deed`, the repo's provisioning
+facts. They are read through canon's deed parser (`deed_lint.js --ast-json`, deed.abnf), pinned by SHA-256
+(`scripts/deed-lint-pin.sh`: `$DEED_LINT`, else `$STANDARDS_DIR`, else the pinned standards commit fetched
+over HTTPS; `DEED_LINT_FETCH=0` forbids fetching), never by grep, so a comment or odd spacing declares nothing.
+This needs `bun`. If the parser is missing, unpinned, or the deed does not parse, `quality` FAILS naming the
+cause: there is no fallback for a declaration that grants an exemption. Self-test: `tests/quality-gate-test.sh`.
+
 == 7. Keep it current
 
 [source,bash]

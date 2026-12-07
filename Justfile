@@ -142,7 +142,11 @@ clean-all: clean
 # (unit tests in src/main.zig, test/integration_test.zig). It compiles only after
 # `just repo-init` has filled the template tokens, so an un-initialised template
 # fails here loudly instead of reporting a pass over nothing.
-test: provision::test
+test: provision::test test-quality-gate
+
+# Self-test the `quality` gate's typed docs-only exemption (fixtures; fail-closed, with controls)
+test-quality-gate:
+    bash tests/quality-gate-test.sh
 
 # Run tests with verbose output
 test-verbose: provision::test
@@ -240,29 +244,15 @@ test-all: test e2e aspect bench readiness
 # either wired up (the julia-library archetype wires fmt/fmt-check/lint with
 # scripts/julia-quality.jl) or removed from this recipe deliberately — never
 # echoed over.
+#
+# The policy lives in scripts/quality-policy.sh (repo-owned; the vendored provisioning
+# engine carries no policy). It reads each verb's typed `PROVISION-RESULT` line, and the
+# ONE exemption is a typed, declared one: a repository with no code at all may have verbs
+# report N/A only if its provisioning deed DECLARES `:archetype "docs"` AND a whole-tree
+# scan finds no code. Declared `(workspaces (workspace :path … :archetype …))` are gated
+# one by one. See docs/SETUP.adoc#docs-only.
 quality:
-    #!/usr/bin/env bash
-    set -uo pipefail
-    rc=0
-    for verb in fmt-check lint hygiene test; do
-        echo ""
-        echo "── ${verb} ──"
-        out="$(just "${verb}" 2>&1)"; st=$?
-        printf '%s\n' "$out"
-        if [ "$st" -ne 0 ]; then
-            echo "FAIL: '${verb}' exited ${st}" >&2
-            rc=1
-            continue
-        fi
-        if printf '%s\n' "$out" | grep -q 'N/A for'; then
-            echo "FAIL: '${verb}' ran nothing — N/A for every detected language." >&2
-            echo "      N/A is not a pass: wire the verb for this language, or drop" >&2
-            echo "      it from the 'quality' recipe on purpose." >&2
-            rc=1
-        fi
-    done
-    [ "$rc" -eq 0 ] && echo "" && echo "All quality checks ran and passed."
-    exit "$rc"
+    @bash scripts/quality-policy.sh
 
 # File hygiene: yaml/toml parse, merge markers, large files, editorconfig.
 # Replaces the retired pre-commit hooks (no hosted pre-commit.ci; CI runs these

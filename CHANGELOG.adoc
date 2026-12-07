@@ -10,6 +10,22 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **`quality` accepts "N/A" only for a repository that declares itself documentation-only, with declared sub-workspaces (owner rulings 2026-12-07).**
+  "N/A is not a pass" stands. The one typed exemption: a verb's N/A is accepted only if `provisioning_praxis.deed` DECLARES
+  `:archetype "docs"` (read raw: an inferred docs, an empty field or a commented-out line declares nothing) AND a whole-tree scan
+  finds no code marker or source file (the engine's `detect_langs` is depth-limited; a depth-4 `Cargo.toml` would slip through).
+  Exempt verbs print `EXEMPT:` lines and the summary says "EXEMPT", not "ran". A declared-docs repository holding code fails and names it.
+  `(workspaces (workspace :path "P" :archetype "A"))` in the same deed declares parts that are something else: the root scan excludes
+  exactly those paths and `fmt-check`/`lint`/`test` run again per workspace with `PROVISION_ROOT=<path>`; a missing path, a docs
+  workspace holding code, a stale non-docs workspace, or a malformed declaration fails.
+  The policy is repo-owned (`scripts/quality-policy.sh`, called by the `quality` recipe in both Justfiles); the engine gains only
+  generic interfaces (lib 0.7.0): a typed `PROVISION-RESULT` line on stderr per contract verb and the strict readers `deed-get` /
+  `workspaces`, which read the deed through canon's parser (`deed_lint.js --ast-json`, pinned by SHA-256 in `scripts/deed-lint-pin.sh`),
+  never grep, and fail closed (previously a commented `:archetype "docs"` was read as a declaration). The shell whole-tree scan is
+  planned to move into plasma (`plasma-parser-writer`) as a typed rule. Until the engine emits the typed line the policy classifies by the "N/A for" text and
+  prints `TRANSITIONAL: …`. Tests: `tests/quality-gate-test.sh` (45 checks, with controls), run by `just test`. Docs: `docs/SETUP.adoc#docs-only`.
+  NOT done here: `provision-lib.sh` is vendored from canon (`standards`); the engine patch, and a grammar for the praxis deed, are patches
+  for the owner (in the PR body), or the next `provision-set realign` overwrites the engine half.
 * **The deed carries the CI-gate required-check list; the mint emits the suite profile; a drift gate keeps them equal (stage 1; owner ruling 2026-12-01, "Mint emits both").**
   `rsr-template-repo_chora.deed` gains a `(ci-gate (check :job … :workflow …) …)` clause with the 14 checks of
   the suite profile at the pinned commit (byte-identical when emitted). `scripts/ci-gate-drift.sh` is the one helper:
@@ -39,6 +55,10 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   was emptied). An entry that lists that reusable is flagged as a leaf record. The marker is read
   from each workflow, not from a list; unmarked workflows keep clauses 1-6 unchanged. Controls in
   `tests/workflows/check_lock_sync_test.sh`, including the fe22bbc and cfadcf9 startup-failure classes.
+
+==== Changed
+
+* **The template pins one Agda: 2.8.0.2 (owner ruling 2026-12-07).** The `agda` stage of `build/proofs/Containerfile` installs the official release binary (fixed URL, SHA-256-checked) instead of Ubuntu apt's 2.6.3; `proofs.yml` asserts `AGDA_WANT: 2.8.0.2`; `scripts/provision-agda-stdlib.sh` now requires exactly that Agda (`AGDA_VERSION_WANT`, replacing the `AGDA_MIN_VERSION` floor); the MANIFEST records the 2.8.0.2 recheck. Downstream repos pick it up through template-drift PRs.
 
 ==== Removed
 

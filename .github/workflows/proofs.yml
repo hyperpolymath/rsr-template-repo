@@ -129,8 +129,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      # verification/proofs/agda/MANIFEST: ground-truthed with Agda 2.6.3.
-      AGDA_WANT: 2.6.3
+      # verification/proofs/agda/MANIFEST: the estate pins Agda 2.8.0.2 (owner ruling 2026-12-07); rechecked on it.
+      AGDA_WANT: 2.8.0.2
     steps:
       - name: Check out without actions/checkout
         env:
