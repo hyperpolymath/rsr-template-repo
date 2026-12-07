@@ -35,7 +35,7 @@ TDIR="${1:-}"; PIN="${2:-}"; OUT="${3:-}"
 { [ -n "$TDIR" ] && [ -n "$PIN" ] && [ -n "$OUT" ]; } || usage
 ARCH="${ARCHETYPE:-}"
 if [ $# -gt 3 ]; then
-    [ "$4" = "--answers-from" ] && [ -n "${5:-}" ] || usage
+    if [ "$4" = "--answers-from" ] && [ -n "${5:-}" ]; then :; else usage; fi
     ANS_DEED="$5"
     READ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/deed-field.sh"
     bash "$READ" --has "$ANS_DEED" mint-answers \
