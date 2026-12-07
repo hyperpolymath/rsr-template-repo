@@ -32,8 +32,8 @@ bad() { CASES=$((CASES+1)); FAILS=$((FAILS+1)); printf '  FAIL  %s\n' "$1" >&2; 
 # The real recipe, verbatim: from `quality:` up to the next top-level comment block.
 RECIPE="$WORK/quality.recipe"
 awk '/^quality:/{p=1} /^# File hygiene:/{p=0} p' "$REPO/Justfile" > "$RECIPE"
-if [ "$(wc -l < "$RECIPE")" -lt 10 ] || ! grep -q 'provision::docs-only' "$RECIPE"; then
-    echo "FAIL: could not extract the real quality recipe from Justfile (or it lacks the docs-only predicate)." >&2
+if [ "$(wc -l < "$RECIPE")" -lt 2 ] || ! grep -q 'quality-policy.sh' "$RECIPE"; then
+    echo "FAIL: could not extract the real quality recipe from Justfile (or it does not call scripts/quality-policy.sh)." >&2
     exit 1
 fi
 
@@ -41,6 +41,8 @@ fi
 new_fixture() {
     local d="$WORK/$1" arch="$2" extra="${3:-}" hyg="${4:-@echo hygiene-ok}" tst="${5:-@echo test-ok}"
     mkdir -p "$d/build/just" "$d/.machine_readable/descriptiles"
+    mkdir -p "$d/scripts"
+    cp "$REPO/scripts/quality-policy.sh" "$d/scripts/"
     cp "$REPO/build/just/provision-lib.sh" "$REPO/build/just/provision.just" "$d/build/just/"
     {
         echo "(praxis-deed"
@@ -211,11 +213,64 @@ run_quality "$d"
 if [ "$ST" -ne 0 ] && has 'malformed workspace declaration'; then ok "(l4) malformed workspace declaration -> FAILS (never ignored)"
 else bad "(l4) a malformed declaration must fail (exit $ST)"; fi
 
-# --- (p) predicate itself: exit codes 0 / 1 / 3 -----------------------------
-pred() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh docs-only >/dev/null 2>&1); echo $?; }
-if [ "$(pred "$WORK/a-declared-docs")" = 0 ]; then ok "(p) predicate: declared docs, no code -> 0"; else bad "(p) predicate exit 0"; fi
-if [ "$(pred "$WORK/b-inferred-docs")" = 1 ]; then ok "(p) predicate: inferred docs -> 1"; else bad "(p) predicate exit 1"; fi
-if [ "$(pred "$WORK/c-docs-with-rust")" = 3 ]; then ok "(p) predicate: declared docs + code -> 3"; else bad "(p) predicate exit 3"; fi
+# --- (p) engine interfaces the policy reads -----------------------------------------
+eng() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh "${@:2}" 2>/dev/null); }
+if [ "$(eng "$WORK/a-declared-docs" deed-get archetype)" = docs ]; then ok "(p) deed-get returns the raw declared archetype"; else bad "(p) deed-get archetype"; fi
+if [ -z "$(eng "$WORK/b-inferred-docs" deed-get archetype)" ] && [ "$(eng "$WORK/b-inferred-docs" langs)" = docs ]; then ok "(p) deed-get is empty for an inferred docs (detection alone says docs)"; else bad "(p) inferred docs must read as undeclared"; fi
+if [ "$(eng "$WORK/h-ws-rust" workspaces)" = "$(printf 'experiments/w\tlibrary')" ]; then ok "(p) workspaces reader returns path<TAB>archetype"; else bad "(p) workspaces reader"; fi
+if [ "$(eng "$WORK/h-ws-rust" deed-get archetype)" = docs ]; then ok "(p) a workspace's :archetype does not leak into the root's"; else bad "(p) workspace archetype leaked into the root read"; fi
+if eng "$WORK/h-ws-rust" version | grep -qx 'result-protocol: 1'; then ok "(p) engine announces result-protocol: 1"; else bad "(p) result-protocol line"; fi
+wsres="$( { cd "$WORK/h-ws-rust" && PROVISION_ROOT="$WORK/h-ws-rust/experiments/w" bash build/just/provision-lib.sh lang-run lint 2>&1 >/dev/null; } || true)"
+if printf '%s\n' "$wsres" | grep -qx 'PROVISION-RESULT verb=lint outcome=ran langs=rust archetype=library'; then
+    ok "(p) PROVISION_ROOT runs a verb inside a workspace and emits a typed result line"
+else bad "(p) PROVISION_ROOT / PROVISION-RESULT line"; fi
+
+# --- (m) comments declare nothing (regression: a commented :archetype "docs" was read) ---
+# The comment sits ABOVE the real field, where a first-match reader would take it.
+d=$(new_fixture m-commented "")
+sed -i '1i ;; the docs shape would be :archetype "docs" but this repo is not it' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+if [ -z "$(eng "$d" deed-get archetype)" ]; then ok "(m) deed-get ignores a commented-out :archetype \"docs\" above the real field"; else bad "(m) a comment was read as a declaration"; fi
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' ran nothing" && ! has 'EXEMPT'; then ok "(m) a commented-out :archetype \"docs\" does not exempt"
+else bad "(m) a comment must not declare docs (exit $ST)"; fi
+
+# --- (n) typed outcomes: policy reads the PROVISION-RESULT line, not prose -----------
+d=$(new_fixture n-typed docs "" "@echo hygiene-ok" "@echo 'PROVISION-RESULT verb=test outcome=na langs=docs archetype=docs' >&2")
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has "EXEMPT: 'test' N/A" && ! has 'TRANSITIONAL'; then ok "(n) typed outcome=na is classified without prose, under a declaration"
+else bad "(n) typed N/A line must classify as N/A (exit $ST)"; fi
+d=$(new_fixture n2-typed-library library "" "@echo hygiene-ok" "@echo 'PROVISION-RESULT verb=test outcome=na langs=docs archetype=library' >&2")
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'test' ran nothing"; then ok "(n2) typed outcome=na without a declaration -> FAILS"
+else bad "(n2) typed N/A without declaration must fail (exit $ST)"; fi
+
+# --- (o) TRANSITIONAL fallback is announced, and still fails closed -------------------
+# An engine that does not emit PROVISION-RESULT (canon before the patch): no protocol line.
+tr_fixture() { # NAME ARCHETYPE
+    local t; t=$(new_fixture "$1" "$2")
+    sed -i 's/; echo "result-protocol: 1"//; s/^  printf .PROVISION-RESULT.*$/  :/' "$t/build/just/provision-lib.sh"
+    printf '%s' "$t"
+}
+d=$(tr_fixture o-old-engine docs)
+if (cd "$d" && bash build/just/provision-lib.sh version | grep -q result-protocol) ; then bad "(o) precondition: the old-engine fixture still announces result-protocol"; else ok "(o) precondition: old-engine fixture announces no result-protocol"; fi
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has "TRANSITIONAL: classifying by 'N/A for' text until provision-lib emits PROVISION-RESULT" && has "EXEMPT: 'fmt-check'"; then
+    ok "(o) old engine: fallback is announced loudly, and a declared docs repo still passes"
+else bad "(o) old-engine fallback must be announced (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | head -8 >&2; fi
+d=$(tr_fixture o2-old-engine-library library)
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'TRANSITIONAL' && has "FAIL: 'fmt-check' ran nothing"; then ok "(o2) old engine, undeclared: announced AND fails closed on prose N/A"
+else bad "(o2) old engine fallback must still fail an undeclared N/A (exit $ST)"; fi
+d=$(new_fixture o3-current docs)
+run_quality "$d"
+if has 'TRANSITIONAL'; then bad "(o3) a current engine must not print TRANSITIONAL"; else ok "(o3) a current engine does not print TRANSITIONAL"; fi
+
+# --- (q) an engine without the new readers fails closed -------------------------------
+d=$(new_fixture q-no-readers docs)
+sed -i 's/^  deed-get)  .*$//' "$d/build/just/provision-lib.sh"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "lacks 'deed-get'"; then ok "(q) an engine without deed-get -> FAILS closed"
+else bad "(q) a too-old engine must fail closed (exit $ST)"; fi
 
 echo ""
 if [ "$FAILS" -ne 0 ]; then echo "quality-gate-test: ${FAILS} of ${CASES} checks FAILED" >&2; exit 1; fi

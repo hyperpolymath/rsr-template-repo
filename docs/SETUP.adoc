@@ -180,8 +180,12 @@ Then `just quality`:
   code, if a non-docs workspace holds none (a stale declaration), or if a declaration does
   not parse. A malformed line is never ignored.
 
-`just provision::docs-only` runs the predicate alone (exit 0 exempt, 1 not
-declared, 3 declared but code detected). Self-test: `tests/quality-gate-test.sh`.
+The policy is repo-owned, in `scripts/quality-policy.sh`; the vendored provisioning engine
+carries none. It reads each verb's typed outcome, the engine's
+`PROVISION-RESULT verb=<v> outcome=<ran|na|override> …` line on stderr, not the prose. An engine
+that does not yet emit it is classified by the "N/A for" text, and the script says so loudly
+(`TRANSITIONAL: …`). Declarations live in `provisioning_praxis.deed`, the repo's provisioning
+facts; a commented-out line declares nothing. Self-test: `tests/quality-gate-test.sh`.
 
 == 7. Keep it current
 
