@@ -871,14 +871,26 @@ repo-init archetype="":
             [ -n "$_pruned" ] && MINT_REMOVES+=("$_pruned")
         done < <(bash scripts/prune-archetype-modules.sh "archetypes/${ARCHETYPE}" .)
         # A pruned source tree no longer has modules to compile. Remove only
-        # its manifest rows. Missing sources elsewhere must still fail.
-        for removed in "${MINT_REMOVES[@]}"; do
-            [ "$removed" = src/interface/ ] || continue
-            proof_manifest=verification/proofs/idris2/MANIFEST
-            if [ -f "$proof_manifest" ]; then
-                awk -F '|' 'index($1 "/" $2, "src/interface/") != 1' "$proof_manifest" > "$proof_manifest.tmp"
-                mv "$proof_manifest.tmp" "$proof_manifest"
-            fi
+        # the manifest rows whose module the prune removed: a row's module is
+        # <source-root>/<module>, and it goes when that path is a removed path
+        # or lies under a removed directory. Missing sources elsewhere must
+        # still fail. (The docs archetype also removes the sample ABI proofs
+        # under verification/proofs/idris2/, not only src/interface/.)
+        proof_manifest=verification/proofs/idris2/MANIFEST
+        if [ -f "$proof_manifest" ]; then
+            printf '%s\n' "${MINT_REMOVES[@]}" | awk -F '|' '
+                NR == FNR { r = $0; sub(/\/+$/, "", r); if (r != "") R[++n] = r; next }
+                { p = $1 "/" $2; for (i = 1; i <= n; i++) if (p == R[i] || index(p, R[i] "/") == 1) next; print }
+            ' - "$proof_manifest" > "$proof_manifest.tmp"
+            mv "$proof_manifest.tmp" "$proof_manifest"
+        fi
+        # The proof records list those sample proofs as obligations. A row whose
+        # file the prune removed is retired, not left claiming a file that is gone
+        # (and not deleted, which would hide that the module existed).
+        for _proof_doc in docs/status/PROOF-NEEDS.adoc docs/status/PROOF-STATUS.adoc; do
+            [ -f "$_proof_doc" ] || continue
+            _retired="$(bash scripts/retire-removed-proof-rows.sh "$_proof_doc" "${MINT_REMOVES[@]}")"
+            [ "$_retired" = 0 ] || echo "  proofs:     retired ${_retired} row(s) of ${_proof_doc} (their files were removed at mint)"
         done
         echo "  pruned: archetypes/${ARCHETYPE}/prune.txt applied"
     fi

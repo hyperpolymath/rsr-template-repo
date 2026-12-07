@@ -1,0 +1,43 @@
+;; SPDX-License-Identifier: MPL-2.0
+;; SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+;;
+;; docs_praxis.deed — the docs archetype for `just repo-init` (ADR-0003). A
+;; documentation-only repository: it carries prose, and no product code.
+;; repo-init reads this with scripts/deed-field.sh:
+;;   (capability :preset)  the capability preset; and
+;;   (tokens :<TOKEN>)     each value fills {{<TOKEN>}} at mint.
+;;
+;; WHY THIS EXISTS (owner ruling 2026-12-07, prune at mint for docs repos).
+;; `just quality` accepts an N/A verb only for a repository that DECLARES itself
+;; documentation-only (:archetype "docs" in provisioning_praxis.deed) and holds no
+;; code (scripts/quality-policy.sh). A repo minted from the spine without this
+;; archetype carries the template's Zig/Idris2 ABI/FFI seam, its sample ABI
+;; proofs and its other-language scaffolding, so it failed that claim on day one.
+;; The archetype's prune.txt removes the scaffolding the preset does not declare;
+;; its overlay declares the machinery code that must stay as workspaces, each
+;; wired to a real check (never N/A).
+;;
+;; Contract rules: archetypes/README.adoc. Single-line values; no `|` in token
+;; values (init's sed delimiter). Tokens that need judgement (the audience, the
+;; unique strength, the invariants) are omitted so they stay UNASSIGNED.
+(praxis-deed
+  :schema-version "1.0.0"
+  :canonical-name "rsr-template-repo-archetype-docs"
+  (metadata
+    :archetype "docs"
+    :name "docs"
+    :schema_version "0.1.0"
+    :harvested-from "owner ruling 2026-12-07 (prune at mint for docs repos)")
+  (capability
+    ; Preset defined in standards .machine_readable/template-capability-gates.toml.
+    ; The archetype is named for what the repo IS (docs), the preset for what the
+    ; canon calls it (docs-site): the one place the two names differ.
+    :preset "docs-site")
+  (tokens
+    :PROJECT_KIND "docs"
+    :PROJECT_DOMAIN "documentation"
+    :LANG_STACK "AsciiDoc"
+    :BUILD_CMD "just validate"
+    :TEST_CMD "just test"
+    :DEPS "none"
+    :BUILD_OUTPUT_PATH "docs/"))
