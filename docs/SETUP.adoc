@@ -161,6 +161,13 @@ If a declared-docs repository grows a `Cargo.toml`, `package.json`, `build.zig`
 or any other language marker, `quality` fails and names the detected languages:
 remove the `"docs"` declaration (set the real archetype) or wire the verbs.
 
+*Minting one.* `just repo-init docs` writes this declaration and prunes at mint what such a
+repository must not carry: the Zig/Idris2 interface seam and the template's sample ABI proofs, each
+removal recorded in the minted deed's `(variant (paths :removed))`. The template code the machinery
+still runs stays, declared as workspaces below and wired to real checks (`rustfmt`, `clippy`, a build and a
+behaviour check of each `scripts/*.rs` helper; `idris2 --check` on the Coaptation proof, which fails
+closed without idris2). See `archetypes/README.adoc` (the `docs` archetype) and `tests/e2e/docs_mint_test.sh`.
+
 ==== Declared sub-workspaces
 
 A documentation repository that carries one code part (say a Rust crate under

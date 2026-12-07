@@ -73,6 +73,12 @@ jobs:
         run: bash tests/workflows/check_no_md_in_docs_test.sh
       - name: proof-status claims reader (positive and negative controls)
         run: bash tests/workflows/proof_claims_rows_test.sh
+      - name: Proof-record rows retired for modules the mint removed (positive and negative controls)
+        run: bash tests/workflows/retire_removed_proof_rows_test.sh
+      - name: Seam claims dropped by a mint that prunes the seam (every site matches; fail-closed)
+        run: bash tests/workflows/drop_pruned_seam_claims_test.sh
+      - name: Dangling eclexiaiser functions pruned, an emptied manifest removed (positive and negative controls)
+        run: bash tests/workflows/prune_eclexiaiser_sources_test.sh
       # The rule above checks the file EXTENSION only, so a Markdown body
       # renamed to .adoc passes it. This one checks the file actually parses.
       # asciidoctor's --failure-level defaults to FATAL, so a document emitting
@@ -518,6 +524,16 @@ jobs:
       # Needs the template's history between the old commit and this one.
       - name: Template upgrade (old mint to new, three-way) end to end
         run: bash tests/e2e/upgrade_test.sh
+      # `just repo-init docs` (owner ruling 2026-12-07, prune at mint): the seam and the sample ABI
+      # proofs are removed and declared, the proof records retire their rows, the machinery code that
+      # stays is a declared workspace wired to real checks (rustfmt, clippy, builds and behaviour
+      # checks of scripts/*.rs), and a plain mint is the control that nothing else is pruned.
+      # The Coaptation proof leg needs idris2, which proofs.yml installs in its own pinned image:
+      # here it reports NOT RUN, loudly, and the fail-closed control for its absence still runs.
+      - name: Docs archetype mint (prune at mint) end to end
+        run: bash tests/e2e/docs_mint_test.sh
+      - name: Pruned mints make no seam claim, per archetype (docs, rust-cli, julia-library; plain as control)
+        run: bash tests/e2e/pruned_seam_claims_test.sh
   # The context the CI gate and the rulesets require. It passes only if BOTH
   # halves passed, and it runs when either failed, so a failure is reported
   # under this name as it was when this was one job. `!cancelled()`, not
