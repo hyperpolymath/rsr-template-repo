@@ -19,8 +19,10 @@
 #   AGDA_STDLIB_COMMIT   full commit SHA the tag must resolve to
 #                        (default 8326c7475af1fa456ca04a0203c168d5d7ff842b)
 #   AGDA_STDLIB_REPO     clone URL (default https://github.com/agda/agda-stdlib)
-#   AGDA_MIN_VERSION     minimum Agda compiler; fails below it (default 2.7.0,
-#                        the oldest compiler agda-stdlib v2.3 documents as tested)
+#   AGDA_VERSION_WANT    the one Agda release the estate pins (default 2.8.0.2,
+#                        owner ruling 2026-12-07); the compiler on PATH must report
+#                        exactly this, older or newer both fail (agda-stdlib v2.3
+#                        CHANGELOG says it is tested with Agda 2.7.0 and 2.8.0)
 #   RUNNER_TEMP          base for the default directory
 #   GITHUB_ENV           when set, AGDA_LIBRARIES=<path> is appended to it
 #
@@ -35,7 +37,7 @@ set -euo pipefail
 VERSION="${AGDA_STDLIB_VERSION:-v2.3}"
 COMMIT="${AGDA_STDLIB_COMMIT:-8326c7475af1fa456ca04a0203c168d5d7ff842b}"
 REPO="${AGDA_STDLIB_REPO:-https://github.com/agda/agda-stdlib}"
-AGDA_MIN="${AGDA_MIN_VERSION:-2.7.0}"
+AGDA_WANT="${AGDA_VERSION_WANT:-2.8.0.2}"
 
 if [ "$#" -gt 1 ]; then
   echo "usage: $(basename "$0") [DIR]" >&2
@@ -57,11 +59,12 @@ if [ -z "$AGDA_ACTUAL" ]; then
   echo "FAIL: cannot read an Agda version from '$AGDA_VERSION_LINE'." >&2
   exit 1
 fi
-if [ "$(printf '%s\n%s\n' "$AGDA_MIN" "$AGDA_ACTUAL" | sort -V | head -1)" != "$AGDA_MIN" ]; then
+if [ "$AGDA_ACTUAL" != "$AGDA_WANT" ]; then
   {
-    echo "FAIL: Agda $AGDA_ACTUAL is older than $AGDA_MIN, the minimum for agda-stdlib $VERSION."
-    echo "      (Ubuntu apt's agda-bin can be 2.6.3.)  Install a newer compiler, or set"
-    echo "      AGDA_MIN_VERSION together with AGDA_STDLIB_VERSION/COMMIT if you know better."
+    echo "FAIL: Agda $AGDA_ACTUAL found, but the estate pins exactly Agda $AGDA_WANT."
+    echo "      (Ubuntu apt's agda-bin is 2.6.3.)  Use the official release binary, as"
+    echo "      build/proofs/Containerfile does, or set AGDA_VERSION_WANT if a repo is"
+    echo "      deliberately off the pin."
   } >&2
   exit 1
 fi

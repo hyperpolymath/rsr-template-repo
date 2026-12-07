@@ -40,6 +40,10 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   from each workflow, not from a list; unmarked workflows keep clauses 1-6 unchanged. Controls in
   `tests/workflows/check_lock_sync_test.sh`, including the fe22bbc and cfadcf9 startup-failure classes.
 
+==== Changed
+
+* **The template pins one Agda: 2.8.0.2 (owner ruling 2026-12-07).** The `agda` stage of `build/proofs/Containerfile` installs the official release binary (fixed URL, SHA-256-checked) instead of Ubuntu apt's 2.6.3; `proofs.yml` asserts `AGDA_WANT: 2.8.0.2`; `scripts/provision-agda-stdlib.sh` now requires exactly that Agda (`AGDA_VERSION_WANT`, replacing the `AGDA_MIN_VERSION` floor); the MANIFEST records the 2.8.0.2 recheck. Downstream repos pick it up through template-drift PRs.
+
 ==== Removed
 
 * **pre-commit.ci retired; its checks run in CI.** Owner ruling 2026-11-24: the
