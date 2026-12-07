@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Spine modules the docs archetype does NOT carry, one repository-relative path
+# per line (archetypes/README.adoc, "Removing modules the preset does not declare").
+# A documentation-only repository declares neither the abi nor the ffi capability
+# and ships no product code, so the polyglot seam is carrier data from the spine,
+# not part of it: it is removed, and the removals are recorded in the minted
+# deed's (variant (paths :removed)) so the drift gate reads them as declared.
+#
+# The Zig/Idris2 FFI/ABI seam.
+src/interface/
+# The template's sample ABI proofs, and their MANIFEST rows (repo-init drops the
+# rows of every removed path). The Coaptation proof under
+# .machine_readable/coaptation/ is machinery and stays: see the overlay's
+# workspace declarations.
+verification/proofs/idris2/Types.idr
+verification/proofs/idris2/ABI/

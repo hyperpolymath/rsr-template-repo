@@ -1,0 +1,31 @@
+;; SPDX-License-Identifier: MPL-2.0
+;; SPDX-FileCopyrightText: {{CURRENT_YEAR}} {{AUTHOR}} ({{OWNER}}) <{{AUTHOR_EMAIL}}>
+;;
+;; provisioning_praxis.deed of the Coaptation proof workspace of a documentation-only
+;; repository (declared in the root's provisioning_praxis.deed). The engine detects
+;; Idris2 from an .ipkg, and this proof ships none, so each verb is wired here to the
+;; repository's own proof checker, scripts/check-proofs.sh idris2. That checker is
+;; fail-closed (an absent idris2 is a FAIL, never a skip), runs `idris2 --check` on every
+;; module the proof MANIFEST gates, refuses an unsolved hole and any escape hatch, and
+;; refuses a proof the MANIFEST does not list. A relative path, as the engine runs the
+;; command from this directory.
+;; Same rules as the root deed: one key per line, no double quote inside a value.
+(praxis-deed
+  :schema-version "1.0.0"
+  :canonical-name "{{PROJECT_NAME}}-provisioning-coaptation"
+  :repo         "{{OWNER}}/{{REPO}}"
+  :archetype    "tool"
+  :languages    "idris2"
+  :build        "bash ../../../scripts/check-proofs.sh idris2"
+  :test         "bash ../../../scripts/check-proofs.sh idris2"
+  :bench        ""
+  :lint         "bash ../../../scripts/check-escape-hatches.sh ."
+  :fmt          ""
+  :fmt-check    "! grep -rnE '[[:blank:]]+$' --include=*.idr ."
+  :run          ""
+  :deps         ""
+  :config       ""
+  :ports        ""
+  :system-deps  "idris2"
+  :ai-say-it    ""
+  :opsm-note    "")
