@@ -108,8 +108,11 @@ bash "$UP" --template "$T" --to "$TIP" --child "$A" > "$work/a.dry1" 2> "$work/a
 { [ "$rc" = 0 ] || [ "$rc" = 3 ]; } || { cat "$work/a.dry1.err" >&2; fail "A: dry run failed (exit $rc)"; }
 bash "$UP" --template "$T" --to "$TIP" --child "$A" > "$work/a.dry2" 2>/dev/null || true
 [ -z "$(g -C "$A" status --porcelain)" ] || fail "A: the dry run changed the work tree"
-[ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] && [ "$(g -C "$A" branch --list | sort)" = "$before_branches" ] \
-    || fail "A: the dry run moved HEAD or made a branch"
+if [ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] && [ "$(g -C "$A" branch --list | sort)" = "$before_branches" ]; then
+    :
+else
+    fail "A: the dry run moved HEAD or made a branch"
+fi
 cmp -s "$work/a.dry1" "$work/a.dry2" || fail "A: two dry runs gave different plans"
 grep -q '^FAST-FORWARD' "$work/a.dry1" || fail "A: the plan fast-forwards nothing across $(g -C "$T" rev-list --count "$OLD..$TIP") template commits"
 # an unedited child can have no conflict. It MAY have licence holds: where the
@@ -235,7 +238,7 @@ row MERGED "$X"; row CONFLICT "$Y"; row LICENCE-HELD "$Z"; row PROTECTED "$LIC";
 row MODIFY-DELETE "$D"; row DELETE "$D2"; row ADD scripts/zz-upgrade-fixture-new.sh
 row LICENCE-HELD "$W"; row OCCUPIED scripts/zz-occupied.sh; row ADD "$D2/inner.txt"
 ! grep -q "OWNER-NOTES" "$work/b.dry" || fail "B: the owner's own file appears in the plan"
-[ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ -z "$(g -C "$B" status --porcelain)" ] || fail "B: the dry run wrote to the child"
+if [ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ -z "$(g -C "$B" status --porcelain)" ]; then :; else fail "B: the dry run wrote to the child"; fi
 pass "B: dry run classifies MERGED, CONFLICT, LICENCE-HELD, PROTECTED (licence, licence text, status doc, receipt), MODIFY-DELETE, DELETE, ADD, and exits 3"
 
 bash "$UP" --template "$T" --to "$SYN" --child "$B" --apply > "$work/b.apply" 2> "$work/b.apply.err" && rc=0 || rc=$?
@@ -250,9 +253,9 @@ grep -q "the child's own edit of line 30" "$B/$X" && grep -q "synthetic template
     && ! grep -q '^<<<<<<<' "$B/$X" || fail "B: $X did not merge both edits cleanly"
 # modify/delete: the child's edited file is kept as the child has it; unchanged one is gone; new one is there
 grep -q "the child's own edit of the file the template deletes" "$B/$D" || fail "B: the child's edited $D was not kept"
-[ ! -f "$B/$D2" ] && [ -f "$B/$D2/inner.txt" ] || fail "B: the file-to-directory transition did not land (delete the file first, then add the directory)"
+if [ ! -f "$B/$D2" ] && [ -f "$B/$D2/inner.txt" ]; then :; else fail "B: the file-to-directory transition did not land (delete the file first, then add the directory)"; fi
 [ -f "$B/scripts/zz-upgrade-fixture-new.sh" ] || fail "B: the new file was not added"
-grep -q "child-claim" "$B/$W" && ! grep -q -e "template-claim" -e '^<<<<<<<' "$B/$W" || fail "B: a conflicted licence claim was written (it must be held, file untouched)"
+if grep -q "child-claim" "$B/$W" && ! grep -q -e "template-claim" -e '^<<<<<<<' "$B/$W"; then :; else fail "B: a conflicted licence claim was written (it must be held, file untouched)"; fi
 [ "$(cat "$B/scripts/zz-occupied.sh")" = mine ] || fail "B: an ignored file occupying a path the template adds was overwritten"
 # THE NEGATIVE TEST: licence files, licence line, the deed's identity, owner content: bytes unchanged
 sums_after="$(sums)"
@@ -269,7 +272,7 @@ pass "B: --apply: markers hold both sides of the conflict, the far edit merged, 
 pass "NEGATIVE: LICENSE, a LICENSES/ file, an SPDX line and the chora deed's identity are byte-identical after the upgrade, though the template changed each and the child equalled the old mint there; owner content untouched"
 g -C "$B" log -1 --format=%B | grep -q "^RSR-Upgrade-Needs-Human: [1-9]" || fail "B: the commit does not say it needs a human"
 bash "$UP" --rollback --child "$B" >/dev/null 2>&1 || fail "B: --rollback refused"
-[ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ "$(sums)" = "$sums_before" ] || fail "B: --rollback did not restore the child"
+if [ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ "$(sums)" = "$sums_before" ]; then :; else fail "B: --rollback did not restore the child"; fi
 pass "B: --rollback restores the child exactly"
 
 # a dirty tree is refused for --apply, and nothing is written
@@ -284,6 +287,10 @@ sed -i 's/^\([[:space:]]*\)(paths$/\1(pathz/' "$NPD"
 bash "$repo/scripts/deed-field.sh" --has "$NPD" variant/paths && fail "the no-paths fixture still has (variant (paths))"
 g -C "$NP" commit -q -am "deed without (paths)"
 if bash "$UP" --template "$T" --to "$TIP" --child "$NP" > "$work/np.out" 2>&1; then fail "a deed without (variant (paths)) was upgraded"; fi
-grep -q "has no (variant (paths" "$work/np.out" && ! grep -q "replaying" "$work/np.out" || { cat "$work/np.out" >&2; fail "the missing-declaration refusal was not clean (it must come before any replay)"; }
+if grep -q "has no (variant (paths" "$work/np.out" && ! grep -q "replaying" "$work/np.out"; then
+    :
+else
+    { cat "$work/np.out" >&2; fail "the missing-declaration refusal was not clean (it must come before any replay)"; }
+fi
 pass "a deed with no (variant (paths)) is refused before any replay"
 echo "ALL PASS"

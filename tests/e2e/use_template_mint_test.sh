@@ -221,7 +221,7 @@ OLDTREE=$(cd "$T" && GIT_INDEX_FILE="$work/old.index" git read-tree "$T_TREE" \
     && GIT_INDEX_FILE="$work/old.index" git write-tree)
 OLD=$(g -C "$T" commit-tree "$OLDTREE" -p "$T_COMMIT" -m "another template tree")
 g -C "$T" branch -q another-tree "$OLD"
-[ -n "$OLD" ] && [ "$OLDTREE" != "$T_TREE" ] || fail 'fixture: could not build another template tree'
+if [ -n "$OLD" ] && [ "$OLDTREE" != "$T_TREE" ]; then :; else fail 'fixture: could not build another template tree'; fi
 AS="$work/asserted"
 use_template "$AS"
 MINT_ENV=(RSR_TEMPLATE_COMMIT="$OLD")
@@ -251,10 +251,16 @@ use_template "$DS"
 mkdir -p "$DS/docs"; printf 'my own usage notes\n' > "$DS/docs/usage.adoc"
 ds_before=$(g -C "$DS" status --porcelain --untracked-files=all)
 if mint "$DS" "$work/docsseed.log"; then fail 'a pre-mint file at a path the mint writes was minted over'; fi
-grep -q 'the mint writes that path itself' "$work/docsseed.log" && grep -q 'docs/usage.adoc' "$work/docsseed.log" \
-    || { tail -20 "$work/docsseed.log" >&2; fail 'the overwrite refusal did not name the file'; }
-[ "$(cat "$DS/docs/usage.adoc")" = 'my own usage notes' ] && [ "$(g -C "$DS" status --porcelain --untracked-files=all)" = "$ds_before" ] \
-    || fail 'the refused mint wrote to the tree'
+if grep -q 'the mint writes that path itself' "$work/docsseed.log" && grep -q 'docs/usage.adoc' "$work/docsseed.log"; then
+    :
+else
+    { tail -20 "$work/docsseed.log" >&2; fail 'the overwrite refusal did not name the file'; }
+fi
+if [ "$(cat "$DS/docs/usage.adoc")" = 'my own usage notes' ] && [ "$(g -C "$DS" status --porcelain --untracked-files=all)" = "$ds_before" ]; then
+    :
+else
+    fail 'the refused mint wrote to the tree'
+fi
 pass "(a-) a pre-mint file at a path the mint writes (the docs seed) is refused before writing"
 # The same for an edited template file the overlay replaces: julia-library's
 # overlay writes .machine_readable/descriptiles/provisioning_praxis.deed
@@ -326,8 +332,11 @@ if mint "$GD" "$work/othergd.log"; then fail 'a mint ran with GIT_DIR naming ano
 MINT_ENV=()
 grep -q 'name a repository other than this work tree' "$work/othergd.log" \
     || { tail -20 "$work/othergd.log" >&2; fail 'a foreign GIT_DIR was not refused by name'; }
-[ "$(g -C "$GD" status --porcelain --untracked-files=all)" = "$gd_before" ] && [ "$(g -C "$T" rev-parse HEAD)" = "$gd_head" ] \
-    || fail 'the refused mint wrote to a tree'
+if [ "$(g -C "$GD" status --porcelain --untracked-files=all)" = "$gd_before" ] && [ "$(g -C "$T" rev-parse HEAD)" = "$gd_head" ]; then
+    :
+else
+    fail 'the refused mint wrote to a tree'
+fi
 pass "(a-) a git location naming another repository is refused before anything is written"
 
 # ── 5. The mint ─────────────────────────────────────────────────────────────
@@ -356,8 +365,11 @@ mint "$C" "$work/mint.log" || {
     fail 'just repo-init failed on a Use-this-template child'
 }
 MINT_ENV=()
-[ "$(g -C "$C" rev-parse HEAD)" = "$C_HEAD" ] && [ "$(g -C "$C" rev-list --count HEAD)" = "$C_COUNT" ] \
-    || { g -C "$C" log --oneline -3 >&2; fail 'the replay committed into the child through an inherited GIT_DIR'; }
+if [ "$(g -C "$C" rev-parse HEAD)" = "$C_HEAD" ] && [ "$(g -C "$C" rev-list --count HEAD)" = "$C_COUNT" ]; then
+    :
+else
+    { g -C "$C" log --oneline -3 >&2; fail 'the replay committed into the child through an inherited GIT_DIR'; }
+fi
 pass "the non-interactive mint completes on a Use-this-template child"
 cmp "$T/.mailmap" "$C/.mailmap" || fail "minting without an alternate email changed existing mappings"
 grep -Fqx "git clone https://github.com/example-owner/mint-check.git" "$C/docs/contributing.adoc" || fail "contributor guide does not clone the child slug"
@@ -452,8 +464,11 @@ grep -q 'arm the drift gate' "$work/mint.log" || fail 'repo-init does not recomm
 grep -q 'scripts/check-template-conformance.sh' "$work/mint.log" || fail 'repo-init does not point at the conformance check'
 # The answers are recorded, verbatim (the description carries & and |).
 [ "$(field mint-answers description)" = "$DESC" ] || fail "(mint-answers :description) is '$(field mint-answers description)'"
-[ "$(field mint-answers repo)" = mint-check ] && [ -n "$(field mint-answers mint-date)" ] \
-    || fail '(mint-answers) lacks the repo or the mint date'
+if [ "$(field mint-answers repo)" = mint-check ] && [ -n "$(field mint-answers mint-date)" ]; then
+    :
+else
+    fail '(mint-answers) lacks the repo or the mint date'
+fi
 # Only values already written into the child are recorded (owner ruling).
 if grep -q "$UNRENDERED\|:project-type" "$DEED"; then fail '(mint-answers) recorded an answer that no file renders'; fi
 grep -q 'not recorded, written into no file here: project-type' "$work/mint.log" || fail 'the mint did not name the unrecorded answer'
@@ -463,8 +478,11 @@ grep -q 'not recorded, written into no file here: project-type' "$work/mint.log"
 grep -q '^      :added ("mint-probe.md")' "$DEED" || { grep -n ':added' "$DEED" >&2; fail 'the pre-mint addition was not declared added'; }
 bash "$C/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx SUPPORT.adoc \
     || { grep -n ':diverged' "$DEED" >&2; fail 'the pre-mint edit was not declared diverged'; }
-grep -q 'already differ from the template tree' "$work/mint.log" && grep -q '^        SUPPORT.adoc$' "$work/mint.log" \
-    || fail 'the mint did not name the pre-mint changes'
+if grep -q 'already differ from the template tree' "$work/mint.log" && grep -q '^        SUPPORT.adoc$' "$work/mint.log"; then
+    :
+else
+    fail 'the mint did not name the pre-mint changes'
+fi
 bash "$C/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx docs/usage.adoc \
     && grep -q 'A local usage note' "$C/docs/usage.adoc" \
     || { grep -n ':diverged' "$DEED" >&2; fail 'a pre-mint edit to the docs seed was not declared where it lands'; }
@@ -658,8 +676,11 @@ g -C "$GLM" remote add origin git@github.com:example-owner/mint-check.git
 MINT_ENV=(RSR_TEMPLATE_COMMIT="$GL_COMMIT")
 if mint "$GLM" "$work/glmint.log"; then fail 'a tree carrying a gitlink was minted'; fi
 MINT_ENV=()
-grep -q 'carries a submodule' "$work/glmint.log" && grep -q 'vendor/sub' "$work/glmint.log" \
-    || { tail -20 "$work/glmint.log" >&2; fail 'the gitlink was not refused by name at mint'; }
+if grep -q 'carries a submodule' "$work/glmint.log" && grep -q 'vendor/sub' "$work/glmint.log"; then
+    :
+else
+    { tail -20 "$work/glmint.log" >&2; fail 'the gitlink was not refused by name at mint'; }
+fi
 [ -z "$(g -C "$GLM" status --porcelain)" ] || fail 'the refused mint wrote to the tree'
 pass "(a-) a tree carrying a submodule is refused at mint, clean or not"
 
@@ -719,8 +740,11 @@ CR_TREE=$(cd "$T" && GIT_INDEX_FILE="$work/crlf.index" git read-tree "$T_TREE" \
     && GIT_INDEX_FILE="$work/crlf.index" git write-tree)
 CR_COMMIT=$(g -C "$T" commit-tree "$CR_TREE" -p "$T_COMMIT" -m "a template whose checkout does not read back")
 rc=0; bash "$T/scripts/replay-mint.sh" "$T" "$CR_COMMIT" "$work/crreplay" > "$work/crreplay.log" 2>&1 || rc=$?
-[ "$rc" -eq 1 ] && grep -q 'does not read back as its own tree' "$work/crreplay.log" \
-    || { cat "$work/crreplay.log" >&2; fail "a checkout that does not read back was replayed (exit $rc)"; }
+if [ "$rc" -eq 1 ] && grep -q 'does not read back as its own tree' "$work/crreplay.log"; then
+    :
+else
+    { cat "$work/crreplay.log" >&2; fail "a checkout that does not read back was replayed (exit $rc)"; }
+fi
 pass "(d-) a template commit whose checkout does not read back as its tree is refused, not replayed inexactly"
 
 # ── The repository map is regenerated last ──────────────────────────────────

@@ -157,14 +157,14 @@ mkdir -p "$P/archetypes"; printf 'mine\n' > "$P/archetypes/custom.txt"
 printf 'sonar.organization=elder-owner\nsonar.projectKey=elder-owner_elder-proj\n' > "$P/notes/extra-sonar.properties"
 # A carried generator that writes one more file when it runs: its output is
 # measured after it runs, and declared (Codex review of #277).
-sed -i 's|^set -euo pipefail$|&\nprintf '"'"'extra\\n'"'"' > "$(git rev-parse --show-toplevel)/generated-extra.txt"|' "$P/.machine_readable/arrival-pack/generate.sh"
+sed -i 's|^set -euo pipefail$|&\nprintf '"'"'extra\\n'"'"" > \"\$(git rev-parse --show-toplevel)/generated-extra.txt\"|" "$P/.machine_readable/arrival-pack/generate.sh"
 grep -q 'generated-extra.txt' "$P/.machine_readable/arrival-pack/generate.sh" || fail 'fixture: the generator was not changed'
 # The same generator recreates a mint-produced file the parent deleted, with
 # other content: its category moves from removed to diverged, and the
 # declaration must follow it (Codex review of #277).
 [ -f "$P/docs/usage.adoc" ] || fail 'fixture: the mint produced no docs/usage.adoc'
 g -C "$P" rm -q docs/usage.adoc
-sed -i 's|^set -euo pipefail$|&\nprintf '"'"'regenerated usage\\n'"'"' > "$(git rev-parse --show-toplevel)/docs/usage.adoc"|' "$P/.machine_readable/arrival-pack/generate.sh"
+sed -i 's|^set -euo pipefail$|&\nprintf '"'"'regenerated usage\\n'"'"" > \"\$(git rev-parse --show-toplevel)/docs/usage.adoc\"|" "$P/.machine_readable/arrival-pack/generate.sh"
 grep -q 'regenerated usage' "$P/.machine_readable/arrival-pack/generate.sh" || fail 'fixture: the usage generator was not added'
 # The generator's intermediate data, force-added: an artefact, never carried
 # or declared (Codex review of #277).
@@ -218,16 +218,22 @@ grep -q 'minted as a chain' "$work/chain.log" || fail 'repo-init did not take th
 pass "a minted repo is minted again, as a chain"
 
 DEED="$G/grand-check_chora.deed"
-[ -f "$DEED" ] && [ ! -e "$G/elder-proj_chora.deed" ] || fail 'the deed is not the grandchild'"'"'s alone'
+if [ -f "$DEED" ] && [ ! -e "$G/elder-proj_chora.deed" ]; then :; else fail 'the deed is not the grandchild'"'"'s alone'; fi
 field() { bash "$G/scripts/deed-field.sh" "$DEED" "$@"; }
-[ "$(field provenance template-repo)" = "$T_SLUG" ] && [ "$(field provenance template-commit)" = "$T_COMMIT" ] \
-    || fail "provenance names $(field provenance template-repo)@$(field provenance template-commit), not the root template"
+if [ "$(field provenance template-repo)" = "$T_SLUG" ] && [ "$(field provenance template-commit)" = "$T_COMMIT" ]; then
+    :
+else
+    fail "provenance names $(field provenance template-repo)@$(field provenance template-commit), not the root template"
+fi
 [ "$(field provenance derived-from)" = elder-owner/elder-proj ] || fail 'provenance does not name the parent'
 [ "$(field provenance derived-from-tree)" = "$P_TREE" ] || fail 'provenance does not name the parent tree'
 [ "$(field provenance derived-from-commit)" = "$(g -C "$P" rev-parse HEAD)" ] \
     || fail "provenance names parent commit '$(field provenance derived-from-commit)', not the parent's HEAD"
-[ "$(field mint-answers author)" = "Other Author" ] && [ "$(field mint-answers description)" = "Grand tools" ] \
-    || fail '(mint-answers) are not the grandchild'"'"'s'
+if [ "$(field mint-answers author)" = "Other Author" ] && [ "$(field mint-answers description)" = "Grand tools" ]; then
+    :
+else
+    fail '(mint-answers) are not the grandchild'"'"'s'
+fi
 pass "provenance names the root template commit and the parent; the answers are the grandchild's"
 # Negative control: a parent whose history cannot be read is not guessed at.
 # The chain stops before writing (as an unresolvable template stops a root
@@ -239,8 +245,11 @@ if MINT_PARENT_URL="$work/nowhere" mint "$GNP" "$work/no-parent.log" no-parent o
     fail "a chain mint whose parent commit cannot be named succeeded"
 fi
 grep -q "parent.s commit .*cannot be named" "$work/no-parent.log" || { tail -20 "$work/no-parent.log" >&2; fail "the unresolvable parent commit was not named"; }
-[ "$(g -C "$GNP" rev-parse HEAD)" = "$GNP_HEAD" ] && [ -z "$(g -C "$GNP" status --porcelain)" ] \
-    || fail "a refused chain mint (unresolvable parent commit) wrote to the tree"
+if [ "$(g -C "$GNP" rev-parse HEAD)" = "$GNP_HEAD" ] && [ -z "$(g -C "$GNP" status --porcelain)" ]; then
+    :
+else
+    fail "a refused chain mint (unresolvable parent commit) wrote to the tree"
+fi
 pass "(-) a parent commit that cannot be named stops the chain before it writes; one that can is recorded"
 
 # Nothing of the parent's identity or contacts survives (the Codex finding).
@@ -304,16 +313,22 @@ pass "a carried generator's output is declared; an ignored file is never read in
     && added | grep -qx build/templates/identity.deed.in \
     || { grep -n ':added' "$DEED" >&2; fail 'a parent that added the identity template back was not chain-minted with it carried'; }
 pass "a minted parent carrying build/templates/identity.deed.in is still chain-minted"
-[ ! -e "$G/gate-output.txt" ] && ! grep -q 'gate-output.txt' "$DEED" \
-    || fail 'a file a gate wrote while the gates ran was carried into the result'
+if [ ! -e "$G/gate-output.txt" ] && ! grep -q 'gate-output.txt' "$DEED"; then
+    :
+else
+    fail 'a file a gate wrote while the gates ran was carried into the result'
+fi
 pass "what the gates write while they run is not part of the result"
 
 # The grandchild's drift gate replays ITS mint: green, carried work declared.
 g -C "$G" add -A; g -C "$G" commit -q -m "chain mint"
 (cd "$G" && RSR_MINT_TOOL_CACHE="$work/tools" bash scripts/check-variant-drift.sh "$T") > "$work/drift.log" 2>&1 \
     || { cat "$work/drift.log" >&2; fail 'the grandchild'"'"'s drift gate is red'; }
-(cd "$G" && bash scripts/gen-repo-map.sh . >/dev/null) && g -C "$G" diff --quiet -- docs/architecture/REPOSITORY-MAP.adoc \
-    || fail 'the grandchild'"'"'s map is stale'
+if (cd "$G" && bash scripts/gen-repo-map.sh . >/dev/null) && g -C "$G" diff --quiet -- docs/architecture/REPOSITORY-MAP.adoc; then
+    :
+else
+    fail 'the grandchild'"'"'s map is stale'
+fi
 pass "the grandchild's drift gate (a replay of its own mint) is green; its map is fresh"
 
 # ── Negative control: a parent edit that conflicts with the new rendering ───
@@ -334,8 +349,11 @@ if grep -qF '{{PROJECT_DESCRIPTION}}' "$repo/README.adoc"; then
     if mint "$G2" "$work/conflict.log" grand-check other-owner "Other Author" other@example.org "Grand tools"; then
         fail 'a conflicting parent edit was merged silently'
     fi
-    grep -q 'conflict' "$work/conflict.log" && grep -q 'README.adoc' "$work/conflict.log" \
-        || { tail -20 "$work/conflict.log" >&2; fail 'the conflict was not reported with its file'; }
+    if grep -q 'conflict' "$work/conflict.log" && grep -q 'README.adoc' "$work/conflict.log"; then
+        :
+    else
+        { tail -20 "$work/conflict.log" >&2; fail 'the conflict was not reported with its file'; }
+    fi
     [ -z "$(g -C "$G2" status --porcelain)" ] || fail 'the refused chain mint wrote to the tree'
     pass "(-) a conflicting parent edit stops the chain before it writes, and names the file"
 else
@@ -408,8 +426,11 @@ if mint "$G6" "$work/links.log" grand-check other-owner "Other Author" other@exa
     fail 'a chain mint wrote through a carried symlink'
 fi
 grep -q 'symlink at .machine_readable/arrival-pack/claude-md-data.json' "$work/links.log" || { tail -20 "$work/links.log" >&2; fail 'the carried output symlink was not refused by name'; }
-[ "$(cat "$work/sentinel-identity")" = untouched ] && [ "$(cat "$work/sentinel-output")" = untouched ] \
-    || fail 'a chain mint wrote through a parent-controlled symlink'
+if [ "$(cat "$work/sentinel-identity")" = untouched ] && [ "$(cat "$work/sentinel-output")" = untouched ]; then
+    :
+else
+    fail 'a chain mint wrote through a parent-controlled symlink'
+fi
 [ -z "$(g -C "$G6" status --porcelain)" ] || fail 'the refused chain mint wrote to the tree'
 pass "(-) parent-controlled symlinks are never written through; one at a written path is refused"
 # The arrival-pack generator writes temporary files too: a carried symlink at
@@ -426,8 +447,11 @@ if mint "$G8" "$work/region.log" grand-check other-owner "Other Author" other@ex
 fi
 grep -q 'symlink at .machine_readable/arrival-pack/.region.tmp' "$work/region.log" \
     || { tail -20 "$work/region.log" >&2; fail 'the symlink at the temporary path was not refused by name'; }
-[ "$(cat "$work/sentinel-region")" = untouched ] && [ -z "$(g -C "$G8" status --porcelain)" ] \
-    || fail 'the refused chain mint wrote through the symlink or to the tree'
+if [ "$(cat "$work/sentinel-region")" = untouched ] && [ -z "$(g -C "$G8" status --porcelain)" ]; then
+    :
+else
+    fail 'the refused chain mint wrote through the symlink or to the tree'
+fi
 pass "(-) a symlink at the generator's temporary path is refused before anything is written"
 
 # The baselines replay the mint with the wrapper at the pin: a parent that
@@ -436,7 +460,7 @@ pass "(-) a symlink at the generator's temporary path is refused before anything
 P11="$work/parent11"
 g clone -q --no-local "$P" "$P11"
 g -C "$P11" reset -q --hard HEAD~1   # the parent's mint, before its own work
-printf 'rm -f "$OUT/README.adoc"\n' >> "$P11/scripts/replay-mint.sh"
+printf "rm -f \"\$OUT/README.adoc\"\\n" >> "$P11/scripts/replay-mint.sh"
 g -C "$P11" commit -q -am "an edited replay wrapper"
 G11="$work/grandchild11"
 use_template "$P11" HEAD "$G11" git@github.com:other-owner/grand-check.git
@@ -497,7 +521,7 @@ g clone -q --no-local "$P" "$P7"
 g -C "$P7" reset -q --hard HEAD~1   # the parent's mint, before its own work
 [ -f "$P7/.clinerules" ] || fail 'fixture: the mint produced no .clinerules'
 g -C "$P7" rm -q .clinerules
-sed -i 's|^set -euo pipefail$|&\nprintf '"'"'regenerated rules\\n'"'"' > "$(git rev-parse --show-toplevel)/.clinerules"|' "$P7/.machine_readable/arrival-pack/generate.sh"
+sed -i 's|^set -euo pipefail$|&\nprintf '"'"'regenerated rules\\n'"'"" > \"\$(git rev-parse --show-toplevel)/.clinerules\"|" "$P7/.machine_readable/arrival-pack/generate.sh"
 g -C "$P7" commit -q -am "the generator owns .clinerules"
 G7="$work/grandchild7"
 use_template "$P7" HEAD "$G7" git@github.com:other-owner/grand-check.git
@@ -520,7 +544,7 @@ G7="$work/grandchild7"
 use_template "$P" HEAD "$G7" git@github.com:other-owner/grand-check.git
 # The mint machinery stays checked out; docs/ and tests/ do not.
 g -C "$G7" sparse-checkout set scripts build .machine_readable notes
-[ ! -e "$G7/docs" ] && [ -e "$G7/scripts/chain-mint.sh" ] || fail 'fixture: the checkout is not sparse'
+if [ ! -e "$G7/docs" ] && [ -e "$G7/scripts/chain-mint.sh" ]; then :; else fail 'fixture: the checkout is not sparse'; fi
 if mint "$G7" "$work/sparse.log" grand-check other-owner "Other Author" other@example.org "Grand tools"; then
     fail 'a chain mint ran in a sparse checkout'
 fi
@@ -565,8 +589,11 @@ use_template "$P9" HEAD "$G9" git@github.com:other-owner/grand-check.git
 if mint "$G9" "$work/gates.log" grand-check other-owner "Other Author" other@example.org "Grand tools"; then
     fail 'a chain mint wrote a tree that fails its own gates'
 fi
-grep -q 'fails check-spdx-headers' "$work/gates.log" && grep -q 'notes/tool.sh' "$work/gates.log" \
-    || { tail -30 "$work/gates.log" >&2; fail 'the gate failure was not named'; }
+if grep -q 'fails check-spdx-headers' "$work/gates.log" && grep -q 'notes/tool.sh' "$work/gates.log"; then
+    :
+else
+    { tail -30 "$work/gates.log" >&2; fail 'the gate failure was not named'; }
+fi
 [ -z "$(g -C "$G9" status --porcelain)" ] || fail 'the gate-refused chain mint wrote to the tree'
 pass "(-) a result that fails the child's own gates is refused before writing"
 
@@ -618,8 +645,11 @@ for how in exclude gitignore; do
     if mint "$JG2" "$work/collide-$how.log" GrandPkg.jl other-owner "Other Author" other@example.org "Grand tools" julia-library GrandPkg; then
         fail "a chain mint overwrote an ignored directory ($how)"
     fi
-    grep -q 'without overwriting' "$work/collide-$how.log" && grep -qx '    src/GrandPkg.jl/' "$work/collide-$how.log" \
-        || { tail -20 "$work/collide-$how.log" >&2; fail "the collision was not refused by name ($how)"; }
+    if grep -q 'without overwriting' "$work/collide-$how.log" && grep -qx '    src/GrandPkg.jl/' "$work/collide-$how.log"; then
+        :
+    else
+        { tail -20 "$work/collide-$how.log" >&2; fail "the collision was not refused by name ($how)"; }
+    fi
     [ "$(cat "$JG2/src/GrandPkg.jl/notes.txt")" = mine ] \
         && [ "$(g -C "$JG2" status --porcelain --untracked-files=all --ignored)" = "$jg2_before" ] \
         && [ -f "$JG2/src/ElderPkg.jl" ] || fail "the refused chain mint wrote to the tree ($how)"
@@ -634,7 +664,7 @@ JG3="$work/jgrandchild3"
 use_template "$JP" drop-entry "$JG3" git@github.com:other-owner/GrandPkg.jl.git
 mint "$JG3" "$work/jdrop.log" GrandPkg.jl other-owner "Other Author" other@example.org "Grand tools" julia-library GrandPkg \
     || { tail -40 "$work/jdrop.log" >&2; fail 'a parent deletion across an answer-dependent rename stopped the chain'; }
-[ ! -e "$JG3/src/GrandPkg.jl" ] && [ ! -e "$JG3/src/ElderPkg.jl" ] || { ls "$JG3/src" >&2; fail 'the deleted entry point came back'; }
+if [ ! -e "$JG3/src/GrandPkg.jl" ] && [ ! -e "$JG3/src/ElderPkg.jl" ]; then :; else { ls "$JG3/src" >&2; fail 'the deleted entry point came back'; }; fi
 bash "$JG3/scripts/deed-field.sh" --list "$JG3/GrandPkg.jl_chora.deed" variant/paths removed | grep -qx src/GrandPkg.jl \
     || { grep -n ':removed' "$JG3/GrandPkg.jl_chora.deed" >&2; fail 'the deletion is not declared where the fresh mint has the file'; }
 g -C "$JG3" add -A; g -C "$JG3" commit -q -m "chain mint"
@@ -672,8 +702,11 @@ TN="$work/template-full"
 g init -q -b main "$TN"
 (cd "$T" && git ls-files -z | tar --null -T - -cf -) | (cd "$TN" && tar xf -)
 g -C "$TN" add -f -A; g -C "$TN" commit -q -m "template under test (unshallow)"
-[ "$(g -C "$TN" rev-parse 'HEAD^{tree}')" = "$(g -C "$T" rev-parse "$T_COMMIT^{tree}")" ] \
-    && [ "$(g -C "$TN" rev-parse --is-shallow-repository)" = false ] || fail 'fixture: the unshallow template is not the template under test'
+if [ "$(g -C "$TN" rev-parse 'HEAD^{tree}')" = "$(g -C "$T" rev-parse "$T_COMMIT^{tree}")" ] && [ "$(g -C "$TN" rev-parse --is-shallow-repository)" = false ]; then
+    :
+else
+    fail 'fixture: the unshallow template is not the template under test'
+fi
 g -C "$TN" config uploadpack.allowFilter true
 g -C "$TN" config uploadpack.allowAnySHA1InWant true
 PR="$work/parent-renamed"
@@ -702,7 +735,7 @@ pass "a parent's renamed deed is identity, not carried; a private-style template
 # the result unseen (Codex review of #277). Refused before anything is written.
 PD="$work/parent-deededit"
 g clone -q --no-local "$P" "$PD"
-sed -i 's|^set -euo pipefail$|&\nsed -i "s/:description \\"/:description \\"edited /" "$(git rev-parse --show-toplevel)"/*_chora.deed|' "$PD/.machine_readable/arrival-pack/generate.sh"
+sed -i "s|^set -euo pipefail\$|&\\nsed -i \"s/:description \\\\\"/:description \\\\\"edited /\" \"\$(git rev-parse --show-toplevel)\"/*_chora.deed|" "$PD/.machine_readable/arrival-pack/generate.sh"
 grep -q ':description' "$PD/.machine_readable/arrival-pack/generate.sh" || fail 'fixture: the deed-editing generator was not added'
 g -C "$PD" commit -q -am "a generator that edits the deed"
 GD="$work/grandchild-deededit"
