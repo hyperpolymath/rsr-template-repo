@@ -42,4 +42,35 @@ if hits=$(scan "${files[@]}"); then
 else
     echo "PASS: no Bash 4 case-conversion expansion in ${#files[@]} build/just/*.just files"
 fi
+
+# --- empty-array expansion under `set -u` (macOS Bash 3.2) -----------------------------------------
+# On Bash 3.2 (and earlier than 4.4) "${arr[@]}" of an EMPTY array is an unbound-variable error under
+# `set -u`; the portable form is ${arr[@]+"${arr[@]}"}. provision-lib.sh's first() builds `x` empty
+# whenever no sub-workspace is declared (the normal case) and then expands it, so a bare expansion made
+# detection fail on macOS and fall back to `docs`. NOTE: this machine's bash is newer than 4.4, where the
+# bare form does not fail, so the RUNTIME smoke below cannot reproduce the bug; the lint on the function
+# body is what guards the form. A planted bare expansion must be detected, so the lint cannot rot.
+lib=build/just/provision-lib.sh
+body=$(sed -n '/^first() {/,/^}/p' "$lib")
+if [ -z "$body" ]; then bad "could not extract first() from $lib; the empty-array lint would pass vacuously"
+else
+    bare_re='"\$\{x\[@\]\}"'
+    guard_re='\$\{x\[@\]\+"\$\{x\[@\]\}"\}'
+    bare=$(printf '%s\n' "$body" | sed -E 's/\$\{x\[@\]\+"\$\{x\[@\]\}"\}//g' | grep -cE "$bare_re" || true)
+    if printf '%s\n' "$body" | grep -qE "$guard_re" && [ "$bare" -eq 0 ]; then
+        echo "PASS: first() expands its possibly-empty array only in the guarded form"
+    else bad "first() must expand x as \${x[@]+\"\${x[@]}\"} (a bare \"\${x[@]}\" is an unbound variable under set -u on Bash 3.2)"; fi
+    # shellcheck disable=SC2016  # the planted text is a literal on purpose
+    planted=$(printf '%s\n' 'find . "${x[@]}" -name a' | grep -cE "$bare_re" || true)
+    if [ "$planted" -eq 1 ]; then echo "PASS: control: a planted bare \"\${x[@]}\" is detected"
+    else bad "control: the bare-expansion pattern stopped matching"; fi
+fi
+# Runtime smoke (cannot fail the bug on this bash, see above): detection with no workspaces declared
+# (x empty) must still find a marker.
+sm=$(mktemp -d) || { echo "FAIL: mktemp" >&2; exit 1; }
+trap 'rm -rf "$tmp" "$sm"' EXIT
+mkdir -p "$sm/build/just"; cp "$lib" "$sm/build/just/"; printf '[package]\nname = "s"\n' > "$sm/Cargo.toml"
+if [ "$(cd "$sm" && bash -u build/just/provision-lib.sh langs 2>&1 | tr '\n' ' ')" = "rust " ]; then
+    echo "PASS: runtime smoke: detection with an empty exclusion array finds rust (bash ${BASH_VERSION%%(*})"
+else bad "runtime smoke: detection with an empty exclusion array did not find rust"; fi
 exit "$fail"
