@@ -62,7 +62,7 @@ if [ "${#REPOS[@]}" -eq 0 ]; then
 fi
 
 WORK="$(mktemp -d)"
-[ "$KEEP" -eq 1 ] && echo "# clones kept in $WORK" || trap 'rm -rf "$WORK"' EXIT
+if [ "$KEEP" -eq 1 ]; then echo "# clones kept in $WORK"; else trap 'rm -rf "$WORK"' EXIT; fi
 
 gate() { # $1 gate script, $2 repo dir, rest: extra gate args
     local script="$1" dir="$2"; shift 2

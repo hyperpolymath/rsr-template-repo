@@ -159,7 +159,7 @@ list_files() {
         find "$ROOT" -type f -print0
     fi | sort -zu | while IFS= read -r -d '' f; do
         rel="${f#"$ROOT"/}"
-        [ -f "$ROOT/$rel" ] && [ ! -L "$ROOT/$rel" ] || continue
+        if [ -f "$ROOT/$rel" ] && [ ! -L "$ROOT/$rel" ]; then :; else continue; fi
         case "$rel" in */.git/*) continue ;; esac
         is_verbatim "$rel" && continue
         grep -qIE '\{\{[A-Za-z_][A-Za-z0-9_]*\}\}' "$ROOT/$rel" 2>/dev/null || continue

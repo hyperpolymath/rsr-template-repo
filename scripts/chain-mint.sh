@@ -280,7 +280,7 @@ TEMPLATE_SLUG="${TEMPLATE_OWNER}/${TEMPLATE_REPO}"
 VERBATIM="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$F/.machine_readable/mint-verbatim.txt" | grep -v '^$' || true)"
 while IFS= read -r -d '' st && IFS= read -r -d '' f; do
     [ "$st" != D ] || continue
-    [ -f "$F/$f" ] && [ ! -L "$F/$f" ] || continue
+    if [ -f "$F/$f" ] && [ ! -L "$F/$f" ]; then :; else continue; fi
     grep -qxF -- "$f" <<< "$VERBATIM" && continue
     if [ "$TEMPLATE_OWNER" != "$OWNER" ] && grep -qIF -- "$TEMPLATE_OWNER" "$F/$f" 2>/dev/null; then
         sed -i -E "$SELF_OWNER_SED" "$F/$f"
@@ -391,8 +391,11 @@ regenerate() {
     # that edits it (an answer, the provenance) would reach the result unseen
     # and corrupt every later replay. It is the one file they must not write
     # (Codex review of #277).
-    [ ! -L "$DEED" ] && cmp -s "$WORK/deed.new" "$DEED" \
-        || die "a carried generator edited $(basename "$DEED") after it was written; the deed belongs to this mint. Nothing was written"
+    if [ ! -L "$DEED" ] && cmp -s "$WORK/deed.new" "$DEED"; then
+        :
+    else
+        die "a carried generator edited $(basename "$DEED") after it was written; the deed belongs to this mint. Nothing was written"
+    fi
 }
 # Declared, written and regenerated until the declaration is stable: a carried
 # generator that writes another file is measured, not missed (Codex review of
