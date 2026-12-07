@@ -8,8 +8,12 @@
 # declared exemption (owner ruling 2026-12-07): a repository (or a declared workspace)
 # may have a verb report N/A only if BOTH hold —
 #   1. DECLARATION: its provisioning deed (.machine_readable/descriptiles/
-#      provisioning_praxis.deed) says `:archetype "docs"`, read RAW. An empty field that
-#      the engine merely infers as docs, or a commented-out line, declares nothing.
+#      provisioning_praxis.deed) says `:archetype "docs"`. The deed is read through canon's
+#      parser (deed_lint.js --ast-json, deed.abnf v2.0.0), pinned by SHA-256 (see
+#      scripts/deed-lint-pin.sh), never by grep: an empty field the engine merely infers as docs,
+#      a comment, or odd spacing declares nothing. If the parser is unavailable, unpinned, or the
+#      deed does not parse or lacks the expected shape, quality FAILS naming the cause; there is
+#      no grep fallback for a declaration that grants an exemption.
 #   2. EVIDENCE: no code exists in it. The engine's language detection is depth-limited,
 #      so this script also scans the whole tree (excluding .git, node_modules, target,
 #      vendor, third_party) for every code marker and source extension.
@@ -17,10 +21,14 @@
 # fails, exempt or not. hygiene and test are never skipped.
 #
 # Declared sub-workspaces — `(workspaces (workspace :path "P" :archetype "A"))` in the
-# same deed, one per line — are each gated by what they are: the root's scan excludes
+# same deed — are each gated by what they are: the root's scan excludes
 # exactly those paths, and fmt-check/lint/test run again with PROVISION_ROOT=<path>. A
 # missing path, a docs workspace holding code, a non-docs workspace holding none (stale),
-# or a malformed declaration fails.
+# or a declaration without exactly :path and :archetype fails.
+#
+# PLANNED: the invariant 'declared docs => no code outside declared workspaces' is to move into
+# plasma (hyperpolymath/plasma-parser-writer) as a typed rule; this script's whole-tree scan stays
+# until that rule lands, then `quality` calls it.
 #
 # How a verb's outcome is read: from the engine's typed line on stderr,
 #   PROVISION-RESULT verb=<v> outcome=<ran|na|override> langs=<a,b> archetype=<x>
@@ -28,8 +36,10 @@
 # (canon has not landed the patch yet) is classified by the prose 'N/A for' instead, and
 # this script says so loudly, on every run, so a fallback can never be silent.
 #
-# Engine interfaces used (build/just/provision-lib.sh): version, deed-get, workspaces,
-# workspaces-malformed, langs, lang-run. An engine without them fails closed.
+# Engine interfaces used (build/just/provision-lib.sh): version, deed-get, workspaces, langs,
+# lang-run. An engine without them fails closed. Needs bun (canon's parser) and, unless a pinned
+# deed_lint.js is at DEED_LINT or $STANDARDS_DIR, network access to fetch the pinned one
+# (DEED_LINT_FETCH=0 forbids fetching).
 #
 # Usage: bash scripts/quality-policy.sh        (cwd = repository root; `just quality` does this)
 # Exit:  0 every verb passed or was exempt | 1 a verb or a declaration failed
@@ -54,9 +64,26 @@ if [ "$typed" -eq 0 ]; then
     echo "TRANSITIONAL: classifying by 'N/A for' text until provision-lib emits PROVISION-RESULT"
 fi
 
-# --- declarations --------------------------------------------------------------
+# --- declarations: canon's parser, pinned; fail closed -----------------------------
+had_lint="${DEED_LINT:-}"
+if ! lint="$(bash "$ROOT/scripts/deed-lint-pin.sh" 2>&1)"; then
+    echo "FAIL: cannot read the provisioning deed: no pinned deed parser is available." >&2
+    printf '%s\n' "$lint" | sed 's/^/      /' >&2
+    exit 1
+fi
+lint="$(printf '%s\n' "$lint" | tail -n 1)"
+# A linter this script fetched is removed on exit; one the caller named (DEED_LINT) is never touched.
+if [[ -z "$had_lint" ]]; then case "$lint" in "${TMPDIR:-/tmp}"/tmp.*/deed_lint.js) trap 'rm -rf -- "$(dirname "$lint")"' EXIT ;; esac; fi
+export DEED_LINT="$lint"
 if ! declared="$(bash "$lib" deed-get archetype 2>&1)"; then
-    echo "FAIL: the provisioning engine lacks 'deed-get' (needs the canon patch: deed-get / workspaces): ${declared}" >&2
+    echo "FAIL: cannot read the provisioning deed's :archetype (the engine needs deed-get and canon's parser):" >&2
+    printf '%s\n' "$declared" | sed 's/^/      /' >&2
+    exit 1
+fi
+declared="$(printf '%s' "$declared" | tr -d '\n')"
+if ! wslist="$(bash "$lib" workspaces 2>&1)"; then
+    echo "FAIL: cannot read the provisioning deed's workspaces:" >&2
+    printf '%s\n' "$wslist" | sed 's/^/      /' >&2
     exit 1
 fi
 if ! langs="$(bash "$lib" langs 2>&1)"; then
@@ -64,11 +91,6 @@ if ! langs="$(bash "$lib" langs 2>&1)"; then
     exit 1
 fi
 langs="$(printf '%s\n' "$langs" | tr '\n' ' ' | sed 's/ *$//')"
-if ! wslist="$(bash "$lib" workspaces 2>&1)"; then
-    echo "FAIL: the provisioning engine lacks 'workspaces' (needs the canon patch): ${wslist}" >&2
-    exit 1
-fi
-malformed="$(bash "$lib" workspaces-malformed 2>/dev/null || echo 1)"
 
 # code_anywhere DIR [EXCLUDE...] — every code marker or source file under DIR, no depth limit.
 code_anywhere() {
@@ -85,10 +107,6 @@ code_anywhere() {
 # Validate the declared workspaces; print each problem. Return 1 if any.
 check_workspaces() {
     local bad=0 w a hits
-    if [ "${malformed:-0}" != 0 ]; then
-        echo "malformed workspace declaration: ${malformed} line(s) do not parse as (workspace :path \"P\" :archetype \"A\") on one line"
-        bad=1
-    fi
     while IFS=$'\t' read -r w a; do
         [ -n "$w" ] || continue
         w="${w%/}"

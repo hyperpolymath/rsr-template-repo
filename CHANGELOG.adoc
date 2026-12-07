@@ -19,10 +19,11 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   exactly those paths and `fmt-check`/`lint`/`test` run again per workspace with `PROVISION_ROOT=<path>`; a missing path, a docs
   workspace holding code, a stale non-docs workspace, or a malformed declaration fails.
   The policy is repo-owned (`scripts/quality-policy.sh`, called by the `quality` recipe in both Justfiles); the engine gains only
-  generic interfaces (lib 0.7.0): a typed `PROVISION-RESULT` line on stderr per contract verb, readers `deed-get` / `workspaces` /
-  `workspaces-malformed`, and a `deed()` that skips whole-line comments and `(workspace …)` lines (previously a commented
-  `:archetype "docs"` was read as a declaration). Until the engine emits the typed line the policy classifies by the "N/A for" text and
-  prints `TRANSITIONAL: …`. Tests: `tests/quality-gate-test.sh` (37 checks, with controls), run by `just test`. Docs: `docs/SETUP.adoc#docs-only`.
+  generic interfaces (lib 0.7.0): a typed `PROVISION-RESULT` line on stderr per contract verb and the strict readers `deed-get` /
+  `workspaces`, which read the deed through canon's parser (`deed_lint.js --ast-json`, pinned by SHA-256 in `scripts/deed-lint-pin.sh`),
+  never grep, and fail closed (previously a commented `:archetype "docs"` was read as a declaration). The shell whole-tree scan is
+  planned to move into plasma (`plasma-parser-writer`) as a typed rule. Until the engine emits the typed line the policy classifies by the "N/A for" text and
+  prints `TRANSITIONAL: …`. Tests: `tests/quality-gate-test.sh` (45 checks, with controls), run by `just test`. Docs: `docs/SETUP.adoc#docs-only`.
   NOT done here: `provision-lib.sh` is vendored from canon (`standards`); the engine patch, and a grammar for the praxis deed, are patches
   for the owner (in the PR body), or the next `provision-set realign` overwrites the engine half.
 * **The deed carries the CI-gate required-check list; the mint emits the suite profile; a drift gate keeps them equal (stage 1; owner ruling 2026-12-01, "Mint emits both").**

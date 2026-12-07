@@ -24,6 +24,15 @@ command -v just >/dev/null 2>&1 || { echo "FAIL: just is not installed; the qual
 WORK="$(mktemp -d)"
 trap 'case "$WORK" in /*) [ -d "$WORK" ] && rm -rf -- "$WORK" ;; esac' EXIT
 
+# The pinned deed parser the policy reads declarations through. Obtaining it is part of the
+# test: without it nothing below means anything, so this fails loudly rather than skipping.
+if ! LINT="$(bash "$REPO/scripts/deed-lint-pin.sh" 2>&1 | tail -n 1)" || [[ ! -f "$LINT" ]]; then
+    echo "FAIL: cannot obtain the pinned deed_lint.js (needs bun, and network or STANDARDS_DIR/DEED_LINT): ${LINT}" >&2
+    exit 1
+fi
+command -v bun >/dev/null 2>&1 || { echo "FAIL: bun is required (canon's deed parser)." >&2; exit 1; }
+export DEED_LINT="$LINT"
+
 FAILS=0
 CASES=0
 ok()  { CASES=$((CASES+1)); printf '  PASS  %s\n' "$1"; }
@@ -42,10 +51,13 @@ new_fixture() {
     local d="$WORK/$1" arch="$2" extra="${3:-}" hyg="${4:-@echo hygiene-ok}" tst="${5:-@echo test-ok}"
     mkdir -p "$d/build/just" "$d/.machine_readable/descriptiles"
     mkdir -p "$d/scripts"
-    cp "$REPO/scripts/quality-policy.sh" "$d/scripts/"
+    cp "$REPO/scripts/quality-policy.sh" "$REPO/scripts/deed-lint-pin.sh" "$d/scripts/"
     cp "$REPO/build/just/provision-lib.sh" "$REPO/build/just/provision.just" "$d/build/just/"
     {
+        echo ";; SPDX-License-Identifier: MPL-2.0"
+        echo ";; SPDX-FileCopyrightText: 2026 fixture"
         echo "(praxis-deed"
+        echo "  :schema-version \"1.0.0\""
         echo "  :repo \"hyperpolymath/fixture\""
         echo "  :archetype \"$arch\""
         [ -n "$extra" ] && printf '%s\n' "$extra"
@@ -210,8 +222,57 @@ if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check' N/A, workspace experiments/w decl
 else bad "(l3) a valid docs workspace should be exempt (exit $ST)"; fi
 d=$(new_fixture l4-malformed docs '  (workspaces (workspace :path "experiments/w"))')
 run_quality "$d"
-if [ "$ST" -ne 0 ] && has 'malformed workspace declaration'; then ok "(l4) malformed workspace declaration -> FAILS (never ignored)"
+if [ "$ST" -ne 0 ] && has 'needs exactly :path and :archetype'; then ok "(l4) a workspace without :archetype -> FAILS naming the shape (never ignored)"
 else bad "(l4) a malformed declaration must fail (exit $ST)"; fi
+
+# --- (r)-(u) declarations are read through the pinned parser, and fail closed -----------
+# (r) a deed that does not parse
+d=$(new_fixture r-unparseable docs)
+printf '(praxis-deed\n  :archetype "docs"\n' >> "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'does not parse' && ! has 'EXEMPT'; then ok "(r) a deed that does not parse -> quality FAILS naming the cause, no exemption"
+else bad "(r) an unparseable deed must fail quality (exit $ST)"; fi
+# (s) the parser is unavailable (no explicit path, no checkout, fetching forbidden)
+d=$(new_fixture s-no-linter docs)
+mkdir -p "$d/.shim"; printf '#!/bin/sh\nexit 0\n' > "$d/.shim/lychee"; chmod +x "$d/.shim/lychee"
+OUT="$(cd "$d" && env -u DEED_LINT STANDARDS_DIR="$d/none" DEED_LINT_FETCH=0 PATH="$d/.shim:$PATH" just quality 2>&1)"; ST=$?
+if [ "$ST" -ne 0 ] && has 'no pinned deed parser is available' && ! has 'EXEMPT'; then ok "(s) deed_lint unavailable -> quality FAILS, nothing exempted"
+else bad "(s) a missing parser must fail quality (exit $ST)"; fi
+# (s2) a linter that is not the pinned one is refused, even if it is a real linter
+d=$(new_fixture s2-unpinned docs)
+cp "$LINT" "$d/deed_lint.js"; printf '\n// tampered\n' >> "$d/deed_lint.js"
+OUT="$(cd "$d" && env DEED_LINT="$d/deed_lint.js" STANDARDS_DIR="$d/none" DEED_LINT_FETCH=0 PATH="$d/.shim:$PATH" just quality 2>&1)"; ST=$?
+if [ "$ST" -ne 0 ] && has 'refusing to run it' && ! has 'EXEMPT'; then ok "(s2) an unpinned deed_lint.js is refused -> quality FAILS"
+else bad "(s2) an unpinned linter must be refused (exit $ST)"; fi
+# (s3) bun is missing: PATH holds the tools the policy and engine need, and no bun
+d=$(new_fixture s3-no-bun docs)
+nb="$d/.nobun"; mkdir -p "$nb"
+for t in bash env sh just git grep sed find sort tr cut head tail wc cat dirname basename sha256sum mktemp rm mkdir printf cp sleep date awk uname timeout; do
+    p="$(command -v "$t" 2>/dev/null || true)"; [[ -n "$p" ]] && ln -sf "$p" "$nb/$t"
+done
+if PATH="$nb" bash -c 'command -v bun' >/dev/null 2>&1; then bad "(s3) precondition: bun is still reachable"; else ok "(s3) precondition: the restricted PATH has no bun"; fi
+OUT="$(cd "$d" && env PATH="$nb" just quality 2>&1)"; ST=$?
+if [ "$ST" -ne 0 ] && has 'bun is not installed' && ! has 'EXEMPT'; then ok "(s3) bun missing -> quality FAILS naming bun, nothing exempted"
+else bad "(s3) a missing bun must fail quality (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | head -6 >&2; fi
+# (t) a deed whose :archetype is not a string
+d=$(new_fixture t-bad-shape docs)
+sed -i 's/:archetype "docs"/:archetype docs/' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'is not a string' && ! has 'EXEMPT'; then ok "(t) an :archetype of the wrong shape -> quality FAILS naming it"
+else bad "(t) a wrong-shaped declaration must fail (exit $ST)"; fi
+# (u) odd spacing and a trailing comment are the grammar's business, not a grep's
+d=$(new_fixture u-spacing docs)
+sed -i 's/^  :archetype "docs"/  :archetype      "docs"   ; trailing comment :archetype "library"/' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check'"; then ok "(u) odd spacing and a trailing comment still read as the declaration"
+else bad "(u) the parser must read odd spacing (exit $ST)"; fi
+
+# (v) a field split across lines: only a real parser reads it; a grep would see an undeclared repo
+d=$(new_fixture v-multiline docs)
+sed -i 's/^  :archetype "docs"/  :archetype\n    "docs"/' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check'"; then ok "(v) a declaration split across lines is read by the parser"
+else bad "(v) the parser must read a multi-line field (exit $ST)"; fi
 
 # --- (p) engine interfaces the policy reads -----------------------------------------
 eng() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh "${@:2}" 2>/dev/null); }
@@ -228,7 +289,7 @@ else bad "(p) PROVISION_ROOT / PROVISION-RESULT line"; fi
 # --- (m) comments declare nothing (regression: a commented :archetype "docs" was read) ---
 # The comment sits ABOVE the real field, where a first-match reader would take it.
 d=$(new_fixture m-commented "")
-sed -i '1i ;; the docs shape would be :archetype "docs" but this repo is not it' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+sed -i '3i ;; the docs shape would be :archetype "docs" but this repo is not it' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
 if [ -z "$(eng "$d" deed-get archetype)" ]; then ok "(m) deed-get ignores a commented-out :archetype \"docs\" above the real field"; else bad "(m) a comment was read as a declaration"; fi
 run_quality "$d"
 if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' ran nothing" && ! has 'EXEMPT'; then ok "(m) a commented-out :archetype \"docs\" does not exempt"
@@ -269,7 +330,7 @@ if has 'TRANSITIONAL'; then bad "(o3) a current engine must not print TRANSITION
 d=$(new_fixture q-no-readers docs)
 sed -i 's/^  deed-get)  .*$//' "$d/build/just/provision-lib.sh"
 run_quality "$d"
-if [ "$ST" -ne 0 ] && has "lacks 'deed-get'"; then ok "(q) an engine without deed-get -> FAILS closed"
+if [ "$ST" -ne 0 ] && has "cannot read the provisioning deed's :archetype" && ! has 'EXEMPT'; then ok "(q) an engine without deed-get -> FAILS closed"
 else bad "(q) a too-old engine must fail closed (exit $ST)"; fi
 
 echo ""

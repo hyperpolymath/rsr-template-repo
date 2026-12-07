@@ -160,7 +160,7 @@ remove the `"docs"` declaration (set the real archetype) or wire the verbs.
 
 A documentation repository that carries one code part (say a Rust crate under
 `experiments/`) declares that part instead of giving up the `"docs"` declaration. In
-`provisioning_praxis.deed`, beside `:archetype`, one declaration per line:
+`provisioning_praxis.deed`, beside `:archetype`:
 
 [source,lisp]
 ----
@@ -185,7 +185,11 @@ carries none. It reads each verb's typed outcome, the engine's
 `PROVISION-RESULT verb=<v> outcome=<ran|na|override> …` line on stderr, not the prose. An engine
 that does not yet emit it is classified by the "N/A for" text, and the script says so loudly
 (`TRANSITIONAL: …`). Declarations live in `provisioning_praxis.deed`, the repo's provisioning
-facts; a commented-out line declares nothing. Self-test: `tests/quality-gate-test.sh`.
+facts. They are read through canon's deed parser (`deed_lint.js --ast-json`, deed.abnf), pinned by SHA-256
+(`scripts/deed-lint-pin.sh`: `$DEED_LINT`, else `$STANDARDS_DIR`, else the pinned standards commit fetched
+over HTTPS; `DEED_LINT_FETCH=0` forbids fetching), never by grep, so a comment or odd spacing declares nothing.
+This needs `bun`. If the parser is missing, unpinned, or the deed does not parse, `quality` FAILS naming the
+cause: there is no fallback for a declaration that grants an exemption. Self-test: `tests/quality-gate-test.sh`.
 
 == 7. Keep it current
 
