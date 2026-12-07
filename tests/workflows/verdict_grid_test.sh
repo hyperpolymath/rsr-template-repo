@@ -240,8 +240,7 @@ expect 0 "a Hypatia findings array validates" -- lane validate --hypatia "$FX/hy
 printf '%s\n' '{"findings": []}' > "$FX/hypatia-object.json"
 expect 1 "a Hypatia object (not an array) is rejected" -- lane validate --hypatia "$FX/hypatia-object.json"
 printf '%s\n' '[{"severity": "SEVERE"}]' > "$FX/hypatia-unknown.json"
-lane validate --hypatia "$FX/hypatia-unknown.json" >"$WORK/out" 2>&1
-if [[ $? -eq 0 ]]; then ok "an unknown severity word is a warning, not a failure"; else bad "unknown severity must not fail the lane"; fi
+if lane validate --hypatia "$FX/hypatia-unknown.json" >"$WORK/out" 2>&1; then ok "an unknown severity word is a warning, not a failure"; else bad "unknown severity must not fail the lane"; fi
 contains "the warning names the unrecognised severity" "severe" "$WORK/out"
 
 expect 0 "a panic status envelope with status=ran validates" -- lane validate --panic "$FX/panic.json"
@@ -294,8 +293,11 @@ out="$WORK/collect-found"
 expect 0 "collect succeeds when the run and artifact exist" -- \
     lane collect --out "$out" --sha 0123456789abcdef0123456789abcdef01234567 \
     --source static-analysis-gate.yml:static-analysis-findings
-jq -e '.[0].found == true and .[0].run_id == 42' "$out/collection.json" >/dev/null 2>&1 \
-    && ok "collection.json records the run it read" || bad "collection.json must record found:true and the run id"
+if jq -e '.[0].found == true and .[0].run_id == 42' "$out/collection.json" >/dev/null 2>&1; then
+    ok "collection.json records the run it read"
+else
+    bad "collection.json must record found:true and the run id"
+fi
 if [[ -f "$out/static-analysis-findings/static-analysis-findings.json" ]]; then
     ok "the artifact lands in <out>/<artifact>/"
 else
@@ -311,8 +313,11 @@ out="$WORK/collect-mixed"
 GH_RUNS_FILE="$FX/runs-mixed.json" expect 0 "collect ignores newer workflow-dispatch runs for same commit" -- \
     lane collect --out "$out" --sha 0123456789abcdef0123456789abcdef01234567 \
     --source static-analysis-gate.yml:static-analysis-findings
-jq -e '.[0].run_id == 42' "$out/collection.json" >/dev/null 2>&1 \
-    && ok "selected scan came from a PR event" || bad "non-PR run could override PR evidence"
+if jq -e '.[0].run_id == 42' "$out/collection.json" >/dev/null 2>&1; then
+    ok "selected scan came from a PR event"
+else
+    bad "non-PR run could override PR evidence"
+fi
 
 contains "the download names the artifact" "--name static-analysis-findings" "$FX/gh.log"
 contains "the download is scoped to the artifact directory" "--dir " "$FX/gh.log"
@@ -321,15 +326,21 @@ out="$WORK/collect-none"
 GH_MODE=no-run expect 0 "collect exits 0 when the scanner has no run yet" -- \
     lane collect --out "$out" --sha 0123456789abcdef0123456789abcdef01234567 \
     --source hypatia-scan.yml:hypatia-scan-findings
-jq -e '.[0].found == false and (.[0].reason | test("no run of hypatia-scan.yml"))' "$out/collection.json" >/dev/null 2>&1 \
-    && ok "a missing run is recorded with its reason (never a clean scan)" || bad "a missing run must be recorded with a reason"
+if jq -e '.[0].found == false and (.[0].reason | test("no run of hypatia-scan.yml"))' "$out/collection.json" >/dev/null 2>&1; then
+    ok "a missing run is recorded with its reason (never a clean scan)"
+else
+    bad "a missing run must be recorded with a reason"
+fi
 
 out="$WORK/collect-noartifact"
 GH_MODE=no-artifact expect 0 "collect exits 0 when the run has no artifact" -- \
     lane collect --out "$out" --sha 0123456789abcdef0123456789abcdef01234567 \
     --source hypatia-scan.yml:hypatia-scan-findings
-jq -e '.[0].found == false and (.[0].reason | test("no readable hypatia-scan-findings artifact"))' "$out/collection.json" >/dev/null 2>&1 \
-    && ok "an absent artifact is recorded with its reason" || bad "an absent artifact must be recorded"
+if jq -e '.[0].found == false and (.[0].reason | test("no readable hypatia-scan-findings artifact"))' "$out/collection.json" >/dev/null 2>&1; then
+    ok "an absent artifact is recorded with its reason"
+else
+    bad "an absent artifact must be recorded"
+fi
 
 out="$WORK/collect-nogh"
 # Called directly, not through lane(): lane() pins GH_BIN to the stub.
@@ -337,8 +348,11 @@ expect 0 "collect exits 0 when gh is missing" -- \
     env GH_BIN=/nonexistent/gh REPO=example/template GITHUB_REPOSITORY=example/template \
     bash "$LANE" collect --out "$out" --sha 0123456789abcdef0123456789abcdef01234567 \
     --source hypatia-scan.yml:hypatia-scan-findings
-jq -e '.[0].found == false and (.[0].reason | test("gh is not available"))' "$out/collection.json" >/dev/null 2>&1 \
-    && ok "a missing gh is recorded, not mistaken for a clean scan" || bad "a missing gh must be recorded"
+if jq -e '.[0].found == false and (.[0].reason | test("gh is not available"))' "$out/collection.json" >/dev/null 2>&1; then
+    ok "a missing gh is recorded, not mistaken for a clean scan"
+else
+    bad "a missing gh must be recorded"
+fi
 expect 2 "collect without --source is a usage error" -- \
     lane collect --out "$WORK/nope" --sha 0123456789abcdef0123456789abcdef01234567
 
@@ -447,9 +461,11 @@ fi
 printf '%s\n' '{"runs":[{"results":[]}]}' > "$FX/hypatia.sarif"
 : > "$FX/argv.log"
 STUB_ARGV_LOG="$FX/argv.log" expect 0 "render forwards the Hypatia SARIF" -- lane "${render_args[@]}" --hypatia-sarif "$FX/hypatia.sarif"
-grep -Fxq -- "--hypatia-sarif" "$WORK/grid/argv.txt" && grep -Fxq -- "$FX/hypatia.sarif" "$WORK/grid/argv.txt" \
-    && ok "the Hypatia SARIF reaches the renderer (the grid grades the row from it)" \
-    || bad "the Hypatia SARIF must reach the renderer"
+if grep -Fxq -- "--hypatia-sarif" "$WORK/grid/argv.txt" && grep -Fxq -- "$FX/hypatia.sarif" "$WORK/grid/argv.txt"; then
+    ok "the Hypatia SARIF reaches the renderer (the grid grades the row from it)"
+else
+    bad "the Hypatia SARIF must reach the renderer"
+fi
 
 if grep -Fq -- "--panic-ref" "$WORK/grid/argv.txt"; then
     ok "the tool commits are passed for the profile hash"
@@ -503,8 +519,11 @@ echo "=== 4. An unusable renderer is orange, never green ==="
 absent=(render --out "$WORK/grid-absent" --renderer-dir "$WORK/no-renderer"
     --sha 0123456789abcdef0123456789abcdef01234567 --repo example/template)
 expect 0 "an absent renderer still produces a report" -- lane "${absent[@]}"
-jq -e '.message == "indeterminate" and .color == "orange"' "$WORK/grid-absent/badge.json" >/dev/null 2>&1 \
-    && ok "an absent renderer renders orange" || bad "an absent renderer must render orange"
+if jq -e '.message == "indeterminate" and .color == "orange"' "$WORK/grid-absent/badge.json" >/dev/null 2>&1; then
+    ok "an absent renderer renders orange"
+else
+    bad "an absent renderer must render orange"
+fi
 contains "the orange report says why" "missing or did not match" "$WORK/grid-absent/report.md"
 contains "the fallback text agrees with its orange badge" '🟠 **indeterminate**' "$WORK/grid-absent/report.md"
 
@@ -514,8 +533,11 @@ mismatch=(render --out "$WORK/grid-mismatch" --renderer-dir "$FX/renderer"
     --renderer-sha256 "0000000000000000000000000000000000000000000000000000000000000000"
     --lib-sha256 "$LIB_SHA" --sha 0123456789abcdef0123456789abcdef01234567 --repo example/template)
 STUB_ARGV_LOG="$FX/argv.log" expect 0 "a digest mismatch still produces a report" -- lane "${mismatch[@]}"
-jq -e '.color == "orange"' "$WORK/grid-mismatch/badge.json" >/dev/null 2>&1 \
-    && ok "a digest mismatch renders orange" || bad "a digest mismatch must render orange"
+if jq -e '.color == "orange"' "$WORK/grid-mismatch/badge.json" >/dev/null 2>&1; then
+    ok "a digest mismatch renders orange"
+else
+    bad "a digest mismatch must render orange"
+fi
 if [[ -s "$FX/argv.log" ]] && bad "an unverified renderer must NOT be executed"; then :; else ok "an unverified renderer is not executed"; fi
 
 # 4c. renderer exits 1
@@ -523,8 +545,11 @@ STUB_MODE=fail expect 0 "a failing renderer produces a report" -- \
     lane render --out "$WORK/grid-fail" --renderer-dir "$FX/renderer" \
     --renderer-sha256 "$RENDERER_SHA" --lib-sha256 "$LIB_SHA" \
     --sha 0123456789abcdef0123456789abcdef01234567 --repo example/template
-jq -e '.color == "orange"' "$WORK/grid-fail/badge.json" >/dev/null 2>&1 \
-    && ok "a failing renderer renders orange" || bad "a failing renderer must render orange"
+if jq -e '.color == "orange"' "$WORK/grid-fail/badge.json" >/dev/null 2>&1; then
+    ok "a failing renderer renders orange"
+else
+    bad "a failing renderer must render orange"
+fi
 
 # 4d. renderer exits 2 (usage)
 STUB_MODE=usage expect 2 "a renderer usage error is our usage error" -- \
@@ -537,8 +562,11 @@ STUB_MODE=bad-badge expect 0 "a malformed badge still produces a report" -- \
     lane render --out "$WORK/grid-badbadge" --renderer-dir "$FX/renderer" \
     --renderer-sha256 "$RENDERER_SHA" --lib-sha256 "$LIB_SHA" \
     --sha 0123456789abcdef0123456789abcdef01234567 --repo example/template
-jq -e '.schemaVersion == 1 and .color == "orange"' "$WORK/grid-badbadge/badge.json" >/dev/null 2>&1 \
-    && ok "a malformed badge is replaced by the orange endpoint badge" || bad "a malformed badge must be replaced"
+if jq -e '.schemaVersion == 1 and .color == "orange"' "$WORK/grid-badbadge/badge.json" >/dev/null 2>&1; then
+    ok "a malformed badge is replaced by the orange endpoint badge"
+else
+    bad "a malformed badge must be replaced"
+fi
 
 : > "$FX/argv.log"
 STUB_ARGV_LOG="$FX/argv.log" expect 0 "the library digest is checked independently of the renderer" -- \

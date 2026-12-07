@@ -68,7 +68,7 @@ bad() {
 # check FILE — assert every contract property on a candidate workflow file.
 # Writes the reason to $WORK/why on failure and returns non-zero.
 check() {
-    local f="$1" want ctx jobs out
+    local f="$1" want ctx out
     : > "$WORK/why"
 
     # 1. exactly the three scanner jobs, by exact name

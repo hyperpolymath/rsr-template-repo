@@ -42,7 +42,7 @@ if [ "$(sha256sum < "$scratch/kid")" = "$before" ]; then ok "second run changes 
 deed kid '(directory :id "a" :path "kid_chora.deed" :description "my own")' > "$scratch/own"
 before=$(sha256sum < "$scratch/own")
 rc=0; bash "$T" "$scratch/own" "$scratch/base" "$scratch/new" 2>/dev/null >/dev/null || rc=$?
-[ "$rc" -eq 1 ] && [ "$(sha256sum < "$scratch/own")" = "$before" ] && ok "edited clause: rc=1, deed untouched" || bad "edited clause: rc=$rc or deed changed"
+if [ "$rc" -eq 1 ] && [ "$(sha256sum < "$scratch/own")" = "$before" ]; then ok "edited clause: rc=1, deed untouched"; else bad "edited clause: rc=$rc or deed changed"; fi
 
 # 4. A deed without :canonical-name is a setup error (rc=2), not a merge conflict.
 printf '(repo-deed\n  (ply\n    (directory :id "a")))\n' > "$scratch/noname"

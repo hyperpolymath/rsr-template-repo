@@ -57,42 +57,42 @@ expect_fail() {
     fi
 }
 
-spdx() { bash "$REPO_DIR/scripts/check-spdx-headers.sh" --quiet "$@"; }
-pins() { bash "$REPO_DIR/scripts/check-container-pins.sh" --quiet "$@"; }
+SPDX=(bash "$REPO_DIR/scripts/check-spdx-headers.sh" --quiet)
+PINS=(bash "$REPO_DIR/scripts/check-container-pins.sh" --quiet)
 mise() { bash "$REPO_DIR/scripts/check-mise-language.sh" --quiet "$@"; }
 
 echo "── SPDX (language-derived) ────────────────────────────────"
 
 # Positive: the template itself.
-expect_pass "SPDX passes on the template tree" spdx --root "$REPO_DIR"
+expect_pass "SPDX passes on the template tree" "${SPDX[@]}" --root "$REPO_DIR"
 
 # Negative 1: a Julia package whose only source has no header.
 J="$WORK/jl-nohdr"; mkdir -p "$J/src"
 printf 'name = "Demo"\n' > "$J/Project.toml"
 printf 'module Demo\nend\n' > "$J/src/Demo.jl"
-expect_fail "SPDX fails on a Julia file with no header" spdx --root "$J"
+expect_fail "SPDX fails on a Julia file with no header" "${SPDX[@]}" --root "$J"
 
 # Negative 2: the language is declared but no source of it exists — the exact
 # shape the old fixed glob produced in a Julia repo (nothing scanned, PASS).
 E="$WORK/jl-empty"; mkdir -p "$E"
 printf 'name = "Demo"\n' > "$E/Project.toml"
-expect_fail "SPDX fails when a declared language has no files" spdx --root "$E"
+expect_fail "SPDX fails when a declared language has no files" "${SPDX[@]}" --root "$E"
 
 # Negative 3: nothing to scan at all — a gate that examined nothing is not a pass.
 Z="$WORK/empty"; mkdir -p "$Z"
-expect_fail "SPDX fails when it matches zero files" spdx --root "$Z" --langs docs
+expect_fail "SPDX fails when it matches zero files" "${SPDX[@]}" --root "$Z" --langs docs
 
 # Negative 4: a banned language present (Python), header or not.
 P="$WORK/py"; mkdir -p "$P"
 printf '# SPDX-License-Identifier: MPL-2.0\nprint(1)\n' > "$P/tool.py"
-expect_fail "SPDX fails on banned-language source (.py)" spdx --root "$P" --langs docs
+expect_fail "SPDX fails on banned-language source (.py)" "${SPDX[@]}" --root "$P" --langs docs
 
 # Positive 2: header present → pass, and every declared extension is scanned.
 OK="$WORK/jl-ok"; mkdir -p "$OK/src" "$OK/test"
 printf 'name = "Demo"\n' > "$OK/Project.toml"
 printf '# SPDX-License-Identifier: MPL-2.0\nmodule Demo\nend\n' > "$OK/src/Demo.jl"
 printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: MPL-2.0\ntrue\n' > "$OK/run.sh"
-expect_pass "SPDX passes on a well-formed Julia fixture" spdx --root "$OK"
+expect_pass "SPDX passes on a well-formed Julia fixture" "${SPDX[@]}" --root "$OK"
 
 # Negative 5: a tracked file that no longer exists must not be counted as a
 # finding. `just repo-init` prunes paths and gates the tree BEFORE committing, so
@@ -104,7 +104,7 @@ printf 'module Gone\nend\n' > "$D/src/gone.jl"
 ( cd "$D" && git init -q && git add -A \
     && git -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false commit -qm x ) >/dev/null 2>&1
 rm -f "$D/src/gone.jl"
-expect_pass "SPDX ignores a tracked file that has been deleted" spdx --root "$D"
+expect_pass "SPDX ignores a tracked file that has been deleted" "${SPDX[@]}" --root "$D"
 
 # A language whose mapping lists ALTERNATIVE extensions is present when any one
 # of them is: an Elixir tree with .ex and no .exs was failed for a language it is
@@ -112,7 +112,7 @@ expect_pass "SPDX ignores a tracked file that has been deleted" spdx --root "$D"
 E="$WORK/elixir"; mkdir -p "$E/lib"
 printf '# SPDX-License-Identifier: MPL-2.0\ndefmodule A do\nend\n' > "$E/lib/a.ex"
 expect_pass "SPDX accepts any alternative extension of a declared language" \
-    spdx --root "$E" --langs elixir --exts ex
+    "${SPDX[@]}" --root "$E" --langs elixir --exts ex
 
 echo ""
 echo "── Container image pins ───────────────────────────────────"
@@ -121,7 +121,7 @@ D64="$(printf 'a%.0s' $(seq 1 64))"
 
 C="$WORK/container"; mkdir -p "$C"
 printf 'FROM cgr.dev/chainguard/wolfi-base:latest\n' > "$C/Containerfile"
-expect_fail "pin gate fails on a floating :latest" pins --root "$C"
+expect_fail "pin gate fails on a floating :latest" "${PINS[@]}" --root "$C"
 
 # …and it must find it from a FOREIGN cwd too. `git -C DIR ls-files` emits paths
 # relative to DIR, so a fixture that is a git repository only worked while the
@@ -131,30 +131,30 @@ G="$WORK/container-git"; mkdir -p "$G"
 printf 'FROM cgr.dev/chainguard/wolfi-base:latest\n' > "$G/Containerfile"
 ( cd "$G" && git init -q && git add -A \
     && git -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false commit -qm x ) >/dev/null 2>&1
-expect_fail "pin gate fails on a floating :latest in a git tree, from a foreign cwd" pins --root "$G"
+expect_fail "pin gate fails on a floating :latest in a git tree, from a foreign cwd" "${PINS[@]}" --root "$G"
 
 printf 'FROM cgr.dev/chainguard/wolfi-base:2026.10.30\n' > "$C/Containerfile"
-expect_fail "pin gate fails on a tag without a digest" pins --root "$C"
+expect_fail "pin gate fails on a tag without a digest" "${PINS[@]}" --root "$C"
 
 printf 'FROM cgr.dev/chainguard/wolfi-base@sha256:%s\n' "$D64" > "$C/Containerfile"
-expect_pass "pin gate passes on a digest-pinned image" pins --root "$C"
+expect_pass "pin gate passes on a digest-pinned image" "${PINS[@]}" --root "$C"
 
 printf "ARG BASE\\nFROM \${BASE}\\n" > "$C/Containerfile"
-expect_fail "pin gate fails when the pin lives in a build argument" pins --root "$C"
+expect_fail "pin gate fails when the pin lives in a build argument" "${PINS[@]}" --root "$C"
 
 printf 'FROM cgr.dev/chainguard/wolfi-base@sha256:deadbeef\n' > "$C/Containerfile"
-expect_fail "pin gate fails on a truncated digest" pins --root "$C"
+expect_fail "pin gate fails on a truncated digest" "${PINS[@]}" --root "$C"
 
 printf 'FROM cgr.dev/chainguard/wolfi-base@sha256:%s AS build\nFROM scratch\n' "$D64" > "$C/Containerfile"
-expect_pass "pin gate allows a stage name and scratch" pins --root "$C"
+expect_pass "pin gate allows a stage name and scratch" "${PINS[@]}" --root "$C"
 
 printf 'FROM cgr.dev/chainguard/wolfi-base@sha256:%s\n' "$D64" > "$C/Dockerfile"
 printf 'FROM cgr.dev/chainguard/wolfi-base@sha256:%s\n' "$D64" > "$C/Containerfile"
-expect_fail "pin gate fails on a Dockerfile" pins --root "$C"
+expect_fail "pin gate fails on a Dockerfile" "${PINS[@]}" --root "$C"
 rm -f "$C/Dockerfile"
 
 rm -f "$C/Containerfile"
-expect_pass "pin gate passes when no Containerfile ships" pins --root "$C"
+expect_pass "pin gate passes when no Containerfile ships" "${PINS[@]}" --root "$C"
 
 # The pinner: refuses to invent a digest, and rewrites a real one.
 PI="$WORK/pinme"; mkdir -p "$PI"
@@ -163,7 +163,7 @@ expect_fail "pinner refuses without a digest" \
     bash "$REPO_DIR/scripts/pin-container-digests.sh" --root "$PI" Containerfile
 expect_pass "pinner rewrites both FROM lines" \
     bash "$REPO_DIR/scripts/pin-container-digests.sh" --root "$PI" --base "$D64" --runtime "$D64" Containerfile
-expect_pass "pin gate passes after the pinner ran" pins --root "$PI"
+expect_pass "pin gate passes after the pinner ran" "${PINS[@]}" --root "$PI"
 if grep -q ':latest' "$PI/Containerfile"; then
     bad "pinner left a floating tag behind"
 else
@@ -194,7 +194,7 @@ if grep -qx 'FROM build AS test' "$RT/Containerfile" && pass "pinner leaves a st
 else
     bad "pinner rewrote a stage reference"
 fi
-expect_pass "the pinned round-trip passes the pin gate" pins --root "$RT"
+expect_pass "the pinned round-trip passes the pin gate" "${PINS[@]}" --root "$RT"
 
 echo ""
 echo "── mise.toml matches the declared languages ───────────────"

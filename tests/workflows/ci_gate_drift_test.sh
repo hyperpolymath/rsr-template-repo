@@ -127,8 +127,12 @@ emitted="$work/build/ci-gate-profile/hyperpolymath/rsr-template-repo.json"
 if [ -f "$emitted" ] && pass "  the file is at the requested path, parent directories made"; then :; else bad "  no file at $emitted"; fi
 n_deed="$(grep -c '^    (check :job' "$deed")"
 n_json="$(jq '.checks | length' "$emitted" 2>/dev/null || echo -1)"
-[ "$n_deed" = "$n_json" ] && [ "$n_json" -gt 0 ] && pass "  $n_json checks in the file, as many as the deed's (check …) lines" || bad "  deed has $n_deed (check …), file has $n_json"
-jq -cS . "$emitted" | cmp -s - "$emitted" && pass "  the file is JCS (compact, sorted, one final newline)" || bad "  the file is not JCS"
+if [ "$n_deed" = "$n_json" ] && [ "$n_json" -gt 0 ] && pass "  $n_json checks in the file, as many as the deed's (check …) lines"; then
+    :
+else
+    bad "  deed has $n_deed (check …), file has $n_json"
+fi
+if jq -cS . "$emitted" | cmp -s - "$emitted" && pass "  the file is JCS (compact, sorted, one final newline)"; then :; else bad "  the file is not JCS"; fi
 has "$work/e1" "bash scripts/validate-ci-gate-profile.sh profiles/ci-gate/hyperpolymath/rsr-template-repo.json hyperpolymath/rsr-template-repo" "  the submission steps name the suite validator"
 has "$work/e1" "CI/gate FAILS CLOSED" "  the steps say CI/gate fails closed until the profile exists"
 expect_rc "emit with no --out" 2 "$work/e2" bash "$script" emit

@@ -203,7 +203,7 @@ grep -qF "the repaired lock fails check-lock-sync.sh" "$work/out" || fail "stage
 grep -qF "nested external uses" "$work/out" && fail "refused by the nested probe, not by staging"
 grep -qF "DANGLING EDGES" "$work/out" || fail "staged checker output not surfaced"
 cmp -s "$work/before.lock" "$work/wf/actions.lock" || fail "lock changed"
-[ -z "$(ls "$work/wf" | grep -F 'actions.lock.tmp' || true)" ] || fail "temp file left behind"
+if compgen -G "$work/wf/*actions.lock.tmp*" >/dev/null; then fail "temp file left behind"; fi
 grep -q '^nested ' "$work/log" || fail "the nested probe did not run before staging"
 
 # 12. CodeRabbit #474: `{uses: x}` inside a QUOTED scalar is data, never an action

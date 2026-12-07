@@ -48,9 +48,9 @@ if [ "$(bash "$R" "$d" integrations/groove health)" = /health ]; then ok "set le
 # 2. An absent clause or key exits 1 and leaves the deed byte-identical.
 d=$(fresh); before=$(sha256sum < "$d")
 rc=0; bash "$W" set "$d" integrations/nope port 1 2>/dev/null || rc=$?
-[ "$rc" -eq 1 ] && [ "$(sha256sum < "$d")" = "$before" ] && ok "absent clause: rc=1, deed untouched" || bad "absent clause: rc=$rc or deed changed"
+if [ "$rc" -eq 1 ] && [ "$(sha256sum < "$d")" = "$before" ]; then ok "absent clause: rc=1, deed untouched"; else bad "absent clause: rc=$rc or deed changed"; fi
 rc=0; bash "$W" set "$d" status nope '"x"' 2>/dev/null || rc=$?
-[ "$rc" -eq 1 ] && [ "$(sha256sum < "$d")" = "$before" ] && ok "absent key: rc=1, deed untouched" || bad "absent key: rc=$rc or deed changed"
+if [ "$rc" -eq 1 ] && [ "$(sha256sum < "$d")" = "$before" ]; then ok "absent key: rc=1, deed untouched"; else bad "absent key: rc=$rc or deed changed"; fi
 
 # 3. A value that is not a deed scalar literal is refused (usage error 2).
 rc=0; bash "$W" set "$d" status phase 'two words' 2>/dev/null || rc=$?
@@ -65,7 +65,7 @@ if [ "$(bash "$R" "$d" integrations/groove port)" = 9 ]; then ok "replace instal
 # 5. A write that would unbalance the form is refused and the deed kept.
 d=$(fresh); before=$(sha256sum < "$d")
 rc=0; printf '  (status :phase "x"' | bash "$W" replace "$d" status - 2>/dev/null || rc=$?
-[ "$rc" -eq 2 ] && [ "$(sha256sum < "$d")" = "$before" ] && ok "unbalanced replace refused, deed untouched" || bad "unbalanced replace: rc=$rc or deed changed"
+if [ "$rc" -eq 2 ] && [ "$(sha256sum < "$d")" = "$before" ]; then ok "unbalanced replace refused, deed untouched"; else bad "unbalanced replace: rc=$rc or deed changed"; fi
 
 # 6. append adds a last child that reads back.
 d=$(fresh)

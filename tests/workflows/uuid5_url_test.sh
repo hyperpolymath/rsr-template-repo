@@ -39,8 +39,11 @@ echo "PASS: uuid5-url.sh equals uuidgen --sha1 --namespace @url with each of $te
 # Negative control: no SHA-1 tool at all is a refusal (exit 2), not a guess.
 mkdir -p "$work/none"
 rc=0; out=$(PATH="$work/none" "$bash_bin" "$repo/scripts/uuid5-url.sh" github.com/o/r 2>"$work/err") || rc=$?
-[ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'needs sha1sum, shasum or openssl' "$work/err" \
-    || fail "with no SHA-1 tool it exited $rc and printed '$out'"
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'needs sha1sum, shasum or openssl' "$work/err"; then
+    :
+else
+    fail "with no SHA-1 tool it exited $rc and printed '$out'"
+fi
 echo "PASS: with no SHA-1 tool, uuid5-url.sh refuses (exit 2) and prints nothing"
 
 # deed-field.sh --uuid falls back to the same derivation where uuidgen cannot

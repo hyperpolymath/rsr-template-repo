@@ -56,10 +56,8 @@ chmod +x "$fixture/shell/uuidgen"
 # accidentally satisfying a branch. The subprocess only needs Bash builtins,
 # tr and whichever generator this test explicitly places on PATH.
 derive() {
-  env -i PATH="$1:$fixture/common" OWNER="$2" REPO="$3" \
-    STANDARDS_UUID_V8_JS="${4:-}" ARCHETYPE="${5:-julia-library}" \
-    REPO_UUID="${6:-UNASSIGNED}" RSR_PACKAGE_UUID="${7:-}" RSR_MINT_REPLAY="${8:-0}" BUN_LOG="$fixture/bun.args" \
-    "$bash_bin" -c '
+  IFS= read -r -d '' _sq62 <<'__SQ__' || true
+
       set -euo pipefail
       LB="{{" RB="}}" PACKAGE_UUID=UNTOUCHED
       SED_ARGS=()
@@ -71,7 +69,12 @@ derive() {
       else
         : > "$2"
       fi
-    ' _ "$fixture/mint.sh" "$fixture/sed.args" "$repo"
+    
+__SQ__
+  env -i PATH="$1:$fixture/common" OWNER="$2" REPO="$3" \
+    STANDARDS_UUID_V8_JS="${4:-}" ARCHETYPE="${5:-julia-library}" \
+    REPO_UUID="${6:-UNASSIGNED}" RSR_PACKAGE_UUID="${7:-}" RSR_MINT_REPLAY="${8:-0}" BUN_LOG="$fixture/bun.args" \
+    "$bash_bin" -c "$_sq62" _ "$fixture/mint.sh" "$fixture/sed.args" "$repo"
 }
 
 # Assert a generator's exact failure status so missing utilities or syntax

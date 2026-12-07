@@ -149,8 +149,11 @@ amb_child "$work/amb-c2" 1700000400
 if bash "$pin" --slug "$SLUG" --url "$A" --dir "$work/amb-c2" >/dev/null 2>"$work/err"; then
     fail 'an ambiguous tree resolved to one commit silently'
 fi
-grep -q 'ambiguous' "$work/err" && grep -q "$A1" "$work/err" && grep -q "$A2" "$work/err" \
-    || fail 'the ambiguity refusal does not list both commits'
+if grep -q 'ambiguous' "$work/err" && grep -q "$A1" "$work/err" && grep -q "$A2" "$work/err"; then
+    :
+else
+    fail 'the ambiguity refusal does not list both commits'
+fi
 [ "$(field commit "$(bash "$pin" --slug "$SLUG" --url "$A" --dir "$work/amb-c2" --commit "$A1" 2>/dev/null)")" = "$A1" ] \
     || fail 'an asserted commit did not settle the ambiguity'
 #    An uncommitted copy has no creation time: refused too.

@@ -11,7 +11,7 @@
 # so the lint cannot pass because the grep stopped matching.
 set -uo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-cd "$repo"
+cd "$repo" || exit 1
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
 

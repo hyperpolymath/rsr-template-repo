@@ -32,7 +32,7 @@ child_copy() {
 # defect DEST TESTFILE — 0 when running the test in DEST shows the signature.
 defect() {
     local out
-    out="$(cd "$1" && timeout 300 bash "$2" 2>&1 || true)"
+    out="$(if cd "$1"; then timeout 300 bash "$2" 2>&1 || true; fi)"
     grep -qE "can't read|No such file or directory" <<<"$out"
 }
 

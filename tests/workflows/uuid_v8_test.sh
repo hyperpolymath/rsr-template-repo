@@ -40,8 +40,11 @@ echo "PASS: uuid-v8.sh equals the standards profile C oracle with each of $teste
 # Negative controls: no SHA-256 tool, and a domain holding ":", are refusals.
 mkdir -p "$work/none"
 rc=0; out=$(PATH="$work/none" "$bash_bin" "$repo/scripts/uuid-v8.sh" d x 2>"$work/err") || rc=$?
-[ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'needs sha256sum, shasum or openssl' "$work/err" \
-    || fail "with no SHA-256 tool it exited $rc and printed '$out'"
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'needs sha256sum, shasum or openssl' "$work/err"; then
+    :
+else
+    fail "with no SHA-256 tool it exited $rc and printed '$out'"
+fi
 rc=0; out=$("$bash_bin" "$repo/scripts/uuid-v8.sh" 'a:b' x 2>/dev/null) || rc=$?
 if [ "$rc" -eq 2 ] && [ -z "$out" ]; then :; else fail "a domain with ':' exited $rc and printed '$out'"; fi
 echo "PASS: uuid-v8.sh refuses (exit 2) with no SHA-256 tool and with a ':' in the domain"
