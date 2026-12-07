@@ -37,16 +37,15 @@ TEMPLATE_CHECKS=$(awk '
 
 # The variables and callbacks the validator section consumes (REPO_ROOT,
 # VERBOSE, ERRORS, log_pass, log_error) are defined in the program that
-# uses them: this prelude runs in the same eval as the extracted section, so
-# the section is exercised exactly as validate-template.sh would run it.
+# uses them: the prelude and the extracted section run together as one bash
+# program, so the section is exercised exactly as validate-template.sh would
+# run it, and nothing is eval'd or sourced.
 template_check() (
   prelude="$(printf 'REPO_ROOT=%q\nVERBOSE=1\nERRORS=0\n' "$FIXTURE")"
   prelude+=$'\n'"log_pass() { printf 'PASS: %s\\n' \"\$*\"; }"
   prelude+=$'\n'"log_error() { printf 'ERROR: %s\\n' \"\$*\"; ERRORS=\$((ERRORS + 1)); }"
   # Execute the original array, resolver and loop, rather than a copy of them.
-  eval "$prelude"$'\n'"$TEMPLATE_CHECKS"
-  declare -p REQUIRED_WORKFLOWS >/dev/null
-  [ "$ERRORS" -eq 0 ]
+  exec bash -euo pipefail -c "$prelude"$'\n'"$TEMPLATE_CHECKS"$'\n''declare -p REQUIRED_WORKFLOWS >/dev/null'$'\n''[ "$ERRORS" -eq 0 ]'
 )
 
 workflow_check() {
