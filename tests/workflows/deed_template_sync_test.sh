@@ -26,13 +26,17 @@ deed tpl '(directory :id "a" :path "tpl_chora.deed"
 # the template itself was renamed (old -> tpl) between BASE and NEW.
 deed kid '(directory :id "a" :path "kid_chora.deed" :description "one long line")' > "$scratch/kid"
 bash "$T" "$scratch/kid" "$scratch/base" "$scratch/new" >/dev/null
-[ "$(cat "$scratch/kid")" = "$(deed kid '(directory :id "a" :path "kid_chora.deed"
-      :description "wrapped")')" ] && ok "unchanged clause takes the template fix" || bad "clause not updated: $(cat "$scratch/kid")"
+if [ "$(cat "$scratch/kid")" = "$(deed kid '(directory :id "a" :path "kid_chora.deed"
+      :description "wrapped")')" ]; then
+    ok "unchanged clause takes the template fix"
+else
+    bad "clause not updated: $(cat "$scratch/kid")"
+fi
 
 # 2. A second run is a no-op.
 before=$(sha256sum < "$scratch/kid")
 bash "$T" "$scratch/kid" "$scratch/base" "$scratch/new" >/dev/null
-[ "$(sha256sum < "$scratch/kid")" = "$before" ] && ok "second run changes nothing" || bad "second run changed the deed"
+if [ "$(sha256sum < "$scratch/kid")" = "$before" ]; then ok "second run changes nothing"; else bad "second run changed the deed"; fi
 
 # 3. A clause the child edited is left alone and the run fails.
 deed kid '(directory :id "a" :path "kid_chora.deed" :description "my own")' > "$scratch/own"
@@ -43,7 +47,7 @@ rc=0; bash "$T" "$scratch/own" "$scratch/base" "$scratch/new" 2>/dev/null >/dev/
 # 4. A deed without :canonical-name is a setup error (rc=2), not a merge conflict.
 printf '(repo-deed\n  (ply\n    (directory :id "a")))\n' > "$scratch/noname"
 rc=0; bash "$T" "$scratch/noname" "$scratch/base" "$scratch/new" 2>/dev/null >/dev/null || rc=$?
-[ "$rc" -eq 2 ] && ok "missing :canonical-name: rc=2" || bad "missing :canonical-name: rc=$rc"
+if [ "$rc" -eq 2 ]; then ok "missing :canonical-name: rc=2"; else bad "missing :canonical-name: rc=$rc"; fi
 
 [ "$fails" -eq 0 ] || { echo "$fails control(s) failed"; exit 1; }
 echo "all deed-template-sync controls hold"

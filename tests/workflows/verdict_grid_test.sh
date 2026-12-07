@@ -241,7 +241,7 @@ printf '%s\n' '{"findings": []}' > "$FX/hypatia-object.json"
 expect 1 "a Hypatia object (not an array) is rejected" -- lane validate --hypatia "$FX/hypatia-object.json"
 printf '%s\n' '[{"severity": "SEVERE"}]' > "$FX/hypatia-unknown.json"
 lane validate --hypatia "$FX/hypatia-unknown.json" >"$WORK/out" 2>&1
-[[ $? -eq 0 ]] && ok "an unknown severity word is a warning, not a failure" || bad "unknown severity must not fail the lane"
+if [[ $? -eq 0 ]]; then ok "an unknown severity word is a warning, not a failure"; else bad "unknown severity must not fail the lane"; fi
 contains "the warning names the unrecognised severity" "severe" "$WORK/out"
 
 expect 0 "a panic status envelope with status=ran validates" -- lane validate --panic "$FX/panic.json"
@@ -296,8 +296,11 @@ expect 0 "collect succeeds when the run and artifact exist" -- \
     --source static-analysis-gate.yml:static-analysis-findings
 jq -e '.[0].found == true and .[0].run_id == 42' "$out/collection.json" >/dev/null 2>&1 \
     && ok "collection.json records the run it read" || bad "collection.json must record found:true and the run id"
-[[ -f "$out/static-analysis-findings/static-analysis-findings.json" ]] \
-    && ok "the artifact lands in <out>/<artifact>/" || bad "the artifact was not downloaded into <out>/<artifact>/"
+if [[ -f "$out/static-analysis-findings/static-analysis-findings.json" ]]; then
+    ok "the artifact lands in <out>/<artifact>/"
+else
+    bad "the artifact was not downloaded into <out>/<artifact>/"
+fi
 contains "the download names the workflow" "--workflow static-analysis-gate.yml" "$FX/gh.log"
 contains "the source lookup filters PR events" "--event pull_request" "$FX/gh.log"
 cat > "$FX/runs-mixed.json" <<'JSON'
@@ -348,12 +351,15 @@ GH_RUNS_FILE="$FX/runs.json" GH_MISSING_ARTIFACT=hypatia-scan-findings GITHUB_OU
     lane collect --out "$out" --sha 0123456789abcdef0123456789abcdef01234567 \
     --source hypatia-scan.yml:hypatia-scan-findings \
     --source static-analysis-gate.yml:static-analysis-findings
-jq -e 'length == 2 and all(.[]; .run_id == 73)
-    and .[0].found == false and .[1].found == true and .[1].reason == null' "$out/collection.json" >/dev/null \
-    && ok "each source records its own outcome at the newest run" || bad "collection mixed up source outcomes or run order"
+if jq -e 'length == 2 and all(.[]; .run_id == 73)
+    and .[0].found == false and .[1].found == true and .[1].reason == null' "$out/collection.json" >/dev/null; then
+    ok "each source records its own outcome at the newest run"
+else
+    bad "collection mixed up source outcomes or run order"
+fi
 contains "collection queries the requested commit" "--commit 0123456789abcdef0123456789abcdef01234567" "$FX/gh.log"
 contains "only absent evidence is exposed to Actions" 'evidence_missing=hypatia-scan-findings (hypatia-scan.yml)' "$FX/outputs"
-[[ ! -e "$out/collection.jsonl" ]] && ok "the intermediate JSONL manifest is removed" || bad "collection leaked its intermediate manifest"
+if [[ ! -e "$out/collection.jsonl" ]]; then ok "the intermediate JSONL manifest is removed"; else bad "collection leaked its intermediate manifest"; fi
 
 echo "=== 2b. Only completed PR runs can supply evidence ==="
 cat > "$FX/runs-filtered.json" <<'JSON'
@@ -368,10 +374,12 @@ JSON
 GH_RUNS_FILE="$FX/runs-filtered.json" expect 0 "collection prefers the newest completed PR even when its scanner failed" -- \
     lane collect --out "$WORK/collect-filtered" --sha 0123456789abcdef0123456789abcdef01234567 \
     --source hypatia-scan.yml:hypatia-scan-findings
-jq -e '.[0].found == true and .[0].run_id == 71 and .[0].state == "completed/failure"
-    and .[0].reason == null' "$WORK/collect-filtered/collection.json" >/dev/null \
-    && ok "failed completed scans retain their findings instead of borrowing an older clean run" \
-    || bad "collection selected an incomplete, unrelated or older clean run"
+if jq -e '.[0].found == true and .[0].run_id == 71 and .[0].state == "completed/failure"
+    and .[0].reason == null' "$WORK/collect-filtered/collection.json" >/dev/null; then
+    ok "failed completed scans retain their findings instead of borrowing an older clean run"
+else
+    bad "collection selected an incomplete, unrelated or older clean run"
+fi
 contains "the artifact is downloaded from the authenticated run id" 'run download 71 ' "$FX/gh.log"
 not_contains "a running scan is never downloaded" 'run download 95 ' "$FX/gh.log"
 
@@ -387,9 +395,12 @@ for records in \
     GH_RUNS_FILE="$FX/runs-ineligible.json" expect 0 "ineligible or unreadable runs remain missing evidence: $records" -- \
         lane collect --out "$WORK/collect-ineligible" --sha 0123456789abcdef0123456789abcdef01234567 \
         --source hypatia-scan.yml:hypatia-scan-findings
-    jq -e '.[0].found == false and .[0].run_id == null and (.[0].reason | contains("no run of hypatia-scan.yml"))' \
-        "$WORK/collect-ineligible/collection.json" >/dev/null \
-        && ok "ineligible runs produce an explicit absence record" || bad "ineligible run was accepted as evidence"
+    if jq -e '.[0].found == false and .[0].run_id == null and (.[0].reason | contains("no run of hypatia-scan.yml"))' \
+        "$WORK/collect-ineligible/collection.json" >/dev/null; then
+        ok "ineligible runs produce an explicit absence record"
+    else
+        bad "ineligible run was accepted as evidence"
+    fi
     not_contains "ineligible runs never reach artifact download" 'run download' "$FX/gh.log"
 done
 
@@ -408,16 +419,31 @@ render_args=(render --out "$WORK/grid" --renderer-dir "$FX/renderer"
 printf '%s\n' "src/lib.rs" > "$WORK/changed.txt"
 : > "$FX/argv.log"
 STUB_ARGV_LOG="$FX/argv.log" expect 0 "render runs the verified renderer" -- lane "${render_args[@]}"
-grep -Fq -- "--hypatia" "$WORK/grid/argv.txt" && ok "the Hypatia evidence is passed to the renderer" \
-    || bad "the Hypatia evidence must be passed"
-grep -Fq -- "--report-backs" "$WORK/grid/argv.txt" && ok "the fleet report-backs are passed to the renderer" \
-    || bad "the report-backs must be passed"
-grep -Fq -- "--enrolment" "$WORK/grid/argv.txt" && ok "the enrolment manifest is passed to the renderer" \
-    || bad "the enrolment manifest must be passed"
-grep -Fq -- "--exclude-prefix" "$WORK/grid/argv.txt" && ok "declared scope exclusions are passed" \
-    || bad "scope exclusions must be passed"
-grep -Fq -- "--changed" "$WORK/grid/argv.txt" && ok "delta scope is passed when a base commit resolved" \
-    || bad "delta scope must be passed"
+if grep -Fq -- "--hypatia" "$WORK/grid/argv.txt"; then
+    ok "the Hypatia evidence is passed to the renderer"
+else
+    bad "the Hypatia evidence must be passed"
+fi
+if grep -Fq -- "--report-backs" "$WORK/grid/argv.txt"; then
+    ok "the fleet report-backs are passed to the renderer"
+else
+    bad "the report-backs must be passed"
+fi
+if grep -Fq -- "--enrolment" "$WORK/grid/argv.txt"; then
+    ok "the enrolment manifest is passed to the renderer"
+else
+    bad "the enrolment manifest must be passed"
+fi
+if grep -Fq -- "--exclude-prefix" "$WORK/grid/argv.txt"; then
+    ok "declared scope exclusions are passed"
+else
+    bad "scope exclusions must be passed"
+fi
+if grep -Fq -- "--changed" "$WORK/grid/argv.txt"; then
+    ok "delta scope is passed when a base commit resolved"
+else
+    bad "delta scope must be passed"
+fi
 printf '%s\n' '{"runs":[{"results":[]}]}' > "$FX/hypatia.sarif"
 : > "$FX/argv.log"
 STUB_ARGV_LOG="$FX/argv.log" expect 0 "render forwards the Hypatia SARIF" -- lane "${render_args[@]}" --hypatia-sarif "$FX/hypatia.sarif"
@@ -425,8 +451,11 @@ grep -Fxq -- "--hypatia-sarif" "$WORK/grid/argv.txt" && grep -Fxq -- "$FX/hypati
     && ok "the Hypatia SARIF reaches the renderer (the grid grades the row from it)" \
     || bad "the Hypatia SARIF must reach the renderer"
 
-grep -Fq -- "--panic-ref" "$WORK/grid/argv.txt" && ok "the tool commits are passed for the profile hash" \
-    || bad "tool commits must be passed"
+if grep -Fq -- "--panic-ref" "$WORK/grid/argv.txt"; then
+    ok "the tool commits are passed for the profile hash"
+else
+    bad "tool commits must be passed"
+fi
 
 # Empty and missing optional paths must not become renderer arguments. Quoted
 # paths and repeated scope exclusions must remain separate argument values.
@@ -442,8 +471,11 @@ expect 0 "render forwards a previous baseline and each non-empty exclusion intac
     --changed "$FX/absent.txt"
 printf '%s\n' --previous "$WORK/previous grid.md" --exclude-prefix 'generated files/' --exclude-prefix '9-archive/' > "$WORK/expected-optional-args"
 sed -n '/^--previous$/,$p' "$WORK/grid optional paths/argv.txt" > "$WORK/actual-optional-args"
-cmp -s "$WORK/expected-optional-args" "$WORK/actual-optional-args" \
-    && ok "baseline paths and repeated exclusions preserve argument boundaries" || bad "optional argument values changed"
+if cmp -s "$WORK/expected-optional-args" "$WORK/actual-optional-args"; then
+    ok "baseline paths and repeated exclusions preserve argument boundaries"
+else
+    bad "optional argument values changed"
+fi
 for flag in --hypatia --hypatia-sarif --panic --pons --enrolment --report-backs --changed; do
     if grep -Fxq -- "$flag" "$WORK/grid optional paths/argv.txt"; then
         bad "missing optional input $flag was forwarded"
@@ -458,8 +490,11 @@ GITHUB_OUTPUT="$FX/outputs" GITHUB_STEP_SUMMARY="$FX/summary" \
     expect 0 "render appends its state and report to Actions files" -- lane "${render_args[@]}"
 printf 'Earlier summary\n' > "$WORK/expected-summary"
 cat "$WORK/grid/report.md" >> "$WORK/expected-summary"
-cmp -s "$WORK/expected-summary" "$FX/summary" && ok "the summary preserves earlier steps and the complete report" \
-    || bad "the rendered report was not appended to the summary"
+if cmp -s "$WORK/expected-summary" "$FX/summary"; then
+    ok "the summary preserves earlier steps and the complete report"
+else
+    bad "the rendered report was not appended to the summary"
+fi
 contains "Actions receives the rendered state" 'state=yellow' "$FX/outputs"
 contains "Actions receives the shields badge as one output line" 'badge={"schemaVersion":1,"label":"Hypatia grid","message":"yellow","color":"yellow"}' "$FX/outputs"
 
@@ -481,7 +516,7 @@ mismatch=(render --out "$WORK/grid-mismatch" --renderer-dir "$FX/renderer"
 STUB_ARGV_LOG="$FX/argv.log" expect 0 "a digest mismatch still produces a report" -- lane "${mismatch[@]}"
 jq -e '.color == "orange"' "$WORK/grid-mismatch/badge.json" >/dev/null 2>&1 \
     && ok "a digest mismatch renders orange" || bad "a digest mismatch must render orange"
-[[ -s "$FX/argv.log" ]] && bad "an unverified renderer must NOT be executed" || ok "an unverified renderer is not executed"
+if [[ -s "$FX/argv.log" ]] && bad "an unverified renderer must NOT be executed"; then :; else ok "an unverified renderer is not executed"; fi
 
 # 4c. renderer exits 1
 STUB_MODE=fail expect 0 "a failing renderer produces a report" -- \
@@ -510,27 +545,39 @@ STUB_ARGV_LOG="$FX/argv.log" expect 0 "the library digest is checked independent
     lane render --out "$WORK/grid-badlib" --renderer-dir "$FX/renderer" \
     --renderer-sha256 "$RENDERER_SHA" --lib-sha256 "$(printf '0%.0s' {1..64})" \
     --sha 0123456789abcdef0123456789abcdef01234567 --repo example/template
-[[ ! -s "$FX/argv.log" ]] && ok "a corrupt library prevents renderer execution" || bad "a corrupt library was executed"
-jq -e '.state == "orange" and .identity.sha == "0123456789abcdef0123456789abcdef01234567"' "$WORK/grid-badlib/report.json" >/dev/null \
-    && ok "library verification failure retains the target commit in its fallback" || bad "library fallback lost state or identity"
+if [[ ! -s "$FX/argv.log" ]]; then ok "a corrupt library prevents renderer execution"; else bad "a corrupt library was executed"; fi
+if jq -e '.state == "orange" and .identity.sha == "0123456789abcdef0123456789abcdef01234567"' "$WORK/grid-badlib/report.json" >/dev/null; then
+    ok "library verification failure retains the target commit in its fallback"
+else
+    bad "library fallback lost state or identity"
+fi
 
 STUB_MODE=bad-report expect 0 "a successful renderer with an invalid report falls back to orange" -- \
     lane render --out "$WORK/grid-badreport" --renderer-dir "$FX/renderer" \
     --renderer-sha256 "$RENDERER_SHA" --lib-sha256 "$LIB_SHA" \
     --sha 0123456789abcdef0123456789abcdef01234567 --repo example/template
-jq -e '.state == "orange" and (.reason | contains("no readable report.json"))' "$WORK/grid-badreport/report.json" >/dev/null \
-    && ok "an invalid report cannot expose the renderer's successful badge" || bad "invalid renderer report did not produce an honest fallback"
+if jq -e '.state == "orange" and (.reason | contains("no readable report.json"))' "$WORK/grid-badreport/report.json" >/dev/null; then
+    ok "an invalid report cannot expose the renderer's successful badge"
+else
+    bad "invalid renderer report did not produce an honest fallback"
+fi
 
 # Reusing an output directory must replace all earlier successful artifacts,
 # including the Markdown report that a later comment step will publish.
 GITHUB_OUTPUT="$FX/fallback-outputs" expect 0 "an unavailable renderer replaces every stale successful output" -- \
     lane render --out "$WORK/grid" --renderer-dir "$WORK/no-renderer" \
     --sha fedcba9876543210fedcba9876543210fedcba98 --repo example/template
-jq -e '.schemaVersion == 1 and .message == "indeterminate" and .color == "orange"' "$WORK/grid/badge.json" >/dev/null \
-    && ok "the stale badge becomes indeterminate" || bad "a stale successful badge survived"
-jq -e '.state == "orange" and .identity.sha == "fedcba9876543210fedcba9876543210fedcba98"
-    and .reporters == [] and .sources == []' "$WORK/grid/report.json" >/dev/null \
-    && ok "the fallback report identifies this revision without stale evidence" || bad "fallback report retained old evidence"
+if jq -e '.schemaVersion == 1 and .message == "indeterminate" and .color == "orange"' "$WORK/grid/badge.json" >/dev/null; then
+    ok "the stale badge becomes indeterminate"
+else
+    bad "a stale successful badge survived"
+fi
+if jq -e '.state == "orange" and .identity.sha == "fedcba9876543210fedcba9876543210fedcba98"
+    and .reporters == [] and .sources == []' "$WORK/grid/report.json" >/dev/null; then
+    ok "the fallback report identifies this revision without stale evidence"
+else
+    bad "fallback report retained old evidence"
+fi
 contains "the replacement Markdown identifies the new revision" 'fedcba987654' "$WORK/grid/report.md"
 not_contains "the replacement Markdown discards the earlier renderer report" 'rendered by the stub' "$WORK/grid/report.md"
 contains "the fallback state is exported to Actions" 'state=orange' "$FX/fallback-outputs"
@@ -555,14 +602,14 @@ not_contains "a contributor comment is never patched" "-X PATCH repos/example/te
 
 : > "$FX/gh.log"
 expect 0 "a push run posts nothing" -- lane comment --report "$WORK/grid" --repo example/template
-[[ -s "$FX/gh.log" ]] && bad "a push run must not call the comment API" || ok "a push run makes no comment API call"
+if [[ -s "$FX/gh.log" ]] && bad "a push run must not call the comment API"; then :; else ok "a push run makes no comment API call"; fi
 
 contains "the posted body carries the lane marker" "verdict-grid:hypatia" "$WORK/grid/report.md"
 
 echo "=== 6. Reading the previous grid (delta column) ==="
 GH_MODE=none expect 0 "previous with no existing comment writes an empty file" -- \
     lane previous --repo example/template --pr 7 --out "$WORK/prev-none.md"
-[[ -s "$WORK/prev-none.md" ]] && bad "an absent previous grid must write nothing" || ok "an absent previous grid writes nothing"
+if [[ -s "$WORK/prev-none.md" ]] && bad "an absent previous grid must write nothing"; then :; else ok "an absent previous grid writes nothing"; fi
 
 GH_MODE=existing expect 0 "previous reads the marker comment's body" -- \
     lane previous --repo example/template --pr 7 --out "$WORK/prev.md"
@@ -570,11 +617,11 @@ contains "the previous body is what the renderer compares against" "old grid" "$
 
 GH_MODE=forged expect 0 "forged prior grid cannot become delta baseline" -- \
     lane previous --repo example/template --pr 7 --out "$WORK/prev-forged.md"
-[[ -s "$WORK/prev-forged.md" ]] && bad "forged prior grid must not be trusted" || ok "forged prior grid excluded"
+if [[ -s "$WORK/prev-forged.md" ]] && bad "forged prior grid must not be trusted"; then :; else ok "forged prior grid excluded"; fi
 
 expect 0 "previous without a pull request is a no-op" -- \
     lane previous --repo example/template --out "$WORK/prev-push.md"
-[[ -s "$WORK/prev-push.md" ]] && bad "a push run must not read a comment" || ok "a push run reads no comment"
+if [[ -s "$WORK/prev-push.md" ]] && bad "a push run must not read a comment"; then :; else ok "a push run reads no comment"; fi
 
 echo "=== 6b. Comment pagination, payloads and API failures ==="
 marker='<!-- verdict-grid:hypatia regenerated on every run -->'
@@ -594,8 +641,11 @@ not_contains "pagination does not add another comment" "-X POST" "$FX/gh.log"
 GH_COMMENTS_FILE="$FX/comments.json" expect 0 "previous uses the same authentic paginated baseline" -- \
     lane previous --repo example/template --pr 7 --out "$WORK/prev-paged.md"
 printf '%s\n' "$marker" 'latest grid' > "$WORK/expected-prev.md"
-cmp -s "$WORK/expected-prev.md" "$WORK/prev-paged.md" && ok "previous excludes forged and unrelated later comments" \
-    || bad "pagination chose the wrong baseline"
+if cmp -s "$WORK/expected-prev.md" "$WORK/prev-paged.md"; then
+    ok "previous excludes forged and unrelated later comments"
+else
+    bad "pagination chose the wrong baseline"
+fi
 
 mkdir -p "$WORK/report with spaces"
 printf '%s\n' 'A "quoted" finding at C:\source' '' 'second paragraph' > "$WORK/report with spaces/report.md"
@@ -603,8 +653,11 @@ GH_MODE=none expect 0 "a report without a marker is posted with its full body" -
     lane comment --report "$WORK/report with spaces" --pr 7 --repo example/template
 jq -r '.body' "$FX/comment-payload.json" > "$WORK/posted-body.md"
 { printf '%s\n' "$marker"; cat "$WORK/report with spaces/report.md"; } > "$WORK/expected-body.md"
-cmp -s "$WORK/expected-body.md" "$WORK/posted-body.md" && ok "JSON payload preserves quotes, backslashes, blank lines and one marker" \
-    || bad "comment payload altered report bytes"
+if cmp -s "$WORK/expected-body.md" "$WORK/posted-body.md"; then
+    ok "JSON payload preserves quotes, backslashes, blank lines and one marker"
+else
+    bad "comment payload altered report bytes"
+fi
 
 for mode in post-error patch-error; do
     : > "$FX/gh.log"
@@ -619,8 +672,8 @@ done
 : > "$FX/gh.log"
 expect 0 "dry-run prints a marked body without any API calls" -- \
     lane comment --report "$WORK/report with spaces" --pr 7 --repo example/template --dry-run
-[[ ! -s "$FX/gh.log" ]] && ok "dry-run leaves the comment API untouched" || bad "dry-run called the API"
-cmp -s "$WORK/expected-body.md" "$WORK/out" && ok "dry-run shows the exact proposed comment" || bad "dry-run body differs from publication"
+if [[ ! -s "$FX/gh.log" ]]; then ok "dry-run leaves the comment API untouched"; else bad "dry-run called the API"; fi
+if cmp -s "$WORK/expected-body.md" "$WORK/out"; then ok "dry-run shows the exact proposed comment"; else bad "dry-run body differs from publication"; fi
 
 echo "=== 7. Wiring: fork-governance owns the grid ==="
 WIRE_FAIL=0
@@ -634,48 +687,92 @@ wiring_checks() { # wiring_checks PR_WORKFLOW PUBLISHER_WORKFLOW [HYPATIA_WORKFL
     awk '/^  verdict:/ { inside = 1 }
          inside && /^  [a-z0-9-]+:$/ && $0 != "  verdict:" { exit }
          inside { print }' "$workflow" > "$verdict_block"
-    grep -Eq 'collect .*--source|--source ' "$workflow" && wire_ok "the PR verdict collects scanner evidence" \
-        || wire_bad "the PR verdict must collect scanner evidence"
-    grep -Fq "render --out" "$workflow" && wire_ok "the PR grid is rendered by the lane script" \
-        || wire_bad "the PR grid must be rendered by the lane script"
-    grep -Eq '^[[:space:]]+actions: read$' "$verdict_block" && wire_ok "the PR verdict has actions:read" \
-        || wire_bad "the PR verdict requires actions:read"
+    if grep -Eq 'collect .*--source|--source ' "$workflow" && wire_ok "the PR verdict collects scanner evidence"; then
+        :
+    else
+        wire_bad "the PR verdict must collect scanner evidence"
+    fi
+    if grep -Fq "render --out" "$workflow" && wire_ok "the PR grid is rendered by the lane script"; then
+        :
+    else
+        wire_bad "the PR grid must be rendered by the lane script"
+    fi
+    if grep -Eq '^[[:space:]]+actions: read$' "$verdict_block" && wire_ok "the PR verdict has actions:read"; then
+        :
+    else
+        wire_bad "the PR verdict requires actions:read"
+    fi
     if ! grep -Eq '^[[:space:]]+pull-requests: write$' "$verdict_block"; then
         wire_ok "PR-time renderer has no pull-request write token"
     else
         wire_bad "untrusted PR-time renderer must not have pull-requests:write"
     fi
-    grep -Fq 'name: verdict-grid' "$workflow" && wire_ok "the PR verdict artifact is uploaded" \
-        || wire_bad "the PR verdict artifact must be uploaded"
-    grep -Fq 'name: Publish verdict grid' "$publisher" && wire_ok "trusted publisher exists" \
-        || wire_bad "trusted publisher is missing"
-    grep -Fq 'workflow_run:' "$publisher" && wire_ok "trusted publisher reacts to producer completion" \
-        || wire_bad "trusted publisher must run on completed workflows"
-    grep -Fq 'verdict-grid-lane.sh comment' "$publisher" && wire_ok "trusted publisher owns comment publication" \
-        || wire_bad "only trusted publisher may write PR grid comments"
-    grep -Fq 'pull-requests: write' "$publisher" && wire_ok "publisher has comment permission" \
-        || wire_bad "publisher needs pull-requests:write"
-    grep -Fq -- '--event pull_request' "$publisher" && wire_ok "publisher refuses non-PR fleet artifacts" \
-        || wire_bad "publisher fleet evidence must come from a PR run"
-    grep -Fq 'if ! bash scripts/verdict-grid-lane.sh validate' "$publisher" && wire_ok "publisher handles malformed producer evidence" \
-        || wire_bad "invalid evidence must not leave a stale green comment"
-    grep -Fq '"message":"indeterminate"' "$publisher" && wire_ok "publisher emits an orange fallback" \
-        || wire_bad "publisher must surface invalid evidence as indeterminate"
-    grep -Fq 'args+=(--changed "$RUNNER_TEMP/changed-files.txt")' "$publisher" && wire_ok "publisher uses changed-file scope" \
-        || wire_bad "publisher must not claim a full-tree delta on unscoped evidence"
-    grep -Fq -- '--hypatia-sarif "$ev/hypatia-scan-findings/hypatia.sarif"' "$workflow" && wire_ok "the PR grid is given the Hypatia SARIF" \
-        || wire_bad "the PR grid must be given the Hypatia SARIF"
-    grep -Fq -- '--hypatia-sarif "$ev/hypatia-scan-findings/hypatia.sarif"' "$publisher" && wire_ok "publisher is given the Hypatia SARIF" \
-        || wire_bad "publisher must pass the Hypatia SARIF to the renderer"
+    if grep -Fq 'name: verdict-grid' "$workflow" && wire_ok "the PR verdict artifact is uploaded"; then
+        :
+    else
+        wire_bad "the PR verdict artifact must be uploaded"
+    fi
+    if grep -Fq 'name: Publish verdict grid' "$publisher" && wire_ok "trusted publisher exists"; then
+        :
+    else
+        wire_bad "trusted publisher is missing"
+    fi
+    if grep -Fq 'workflow_run:' "$publisher" && wire_ok "trusted publisher reacts to producer completion"; then
+        :
+    else
+        wire_bad "trusted publisher must run on completed workflows"
+    fi
+    if grep -Fq 'verdict-grid-lane.sh comment' "$publisher" && wire_ok "trusted publisher owns comment publication"; then
+        :
+    else
+        wire_bad "only trusted publisher may write PR grid comments"
+    fi
+    if grep -Fq 'pull-requests: write' "$publisher" && wire_ok "publisher has comment permission"; then
+        :
+    else
+        wire_bad "publisher needs pull-requests:write"
+    fi
+    if grep -Fq -- '--event pull_request' "$publisher" && wire_ok "publisher refuses non-PR fleet artifacts"; then
+        :
+    else
+        wire_bad "publisher fleet evidence must come from a PR run"
+    fi
+    if grep -Fq 'if ! bash scripts/verdict-grid-lane.sh validate' "$publisher" && wire_ok "publisher handles malformed producer evidence"; then
+        :
+    else
+        wire_bad "invalid evidence must not leave a stale green comment"
+    fi
+    if grep -Fq '"message":"indeterminate"' "$publisher" && wire_ok "publisher emits an orange fallback"; then
+        :
+    else
+        wire_bad "publisher must surface invalid evidence as indeterminate"
+    fi
+    if grep -Fq "args+=(--changed \"\$RUNNER_TEMP/changed-files.txt\")" "$publisher" && wire_ok "publisher uses changed-file scope"; then
+        :
+    else
+        wire_bad "publisher must not claim a full-tree delta on unscoped evidence"
+    fi
+    if grep -Fq -- "--hypatia-sarif \"\$ev/hypatia-scan-findings/hypatia.sarif\"" "$workflow" && wire_ok "the PR grid is given the Hypatia SARIF"; then
+        :
+    else
+        wire_bad "the PR grid must be given the Hypatia SARIF"
+    fi
+    if grep -Fq -- "--hypatia-sarif \"\$ev/hypatia-scan-findings/hypatia.sarif\"" "$publisher" && wire_ok "publisher is given the Hypatia SARIF"; then
+        :
+    else
+        wire_bad "publisher must pass the Hypatia SARIF to the renderer"
+    fi
     # Only the upload-artifact step's `path:` block counts: the later
     # `sarif_file: hypatia.sarif` (Code Scanning upload) must not satisfy this.
-    awk '/name: hypatia-scan-findings/ {f=1; next}
+    if awk '/name: hypatia-scan-findings/ {f=1; next}
          f && /^[[:space:]]+path:[[:space:]]*\|/ {p=1; next}
          p && /^[[:space:]]+[A-Za-z_-]+:/ {p=0; f=0}
          p && /^[[:space:]]+hypatia\.sarif[[:space:]]*$/ {found=1}
-         END {exit !found}' "$hypatia_wf" \
-        && wire_ok "the producer artifact carries hypatia.sarif" \
-        || wire_bad "hypatia-scan-findings must include hypatia.sarif"
+         END {exit !found}' "$hypatia_wf" && wire_ok "the producer artifact carries hypatia.sarif"; then
+        :
+    else
+        wire_bad "hypatia-scan-findings must include hypatia.sarif"
+    fi
     if grep -Fq 'verdict-grid-lane.sh comment' "$workflow"; then
         wire_bad "PR-time workflow must not publish comments"
     else

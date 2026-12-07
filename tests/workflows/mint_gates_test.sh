@@ -139,7 +139,7 @@ expect_fail "pin gate fails on a tag without a digest" pins --root "$C"
 printf 'FROM cgr.dev/chainguard/wolfi-base@sha256:%s\n' "$D64" > "$C/Containerfile"
 expect_pass "pin gate passes on a digest-pinned image" pins --root "$C"
 
-printf 'ARG BASE\nFROM ${BASE}\n' > "$C/Containerfile"
+printf "ARG BASE\\nFROM \${BASE}\\n" > "$C/Containerfile"
 expect_fail "pin gate fails when the pin lives in a build argument" pins --root "$C"
 
 printf 'FROM cgr.dev/chainguard/wolfi-base@sha256:deadbeef\n' > "$C/Containerfile"
@@ -184,10 +184,16 @@ FROM build AS test
 FROM cgr.dev/chainguard/static:latest
 OLD
 bash "$REPO_DIR/scripts/pin-container-digests.sh" --root "$RT" --base "$B64" --runtime "$R64" "$RT/Containerfile" >/dev/null 2>&1
-grep -qx 'FROM scratch' "$RT/Containerfile" && pass "pinner leaves FROM scratch alone" \
-    || bad "pinner rewrote FROM scratch"
-grep -qx 'FROM build AS test' "$RT/Containerfile" && pass "pinner leaves a stage reference alone" \
-    || bad "pinner rewrote a stage reference"
+if grep -qx 'FROM scratch' "$RT/Containerfile" && pass "pinner leaves FROM scratch alone"; then
+    :
+else
+    bad "pinner rewrote FROM scratch"
+fi
+if grep -qx 'FROM build AS test' "$RT/Containerfile" && pass "pinner leaves a stage reference alone"; then
+    :
+else
+    bad "pinner rewrote a stage reference"
+fi
 expect_pass "the pinned round-trip passes the pin gate" pins --root "$RT"
 
 echo ""

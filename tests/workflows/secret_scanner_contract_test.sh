@@ -181,8 +181,11 @@ else
             bad "mapped context '$ctx' has no job of that name in $wf"
         fi
     done < "$MAP"
-    [ "$mapped" -ge 3 ] && ok "$mapped required context(s) mapped" \
-        || bad "only $mapped context(s) mapped; all three scanner jobs should be"
+    if [ "$mapped" -ge 3 ]; then
+        ok "$mapped required context(s) mapped"
+    else
+        bad "only $mapped context(s) mapped; all three scanner jobs should be"
+    fi
 fi
 
 echo "=== 3. No workflow passes secrets: inherit ==="
@@ -211,7 +214,7 @@ mutate() { # mutate LABEL SED-EXPR
 mutate "a renamed scanner job" 's|    name: "scan / rust-secrets"|    name: "scan / rust-secrets-v2"|'
 mutate "a missing scanner job" '/^  rust-secrets:$/,/^  shell-secrets:$/{/^  shell-secrets:$/!d}'
 mutate "secrets: inherit added" 's|^    permissions:$|    secrets: inherit\n    permissions:|'
-mutate "a secrets.* read added" 's|^          set -euo pipefail$|          set -euo pipefail; echo "${{ secrets.TOKEN }}"|'
+mutate "a secrets.* read added" "s|^          set -euo pipefail\$|          set -euo pipefail; echo \"\${{ secrets.TOKEN }}\"|"
 mutate "a broader permission granted" 's|^permissions:$|permissions:\n  actions: read|'
 mutate "an unpinned action" 's|@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1|@v7.0.1|'
 mutate "push no longer targets the default branch" 's|^    branches: \[main\]$|    branches: [master]|'

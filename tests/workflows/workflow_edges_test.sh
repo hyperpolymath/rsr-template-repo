@@ -320,8 +320,8 @@ says "the conflicting call pin is identified" "conflicting literal pins"
 unset EDGES_REUSABLE_DIR
 
 echo "=== 12. Hypatia checkout refs participate in the one-tool pin contract ==="
-readonly PIN_REF='${{ env.PIN }}'
-readonly HYPATIA_REF_EXPR='${{ env.HYPATIA_SHA }}'
+readonly PIN_REF="\${{ env.PIN }}"
+readonly HYPATIA_REF_EXPR="\${{ env.HYPATIA_SHA }}"
 readonly WRONG_CONTAINER_PIN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 checkout_fixture() {
     local ref="$1" binding="${2:-}"
@@ -533,7 +533,7 @@ printf '        with:\n          repository: hyperpolymath/hypatia\n          re
 expect_rc 1 "duplicate checkout with maps are refused"
 fresh >/dev/null; checkout_fixture main
 expect_rc 1 "a floating Hypatia checkout ref is refused"
-fresh >/dev/null; checkout_fixture '${{ inputs.hypatia-ref }}'
+fresh >/dev/null; checkout_fixture "\${{ inputs.hypatia-ref }}"
 expect_rc 1 "an unresolved checkout expression is refused"
 fresh >/dev/null; checkout_fixture "$HSHA"
 sed -i 's|repository: hyperpolymath/hypatia|repository: \&repo hyperpolymath/hypatia|' "$WORK/repo/.github/workflows/oracle-pin-control.yml"

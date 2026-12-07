@@ -41,9 +41,9 @@ DEED
 # 1. set rewrites exactly one scalar and nothing else.
 d=$(fresh)
 bash "$W" set "$d" integrations/groove port 7421
-[ "$(bash "$R" "$d" integrations/groove port)" = 7421 ] && ok "set writes the scalar" || bad "set did not write :port"
-[ "$(bash "$R" "$d" status phase)" = active ] && ok "set leaves sibling clauses alone" || bad "set disturbed (status)"
-[ "$(bash "$R" "$d" integrations/groove health)" = /health ] && ok "set leaves sibling keys alone" || bad "set disturbed :health"
+if [ "$(bash "$R" "$d" integrations/groove port)" = 7421 ]; then ok "set writes the scalar"; else bad "set did not write :port"; fi
+if [ "$(bash "$R" "$d" status phase)" = active ]; then ok "set leaves sibling clauses alone"; else bad "set disturbed (status)"; fi
+if [ "$(bash "$R" "$d" integrations/groove health)" = /health ]; then ok "set leaves sibling keys alone"; else bad "set disturbed :health"; fi
 
 # 2. An absent clause or key exits 1 and leaves the deed byte-identical.
 d=$(fresh); before=$(sha256sum < "$d")
@@ -54,13 +54,13 @@ rc=0; bash "$W" set "$d" status nope '"x"' 2>/dev/null || rc=$?
 
 # 3. A value that is not a deed scalar literal is refused (usage error 2).
 rc=0; bash "$W" set "$d" status phase 'two words' 2>/dev/null || rc=$?
-[ "$rc" -eq 2 ] && ok "non-literal value refused" || bad "non-literal value accepted (rc=$rc)"
+if [ "$rc" -eq 2 ]; then ok "non-literal value refused"; else bad "non-literal value accepted (rc=$rc)"; fi
 
 # 4. replace swaps the clause together with its leading comment.
 d=$(fresh)
 printf '  (integrations\n    (groove :port 9))' | bash "$W" replace "$d" integrations -
-grep -q 'groove rationale' "$d" && bad "replace kept the old leading comment" || ok "replace drops the clause's leading comment"
-[ "$(bash "$R" "$d" integrations/groove port)" = 9 ] && ok "replace installs the new clause" || bad "replace did not install the clause"
+if grep -q 'groove rationale' "$d" && bad "replace kept the old leading comment"; then :; else ok "replace drops the clause's leading comment"; fi
+if [ "$(bash "$R" "$d" integrations/groove port)" = 9 ]; then ok "replace installs the new clause"; else bad "replace did not install the clause"; fi
 
 # 5. A write that would unbalance the form is refused and the deed kept.
 d=$(fresh); before=$(sha256sum < "$d")
@@ -70,7 +70,7 @@ rc=0; printf '  (status :phase "x"' | bash "$W" replace "$d" status - 2>/dev/nul
 # 6. append adds a last child that reads back.
 d=$(fresh)
 printf '  (provenance :template "rsr")' | bash "$W" append "$d" "" -
-[ "$(bash "$R" "$d" provenance template)" = rsr ] && ok "append adds a readable clause" || bad "append did not add (provenance)"
+if [ "$(bash "$R" "$d" provenance template)" = rsr ]; then ok "append adds a readable clause"; else bad "append did not add (provenance)"; fi
 
 if [ "$fails" -eq 0 ]; then
   echo "PASS: deed-clause.sh controls"

@@ -109,7 +109,7 @@ for owner in EXAMPLE-OWNER Example-Owner eXaMpLe-OwNeR; do
 done
 # Owner is passed as an argument to uuid-v8.sh, never interpolated into shell code.
 # These malformed logins deliberately probe that boundary without executing it.
-equal "$(derive "$fixture/shell" 'owner-$(exit 97)-`exit 98`' MintCheck.jl)" \
+equal "$(derive "$fixture/shell" "owner-\$(exit 97)-\`exit 98\`" MintCheck.jl)" \
   b665f02d-54bf-88c2-99cd-94a7963df9ea 'owner shell expressions remain literal data'
 equal "$(derive "$fixture/shell" example-owner MintCheck.jl)" "$expected" 're-mint is deterministic'
 equal "$(derive "$fixture/shell" example-owner MintCheck.jl '' julia-library 00000000-0000-8000-8000-000000000000)" \

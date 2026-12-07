@@ -41,6 +41,6 @@ rc=0; (cd "$Cdir" && bash "$repo/scripts/migrate-wellknown-to-www.sh" --date 200
     || { cat "$work/c.log" >&2; fail "a malformed --date was not refused before writing (exit $rc)"; }
 echo 'PASS: (-) a malformed --date is refused before anything moves'
 
-grep -q 'migrate-wellknown-to-www.sh --date "\$CURRENT_DATE"' "$repo/build/just/repo-init.just" \
+grep -q "migrate-wellknown-to-www.sh --date \"\\\$CURRENT_DATE\"" "$repo/build/just/repo-init.just" \
     || fail 'repo-init does not pass its mint date to the migration'
 echo 'PASS: repo-init passes its mint date'
