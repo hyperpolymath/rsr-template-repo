@@ -59,6 +59,13 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Changed
 
+* **`estate-rules.yml` is split so no job comes near its 30-minute limit (owner ruling 2026-12-07).**
+  One job ran about 23 of 30 minutes and was cancelled by the limit on slow runners (twice, always in
+  a late step). The three end-to-end mint steps (867 of about 1385 seconds) now run in `estate-rules-e2e`,
+  in parallel with `estate-rules-core` (every other step). The job id `estate-rules`, which the CI gate and
+  the required contexts name, is kept as a final job that needs both and fails if either did not succeed.
+  Every step is unchanged (same name, same command; the tool installs the mints need are repeated in the
+  new job). `tests/workflows/kyaml_ratchet_test.sh` now reads the steps of `estate-rules-core`.
 * **The template pins one Agda: 2.8.0.2 (owner ruling 2026-12-07).** The `agda` stage of `build/proofs/Containerfile` installs the official release binary (fixed URL, SHA-256-checked) instead of Ubuntu apt's 2.6.3; `proofs.yml` asserts `AGDA_WANT: 2.8.0.2`; `scripts/provision-agda-stdlib.sh` now requires exactly that Agda (`AGDA_VERSION_WANT`, replacing the `AGDA_MIN_VERSION` floor); the MANIFEST records the 2.8.0.2 recheck. Downstream repos pick it up through template-drift PRs.
 
 ==== Removed

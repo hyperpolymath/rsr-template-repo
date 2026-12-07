@@ -22,7 +22,15 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  estate-rules:
+  # Split 2026-12-07 (owner ruling, hub): this one job ran about 23 minutes of a
+  # 30-minute limit, and on slow runners it was cancelled by that limit (main
+  # push run 47605681570 attempt 1, PR #534 run 47837993404), always while in a
+  # late step. The three end-to-end mint steps are 867 of those ~1385 seconds,
+  # so they run in their own job, in parallel. Every step below is unchanged
+  # (same name, same command); only where it runs moved. The job id
+  # `estate-rules` is kept, as a final job that needs both halves, because the
+  # CI gate and the required status contexts name `estate-rules`.
+  estate-rules-core:
     runs-on: ubuntu-24.04
     # Measured 2026-11-10 over the last 30 runs: passing jobs took 10m50s to
     # 14m54s, and 10 jobs were killed at the old 15-minute limit while still
@@ -247,26 +255,6 @@ jobs:
       # so a replay on a later day names it the same.
       - name: Legacy .well-known quarantine is named by the mint date
         run: bash tests/workflows/migrate_wellknown_date_test.sh
-      # The first CI job to run a FULL mint: a Use-this-template child, checked
-      # for provenance, untouched fixtures and ignored files, the map and the
-      # closing advice. A fresh mint of main aborted on 2026-10-20 and nothing
-      # here noticed. uuidgen is util-linux; installed only if the image lacks it.
-      - name: Use-this-template mint end to end
-        run: |
-          command -v uuidgen >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q uuid-runtime; }
-          bash tests/e2e/use_template_mint_test.sh
-      # A repo made from a MINTED repo: its parent's mint is replayed, the
-      # template is minted with the new answers, and the parent's own work is
-      # carried by a three-way merge (Codex review of #251; owner ruling).
-      - name: Chain mint (a minted repo minted again) end to end
-        run: bash tests/e2e/chain_mint_test.sh
-      # The update half of the mint (docs/proposals/template-upgrade.adoc): a repo
-      # minted from an old template commit is upgraded three ways. Conflicts keep
-      # their markers, licence files and the deed's identity stay byte-identical
-      # (with a mutation check that the test can fail), the default is a dry run.
-      # Needs the template's history between the old commit and this one.
-      - name: Template upgrade (old mint to new, three-way) end to end
-        run: bash tests/e2e/upgrade_test.sh
       - name: Template staleness survey and pin inference (counts known in advance)
         run: bash tests/workflows/survey_staleness_test.sh
       # An archetype overlay once shipped its own actions.lock, which replaced
@@ -456,3 +444,94 @@ jobs:
       # hypatia-scan, main-estate-audit, rust-ci and secret-scanner.
       - name: Inline workflow gap fixes (behaviour + negative controls)
         run: bash tests/workflows/workflow_gap_fixes_test.sh
+  # The three end-to-end mints: a Use-this-template child, a minted repo minted
+  # again, and the old-to-new template upgrade. They need the same tools as the
+  # steps above (installed here by the same commands, pinned and checksum-verified).
+  estate-rules-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install asciidoctor
+        run: sudo gem install asciidoctor -v 2.0.26 --no-document
+      - name: Install verified Bun 1.4.2
+        run: |
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip \
+            --output "$RUNNER_TEMP/bun.zip"
+          echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
+      - name: Install verified Nickel 1.18.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/nickel-bin"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            https://github.com/nickel-lang/nickel/releases/download/1.18.0/nickel-x86_64-linux \
+            --output "$RUNNER_TEMP/nickel-bin/nickel"
+          echo "9cba4dd65ae9915ec61f73033aafcff307a377665a83fd8f530df086763318cb  $RUNNER_TEMP/nickel-bin/nickel" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/nickel-bin/nickel"
+          echo "$RUNNER_TEMP/nickel-bin" >> "$GITHUB_PATH"
+      - name: Install verified just 1.43.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/just-bin"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            https://github.com/casey/just/releases/download/1.43.0/just-1.43.0-x86_64-unknown-linux-musl.tar.gz \
+            --output "$RUNNER_TEMP/just.tgz"
+          echo "a1bc93654f31669fd964ea3011a5e5e9676b9b6f8adcd762606e5140632ea72d  $RUNNER_TEMP/just.tgz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/just.tgz" -C "$RUNNER_TEMP/just-bin" just
+          echo "$RUNNER_TEMP/just-bin" >> "$GITHUB_PATH"
+      - name: Install verified yq 4.53.3 and kyaml-format.sh (standards f0b3cd4)
+        run: |
+          mkdir -p "$RUNNER_TEMP/yq-bin"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64 \
+            --output "$RUNNER_TEMP/yq-bin/yq"
+          echo "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4  $RUNNER_TEMP/yq-bin/yq" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/yq-bin/yq"
+          echo "$RUNNER_TEMP/yq-bin" >> "$GITHUB_PATH"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/metadatastician/standards/f0b3cd4c464d33e1584f8528c17bce104555e256/scripts/kyaml-format.sh \
+            --output "$RUNNER_TEMP/kyaml-format.sh"
+          echo "5fddd58fc8cbd2b68766ef5b4b5ba39f299da3f27252ae6cdcff0a641bbaef18  $RUNNER_TEMP/kyaml-format.sh" | sha256sum --check --strict
+      # The first CI job to run a FULL mint: a Use-this-template child, checked
+      # for provenance, untouched fixtures and ignored files, the map and the
+      # closing advice. A fresh mint of main aborted on 2026-10-20 and nothing
+      # here noticed. uuidgen is util-linux; installed only if the image lacks it.
+      - name: Use-this-template mint end to end
+        run: |
+          command -v uuidgen >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q uuid-runtime; }
+          bash tests/e2e/use_template_mint_test.sh
+      # A repo made from a MINTED repo: its parent's mint is replayed, the
+      # template is minted with the new answers, and the parent's own work is
+      # carried by a three-way merge (Codex review of #251; owner ruling).
+      - name: Chain mint (a minted repo minted again) end to end
+        run: bash tests/e2e/chain_mint_test.sh
+      # The update half of the mint (docs/proposals/template-upgrade.adoc): a repo
+      # minted from an old template commit is upgraded three ways. Conflicts keep
+      # their markers, licence files and the deed's identity stay byte-identical
+      # (with a mutation check that the test can fail), the default is a dry run.
+      # Needs the template's history between the old commit and this one.
+      - name: Template upgrade (old mint to new, three-way) end to end
+        run: bash tests/e2e/upgrade_test.sh
+  # The context the CI gate and the rulesets require. It passes only if BOTH
+  # halves passed, and it runs when either failed, so a failure is reported
+  # under this name as it was when this was one job. `!cancelled()`, not
+  # `always()`: a cancelled run stays cancelled.
+  estate-rules:
+    needs: [estate-rules-core, estate-rules-e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every Estate Rules job passed
+        env:
+          CORE: ${{ needs.estate-rules-core.result }}
+          E2E: ${{ needs.estate-rules-e2e.result }}
+        run: |
+          echo "estate-rules-core: $CORE"
+          echo "estate-rules-e2e:  $E2E"
+          [ "$CORE" = success ] && [ "$E2E" = success ] \
+            || { echo "::error::an Estate Rules job did not succeed (core=$CORE, e2e=$E2E)"; exit 1; }
