@@ -66,8 +66,8 @@ check "another owner's .github.io name is a project repo" acme other.github.io "
 check "name merely containing the owner stays a project repo" acme acme-site "https://acme.github.io/acme-site/badges/k9.json"
 
 # The rule prints nothing when it does not apply, and a sed expression when it does.
-[[ -z "$(bash "$rule" acme widget)" ]] && ok "no expression for a project repo" || bad "an expression was printed for a project repo"
-[[ -n "$(bash "$rule" acme acme.github.io)" ]] && ok "an expression for the user-site name" || bad "no expression for the user-site name"
+if [[ -z "$(bash "$rule" acme widget)" ]]; then ok "no expression for a project repo"; else bad "an expression was printed for a project repo"; fi
+if [[ -n "$(bash "$rule" acme acme.github.io)" ]]; then ok "an expression for the user-site name"; else bad "no expression for the user-site name"; fi
 
 # Negative control: without the rule the user-site form is wrong, so the
 # assertions above are sensitive to it.

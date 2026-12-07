@@ -108,8 +108,11 @@ bash "$UP" --template "$T" --to "$TIP" --child "$A" > "$work/a.dry1" 2> "$work/a
 { [ "$rc" = 0 ] || [ "$rc" = 3 ]; } || { cat "$work/a.dry1.err" >&2; fail "A: dry run failed (exit $rc)"; }
 bash "$UP" --template "$T" --to "$TIP" --child "$A" > "$work/a.dry2" 2>/dev/null || true
 [ -z "$(g -C "$A" status --porcelain)" ] || fail "A: the dry run changed the work tree"
-[ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] && [ "$(g -C "$A" branch --list | sort)" = "$before_branches" ] \
-    || fail "A: the dry run moved HEAD or made a branch"
+if [ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] && [ "$(g -C "$A" branch --list | sort)" = "$before_branches" ]; then
+    :
+else
+    fail "A: the dry run moved HEAD or made a branch"
+fi
 cmp -s "$work/a.dry1" "$work/a.dry2" || fail "A: two dry runs gave different plans"
 grep -q '^FAST-FORWARD' "$work/a.dry1" || fail "A: the plan fast-forwards nothing across $(g -C "$T" rev-list --count "$OLD..$TIP") template commits"
 # an unedited child can have no conflict. It MAY have licence holds: where the
@@ -119,7 +122,11 @@ pass "A: dry run is the default, repeatable, and writes nothing ($(sed -n 's/^# 
 
 # no git identity (a CI runner has none): --apply must refuse BEFORE replaying or branching, and say why
 if env GIT_AUTHOR_NAME= GIT_COMMITTER_NAME= bash "$UP" --template "$T" --to "$TIP" --child "$A" --apply > "$work/a.noid" 2>&1; then fail "A: --apply committed with no git identity"; fi
-grep -q 'none is set' "$work/a.noid" && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ] && [ -z "$(g -C "$A" status --porcelain)" ] || { cat "$work/a.noid" >&2; fail "A: the identity refusal was not clean"; }
+if grep -q 'none is set' "$work/a.noid" && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ] && [ -z "$(g -C "$A" status --porcelain)" ]; then
+    :
+else
+    { cat "$work/a.noid" >&2; fail "A: the identity refusal was not clean"; }
+fi
 pass "A: --apply with no git identity is refused up front, names the cause, and writes nothing"
 # the rest of the test commits as a test identity (the child's own configuration is the tool's, not the test's)
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
@@ -145,9 +152,11 @@ unexplained="$(comm -13 "$work/a.held" "$work/a.drifted")"
 grep -q '^DRIFT' "$work/a.drift" || grep -q '^PASS' "$work/a.drift" || fail "A: the drift gate gave no verdict"
 pass "A: --apply: one commit on a new branch, pin recorded, no marker; against the NEW pin the only drift is on $(wc -l < "$work/a.drifted" | tr -d ' ') path(s), all held back by the plan ($(wc -l < "$work/a.held" | tr -d ' ') held)"
 bash "$UP" --rollback --child "$A" > /dev/null 2>&1 || fail "A: --rollback refused"
-[ "$(g -C "$A" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] \
-    && [ -z "$(g -C "$A" status --porcelain)" ] && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ] \
-    || fail "A: --rollback did not restore the branch, HEAD and an empty branch list"
+if [ "$(g -C "$A" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] && [ -z "$(g -C "$A" status --porcelain)" ] && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ]; then
+    :
+else
+    fail "A: --rollback did not restore the branch, HEAD and an empty branch list"
+fi
 pass "A: --rollback restores main at the same commit and deletes the upgrade branch"
 bash "$UP" --template "$T" --to "$OLD" --child "$A" 2>&1 | grep -q "already at" || fail "A: --to the pin itself should say it is already there"
 bash "$UP" --template "$T" --to "$(g -C "$T" rev-parse "$OLD~3")" --child "$A" > /dev/null 2>&1 && fail "A: a downgrade was accepted"
@@ -235,24 +244,29 @@ row MERGED "$X"; row CONFLICT "$Y"; row LICENCE-HELD "$Z"; row PROTECTED "$LIC";
 row MODIFY-DELETE "$D"; row DELETE "$D2"; row ADD scripts/zz-upgrade-fixture-new.sh
 row LICENCE-HELD "$W"; row OCCUPIED scripts/zz-occupied.sh; row ADD "$D2/inner.txt"
 ! grep -q "OWNER-NOTES" "$work/b.dry" || fail "B: the owner's own file appears in the plan"
-[ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ -z "$(g -C "$B" status --porcelain)" ] || fail "B: the dry run wrote to the child"
+if [ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ -z "$(g -C "$B" status --porcelain)" ]; then :; else fail "B: the dry run wrote to the child"; fi
 pass "B: dry run classifies MERGED, CONFLICT, LICENCE-HELD, PROTECTED (licence, licence text, status doc, receipt), MODIFY-DELETE, DELETE, ADD, and exits 3"
 
 bash "$UP" --template "$T" --to "$SYN" --child "$B" --apply > "$work/b.apply" 2> "$work/b.apply.err" && rc=0 || rc=$?
 [ "$rc" = 3 ] || { cat "$work/b.apply.err" >&2; fail "B: --apply with conflicts should exit 3, got $rc"; }
 [ "$(g -C "$B" rev-parse --abbrev-ref HEAD)" = "upgrade/rsr-${SYN:0:12}" ] || fail "B: not on the upgrade branch"
 # conflict: markers, both sides present, nothing chosen
-grep -q '^<<<<<<< repo$' "$B/$Y" && grep -q "the child's own, different, edit of line 5" "$B/$Y" \
-    && grep -q "synthetic template edit of line 5" "$B/$Y" && grep -q '^>>>>>>> template@' "$B/$Y" \
-    || fail "B: $Y is not written with both sides inside conflict markers"
+if grep -q '^<<<<<<< repo$' "$B/$Y" && grep -q "the child's own, different, edit of line 5" "$B/$Y" && grep -q "synthetic template edit of line 5" "$B/$Y" && grep -q '^>>>>>>> template@' "$B/$Y"; then
+    :
+else
+    fail "B: $Y is not written with both sides inside conflict markers"
+fi
 # merged: both edits, no marker
-grep -q "the child's own edit of line 30" "$B/$X" && grep -q "synthetic template edit of line 12" "$B/$X" \
-    && ! grep -q '^<<<<<<<' "$B/$X" || fail "B: $X did not merge both edits cleanly"
+if grep -q "the child's own edit of line 30" "$B/$X" && grep -q "synthetic template edit of line 12" "$B/$X" && ! grep -q '^<<<<<<<' "$B/$X"; then
+    :
+else
+    fail "B: $X did not merge both edits cleanly"
+fi
 # modify/delete: the child's edited file is kept as the child has it; unchanged one is gone; new one is there
 grep -q "the child's own edit of the file the template deletes" "$B/$D" || fail "B: the child's edited $D was not kept"
-[ ! -f "$B/$D2" ] && [ -f "$B/$D2/inner.txt" ] || fail "B: the file-to-directory transition did not land (delete the file first, then add the directory)"
+if [ ! -f "$B/$D2" ] && [ -f "$B/$D2/inner.txt" ]; then :; else fail "B: the file-to-directory transition did not land (delete the file first, then add the directory)"; fi
 [ -f "$B/scripts/zz-upgrade-fixture-new.sh" ] || fail "B: the new file was not added"
-grep -q "child-claim" "$B/$W" && ! grep -q -e "template-claim" -e '^<<<<<<<' "$B/$W" || fail "B: a conflicted licence claim was written (it must be held, file untouched)"
+if grep -q "child-claim" "$B/$W" && ! grep -q -e "template-claim" -e '^<<<<<<<' "$B/$W"; then :; else fail "B: a conflicted licence claim was written (it must be held, file untouched)"; fi
 [ "$(cat "$B/scripts/zz-occupied.sh")" = mine ] || fail "B: an ignored file occupying a path the template adds was overwritten"
 # THE NEGATIVE TEST: licence files, licence line, the deed's identity, owner content: bytes unchanged
 sums_after="$(sums)"
@@ -269,7 +283,7 @@ pass "B: --apply: markers hold both sides of the conflict, the far edit merged, 
 pass "NEGATIVE: LICENSE, a LICENSES/ file, an SPDX line and the chora deed's identity are byte-identical after the upgrade, though the template changed each and the child equalled the old mint there; owner content untouched"
 g -C "$B" log -1 --format=%B | grep -q "^RSR-Upgrade-Needs-Human: [1-9]" || fail "B: the commit does not say it needs a human"
 bash "$UP" --rollback --child "$B" >/dev/null 2>&1 || fail "B: --rollback refused"
-[ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ "$(sums)" = "$sums_before" ] || fail "B: --rollback did not restore the child"
+if [ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ "$(sums)" = "$sums_before" ]; then :; else fail "B: --rollback did not restore the child"; fi
 pass "B: --rollback restores the child exactly"
 
 # a dirty tree is refused for --apply, and nothing is written
@@ -284,6 +298,10 @@ sed -i 's/^\([[:space:]]*\)(paths$/\1(pathz/' "$NPD"
 bash "$repo/scripts/deed-field.sh" --has "$NPD" variant/paths && fail "the no-paths fixture still has (variant (paths))"
 g -C "$NP" commit -q -am "deed without (paths)"
 if bash "$UP" --template "$T" --to "$TIP" --child "$NP" > "$work/np.out" 2>&1; then fail "a deed without (variant (paths)) was upgraded"; fi
-grep -q "has no (variant (paths" "$work/np.out" && ! grep -q "replaying" "$work/np.out" || { cat "$work/np.out" >&2; fail "the missing-declaration refusal was not clean (it must come before any replay)"; }
+if grep -q "has no (variant (paths" "$work/np.out" && ! grep -q "replaying" "$work/np.out"; then
+    :
+else
+    { cat "$work/np.out" >&2; fail "the missing-declaration refusal was not clean (it must come before any replay)"; }
+fi
 pass "a deed with no (variant (paths)) is refused before any replay"
 echo "ALL PASS"

@@ -88,7 +88,7 @@ run_fix || fail "fixer failed on a resolvable stale lock"
 "$check" "$work/wf" > "$work/out" 2>&1 || fail "check-lock-sync.sh still red after the fix"
 grep -qF "'actions/upload-artifact@v2.0.0':" "$work/wf/actions.lock" || fail "new tag record missing"
 grep -qF "commit: 'sha1-$S2'" "$work/wf/actions.lock" || fail "new tag commit not recorded"
-rec=$("$AWK_T" -v k="    'actions/upload-artifact@v2.0.0':" '$0 == k { on = 1; next } /^    [^ ]/ { on = 0 } on { print }' "$work/wf/actions.lock")
+rec=$("$AWK_T" -v k="    'actions/upload-artifact@v2.0.0':" "\$0 == k { on = 1; next } /^    [^ ]/ { on = 0 } on { print }" "$work/wf/actions.lock")
 grep -qxF "        owner_id: 44036562" <<< "$rec" || fail "owner_id not reused into the v2.0.0 record"
 grep -qxF "        repo_id: 192625955" <<< "$rec" || fail "repo_id not reused into the v2.0.0 record"
 grep -qF "'actions/upload-artifact@v1.0.0':" "$work/wf/actions.lock" || fail "record still used by other.yml was dropped"
@@ -203,7 +203,7 @@ grep -qF "the repaired lock fails check-lock-sync.sh" "$work/out" || fail "stage
 grep -qF "nested external uses" "$work/out" && fail "refused by the nested probe, not by staging"
 grep -qF "DANGLING EDGES" "$work/out" || fail "staged checker output not surfaced"
 cmp -s "$work/before.lock" "$work/wf/actions.lock" || fail "lock changed"
-[ -z "$(ls "$work/wf" | grep -F 'actions.lock.tmp' || true)" ] || fail "temp file left behind"
+if compgen -G "$work/wf/*actions.lock.tmp*" >/dev/null; then fail "temp file left behind"; fi
 grep -q '^nested ' "$work/log" || fail "the nested probe did not run before staging"
 
 # 12. CodeRabbit #474: `{uses: x}` inside a QUOTED scalar is data, never an action

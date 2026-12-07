@@ -26,15 +26,15 @@ check() { # LABEL EXPECTED_RC DIR [STDERR_PATTERN]
     out="$(bash "$GATE" "$dir" 2>&1)" || rc=$?
     CHECKS=$((CHECKS + 1))
     if [[ "$rc" -ne "$want" ]]; then
-        FAILED=$((FAILED + 1)); echo "  FAIL  $label (want rc=$want, got rc=$rc)"; echo "$out" | sed 's/^/        /'
+        FAILED=$((FAILED + 1)); echo "  FAIL  $label (want rc=$want, got rc=$rc)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }"
     elif [[ -n "$pat" ]] && ! names_literally "$out" "$pat"; then
-        FAILED=$((FAILED + 1)); echo "  FAIL  $label (rc ok, output lacks: $pat)"; echo "$out" | sed 's/^/        /'
+        FAILED=$((FAILED + 1)); echo "  FAIL  $label (rc ok, output lacks: $pat)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }"
     else
         echo "  PASS  $label"
     fi
 }
 
-mk() { local d="$1"; rm -rf "$WORK/$d"; mkdir -p "$WORK/$d"; }
+mk() { local d="$1"; rm -rf "${WORK:?}/$d"; mkdir -p "$WORK/$d"; }
 
 # Positive: no docs/ directory at all.
 mk nodocs

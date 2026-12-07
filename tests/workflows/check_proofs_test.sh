@@ -59,12 +59,12 @@ fixture() {
 run() {
     local label="$1" want="$2" dir="$3" prover="$4" fakes="$5" pat="${6:-}" rc=0 out p
     p="$BASEBIN"; [ "$fakes" = yes ] && p="$FAKEBIN:$BASEBIN"
-    out="$(PATH="$p" bash "$dir/scripts/check-proofs.sh" $prover 2>&1)" || rc=$?
+    out="$(PATH="$p" bash "$dir/scripts/check-proofs.sh" "$prover" 2>&1)" || rc=$?
     CHECKS=$((CHECKS + 1))
     if [ "$rc" -ne "$want" ]; then
-        FAILED=$((FAILED + 1)); echo "  FAIL  $label (want rc=$want, got rc=$rc)"; sed 's/^/        /' <<<"$out" | tail -12
+        FAILED=$((FAILED + 1)); echo "  FAIL  $label (want rc=$want, got rc=$rc)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }" | tail -12
     elif [ -n "$pat" ] && ! grep -qF -- "$pat" <<<"$out"; then
-        FAILED=$((FAILED + 1)); echo "  FAIL  $label (rc ok, output lacks: $pat)"; sed 's/^/        /' <<<"$out" | tail -12
+        FAILED=$((FAILED + 1)); echo "  FAIL  $label (rc ok, output lacks: $pat)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }" | tail -12
     else
         echo "  PASS  $label"
     fi

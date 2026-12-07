@@ -61,6 +61,7 @@ coordination.k9.ncl        # repo-local session binding (template-mandated)
 .cicd-hygiene-allow        # code-hygiene gate allowlist; template scaffolds are seams, not debt
 .gitmessage             # git commit template; wired by .github/hooks/install.sh (git config commit.template)
 .mailmap                   # git reads .mailmap from the worktree root only
+.shellcheckrc              # one declared shellcheck config for the whole repo (external-sources, SCRIPTDIR); shellcheck reads it only from the script's directory or a parent
 mise.toml                  # the toolchain: every tool at "latest" (PROVISIONING-STANDARD §4)
 mise.lock                  # makes "latest" concrete: version + per-platform checksum; mise reads it beside mise.toml
 .proven.toml               # the proven umbrella gate reads its manifest (schema proven/manifest/v1) from the repo root only: categories, N/A reasons, bench targets

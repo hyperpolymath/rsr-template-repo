@@ -62,9 +62,11 @@ for file in src/example.jl test/runtests.jl test/cases/example.jl; do
   printf 'x = [1,    2]\n' > "$file"
   before=$(snapshot)
   if run_fmt; then fail "unformatted $file passed"; fi
-  grep -qF 'not formatted' "$fixture/format.log" \
-    && grep -qF "$file" "$fixture/format.log" \
-    || { cat "$fixture/format.log" >&2; fail "$file failed without a formatting diagnostic"; }
+  if grep -qF 'not formatted' "$fixture/format.log" && grep -qF "$file" "$fixture/format.log"; then
+      :
+  else
+      { cat "$fixture/format.log" >&2; fail "$file failed without a formatting diagnostic"; }
+  fi
   [ "$(snapshot)" = "$before" ] || fail "formatting check rewrote $file"
   echo "PASS: unformatted $file is rejected without rewriting any input"
 done

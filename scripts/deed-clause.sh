@@ -42,7 +42,7 @@ op="${1:-}"; deed="${2:-}"; path="${3-}"
 # usage — print the Usage block above to stderr and exit 2.
 usage() { sed -n '12,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 case "$op" in get|replace|append|set) ;; *) usage ;; esac
-[ -n "$deed" ] && [ -r "$deed" ] || { echo "deed-clause.sh: no readable deed: '$deed'" >&2; exit 2; }
+if [ -n "$deed" ] && [ -r "$deed" ]; then :; else { echo "deed-clause.sh: no readable deed: '$deed'" >&2; exit 2; }; fi
 key=""; value=""; text=""
 case "$op" in
   replace|append)
@@ -50,7 +50,7 @@ case "$op" in
     if [ "$src" = - ]; then text="$(cat)"; else text="$(cat "$src")"; fi ;;
   set)
     key="${4:-}"; value="${5-}"
-    [ -n "$key" ] && [ -n "$value" ] || usage
+    if [ -n "$key" ] && [ -n "$value" ]; then :; else usage; fi
     lit='^("([^"\\]|\\["\\nt])*"|#[tf]|-?[0-9]+|[A-Za-z][^ ()";]*)$'
     [[ "$value" =~ $lit ]] || { echo "deed-clause.sh: not a deed scalar literal: $value" >&2; exit 2; } ;;
 esac

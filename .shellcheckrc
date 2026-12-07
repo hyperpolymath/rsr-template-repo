@@ -1,0 +1,4 @@
+# Plain `shellcheck FILE` behaviour for the whole repo: follow `# shellcheck source=` directives
+# (they are real dependencies, not suppressions) relative to the sourcing script.
+external-sources=true
+source-path=SCRIPTDIR

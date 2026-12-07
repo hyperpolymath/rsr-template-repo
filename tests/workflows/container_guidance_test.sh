@@ -62,37 +62,37 @@ stale_lines() {
 
 zeros=0000000000000000000000000000000000000000000000000000000000000000
 low=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base:latest`.' > "$scratch/old.md"
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base`, pinned by digest (`@sha256:<digest>`).' > "$scratch/new.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base:latest\`." > "$scratch/old.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base\`, pinned by digest (\`@sha256:<digest>\`)." > "$scratch/new.md"
 [[ -n "$(stale_lines "$scratch/old.md")" ]] || fail 'control: the old wording was not flagged'
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base`.' > "$scratch/bare.md"
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base:2026.11.14`.' > "$scratch/ver.md"
-printf '%s\n' '- Runtime: `cgr.dev/chainguard/static:latest`.' > "$scratch/static.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base\`." > "$scratch/bare.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base:2026.11.14\`." > "$scratch/ver.md"
+printf '%s\n' "- Runtime: \`cgr.dev/chainguard/static:latest\`." > "$scratch/static.md"
 [[ -n "$(stale_lines "$scratch/bare.md")" ]] || fail 'control: a bare reference was not flagged'
 [[ -n "$(stale_lines "$scratch/ver.md")" ]] || fail 'control: a version-tagged reference was not flagged'
 [[ -n "$(stale_lines "$scratch/static.md")" ]] || fail 'control: a static:latest reference was not flagged'
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base:latest`; pin by digest with scripts/pin-container-digests.sh (sha256).' > "$scratch/mixed.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base:latest\`; pin by digest with scripts/pin-container-digests.sh (sha256)." > "$scratch/mixed.md"
 [[ -n "$(stale_lines "$scratch/mixed.md")" ]] || fail 'control: a floating tag beside digest wording was not flagged'
 printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base:latest@sha256:$zeros\`." > "$scratch/tagdigest.md"
 [[ -z "$(stale_lines "$scratch/tagdigest.md")" ]] || fail 'control: a tag plus digest was flagged'
 [[ -z "$(stale_lines "$scratch/new.md")" ]] || fail 'control: the new wording was flagged'
 # Malformed digests are refused: short, uppercase, empty.
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base@sha256:deadbeef`.' > "$scratch/short.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base@sha256:deadbeef\`." > "$scratch/short.md"
 printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base@sha256:${low^^}\`." > "$scratch/upper.md"
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base@sha256:`.' > "$scratch/empty.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base@sha256:\`." > "$scratch/empty.md"
 [[ -n "$(stale_lines "$scratch/short.md")" ]] || fail 'control: a short digest was not flagged'
 [[ -n "$(stale_lines "$scratch/upper.md")" ]] || fail 'control: an uppercase digest was not flagged'
 [[ -n "$(stale_lines "$scratch/empty.md")" ]] || fail 'control: an empty digest was not flagged'
 printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base@sha256:$low\`." > "$scratch/good.md"
 [[ -z "$(stale_lines "$scratch/good.md")" ]] || fail 'control: a well-formed digest was flagged'
 # Wrapped prose: the pinning words on the next line count; unrelated next lines do not.
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base`' '  pinned by digest.' > "$scratch/wrap.md"
-printf '%s\n' '- Base image: `cgr.dev/chainguard/wolfi-base`' '  is small.' > "$scratch/nowrap.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base\`" '  pinned by digest.' > "$scratch/wrap.md"
+printf '%s\n' "- Base image: \`cgr.dev/chainguard/wolfi-base\`" '  is small.' > "$scratch/nowrap.md"
 [[ -z "$(stale_lines "$scratch/wrap.md")" ]] || fail 'control: a wrapped digest requirement was flagged'
 [[ -n "$(stale_lines "$scratch/nowrap.md")" ]] || fail 'control: an unpinned bare reference with an unrelated next line was not flagged'
 # Examples to avoid: accepted only when the prohibition comes before the token.
-printf '%s\n' '- Do not use `cgr.dev/chainguard/wolfi-base:latest`; pin by digest.' > "$scratch/avoid.md"
-printf '%s\n' '- Use `cgr.dev/chainguard/wolfi-base:latest`, do not pin it.' > "$scratch/afterwards.md"
+printf '%s\n' "- Do not use \`cgr.dev/chainguard/wolfi-base:latest\`; pin by digest." > "$scratch/avoid.md"
+printf '%s\n' "- Use \`cgr.dev/chainguard/wolfi-base:latest\`, do not pin it." > "$scratch/afterwards.md"
 [[ -z "$(stale_lines "$scratch/avoid.md")" ]] || fail 'control: a prohibited example was flagged'
 [[ -n "$(stale_lines "$scratch/afterwards.md")" ]] || fail 'control: a prohibition after the token excused a floating reference'
 echo 'PASS: controls (old wording flagged, new wording accepted, 15 controls)'

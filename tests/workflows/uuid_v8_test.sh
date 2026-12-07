@@ -40,10 +40,13 @@ echo "PASS: uuid-v8.sh equals the standards profile C oracle with each of $teste
 # Negative controls: no SHA-256 tool, and a domain holding ":", are refusals.
 mkdir -p "$work/none"
 rc=0; out=$(PATH="$work/none" "$bash_bin" "$repo/scripts/uuid-v8.sh" d x 2>"$work/err") || rc=$?
-[ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'needs sha256sum, shasum or openssl' "$work/err" \
-    || fail "with no SHA-256 tool it exited $rc and printed '$out'"
+if [ "$rc" -eq 2 ] && [ -z "$out" ] && grep -q 'needs sha256sum, shasum or openssl' "$work/err"; then
+    :
+else
+    fail "with no SHA-256 tool it exited $rc and printed '$out'"
+fi
 rc=0; out=$("$bash_bin" "$repo/scripts/uuid-v8.sh" 'a:b' x 2>/dev/null) || rc=$?
-[ "$rc" -eq 2 ] && [ -z "$out" ] || fail "a domain with ':' exited $rc and printed '$out'"
+if [ "$rc" -eq 2 ] && [ -z "$out" ]; then :; else fail "a domain with ':' exited $rc and printed '$out'"; fi
 echo "PASS: uuid-v8.sh refuses (exit 2) with no SHA-256 tool and with a ':' in the domain"
 
 # deed-field.sh --uuid prints a #uuid body as written: no tool is consulted.
@@ -52,7 +55,7 @@ for t in bash awk sed grep tr cat dirname head basename; do ln -s "$(command -v 
 printf '(repo-deed\n  :repo-uuid #uuid"%s")\n' "${want[1]}" > "$d/x_chora.deed"
 got=$(PATH="$d/bin" "$bash_bin" "$repo/scripts/deed-field.sh" --uuid "$d/x_chora.deed" 2>"$work/err") \
     || { cat "$work/err" >&2; fail "deed-field.sh --uuid failed on a #uuid literal"; }
-[ "$got" = "${want[1]}" ] && [ ! -s "$work/err" ] || fail "deed-field.sh --uuid gave '$got' for a #uuid literal"
+if [ "$got" = "${want[1]}" ] && [ ! -s "$work/err" ]; then :; else fail "deed-field.sh --uuid gave '$got' for a #uuid literal"; fi
 echo "PASS: deed-field.sh --uuid prints a #uuid body as written, with no hashing tool"
 
 # An uppercase or v4 body is refused, never normalised.

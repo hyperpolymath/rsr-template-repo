@@ -131,8 +131,11 @@ repo_slug() {
       || die "cannot tell the repository owner (set GITHUB_REPOSITORY or CI_GATE_REPOSITORY to OWNER/REPO)" 2
     slug="$o/$n"
   fi
-  [[ "$slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && [[ "$slug" != *..* ]] \
-    || die "'$slug' is not an OWNER/REPO repository name" 2
+  if [[ "$slug" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] && [[ "$slug" != *..* ]]; then
+      :
+  else
+      die "'$slug' is not an OWNER/REPO repository name" 2
+  fi
   printf '%s\n' "$slug"
 }
 

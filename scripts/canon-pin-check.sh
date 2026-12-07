@@ -126,7 +126,7 @@ compare() {
       echo "::error::deed :${k} is not well-formed (got '${got}')" >&2; exit 2
     fi
     if [ "$want" = "$got" ]; then mark=":white_check_mark:"; else mark=":x:"; SAME=0; fi
-    printf '| `%s` | `%s` | `%s` | %s |\n' "$k" "${want:0:16}" "${got:0:16}" "$mark"
+    printf "| \`%s\` | \`%s\` | \`%s\` | %s |\\n" "$k" "${want:0:16}" "${got:0:16}" "$mark"
   done
 }
 
@@ -185,7 +185,7 @@ case "$MODE" in
     exit 1
     ;;
   pending)
-    [ "$#" -ge 4 ] && [ "$#" -le 5 ] || usage
+    if [ "$#" -ge 4 ] && [ "$#" -le 5 ]; then :; else usage; fi
     RELEASED_NOW="${5:-}"
     STATE="$4"
     [ -n "$PROPOSED" ] || { echo "::error::pending mode needs a :proposed-by in the clause" >&2; exit 2; }
