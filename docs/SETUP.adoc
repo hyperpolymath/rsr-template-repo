@@ -147,11 +147,27 @@ documentation-only. Both conditions must hold:
   finds no code marker (`Cargo.toml`, `package.json`, `build.zig`, `*.ipkg`, ...) or source file
   (`*.rs`, `*.js`, `*.mjs`, `*.cjs`, `*.py`, `*.sh`, `*.zig`, `*.idr`, `*.jl`, `*.ex`, `*.gleam`, `*.ml`, `*.hs`, `*.affine`,
   `*.adb`, `*.ads`). Detection alone is depth-limited, so a nested crate would otherwise slip through.
-  Shell, Python and CommonJS count as code: a documentation repository that carries scripts (its own
-  `scripts/`, `build/just/`, `tests/`, `.github/hooks/`, …) must declare them as workspaces or remove them.
-  The engine has no shell language, so such a workspace is wired by a praxis deed of its own
-  (`<workspace>/.machine_readable/descriptiles/provisioning_praxis.deed` with `:fmt-check`, `:lint` and `:test`
-  overrides, e.g. `bash -n`, `shellcheck`, the repository's tests); an unwired one fails, there is no exemption.
+  Shell, Python and CommonJS count as code (`*.sh`, `*.py`, `*.cjs`). Scripts a repository carries to
+  build, test and check itself are not product: they are declared as tooling (below), never exempted.
+
+==== Declared tooling (shell is tooling, not product)
+
+[source,lisp]
+----
+(tooling
+  (set :paths ("tests/**/*.sh" "scripts/**/*.sh") :check "shell")
+  (set :paths ("scripts/**/*.js") :check "js"))
+----
+
+`:check` is a closed enum: `"shell"` runs `bash -n` and `shellcheck` on every matched `*.sh`; `"js"` runs a
+`bun build --no-bundle` syntax check on every matched `*.js`, `*.mjs`, `*.cjs`. Anything else is a shape error
+and `quality` fails. The whole-tree scan for the docs-only claim excludes declared workspace paths and the
+files a tooling set matches, and nothing else, so a new script outside every set fails the claim and is named.
+The tooling gate runs on every `quality` (every archetype) and is never skipped: a failing check, a path that
+matches no file (stale), a file whose extension does not fit the set's `:check` (a `.rs` in a `"shell"` set),
+or a missing `shellcheck` fails. Tooling is read through the same pinned parser as every declaration, so a
+commented-out clause declares nothing. Globs use shell semantics, the same as plasma's rule: `*`, `?` and `[…]` never cross `/` and do not match a leading dot, and a `**` component matches zero or more directories, so `build/just/*.sh` does not cover `build/just/sub/x.sh` (write `build/just/**/*.sh`). `:paths` must be a non-empty list of relative globs without `..`, and `(tooling …)` may appear once; anything else is a shape error. `scripts/tooling-default.sh` prints the clause for the scripts a
+repository ships (only paths that match a file now); `--uncovered` lists the scripts it does not cover.
 
 Each exempted verb then prints `EXEMPT: '<verb>' N/A, repository declared
 documentation-only (:archetype "docs") and no code language detected`, and the
