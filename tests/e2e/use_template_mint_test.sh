@@ -289,10 +289,11 @@ printf '\n# my own tool pin\n' >> "$RM/mise.toml"
 printf '\nA README note of my own.\n' >> "$RM/README.adoc"
 rm_before=$(g -C "$RM" status --porcelain --untracked-files=all)
 if mint "$RM" "$work/roadmap.log"; then fail 'an edit to a file the mint regenerates was minted over'; fi
-grep -q 'the change would be discarded' "$work/roadmap.log" && grep -qx '         docs/status/ROADMAP.adoc' "$work/roadmap.log" \
-    && grep -qx '         mise.toml' "$work/roadmap.log" \
-    && ! grep -qx '         README.adoc' "$work/roadmap.log" && ! grep -qx '         CLAUDE.md' "$work/roadmap.log" \
-    || { tail -20 "$work/roadmap.log" >&2; fail 'the discarded edits were not refused by name (and only they)'; }
+if grep -q 'the change would be discarded' "$work/roadmap.log" && grep -qx '         docs/status/ROADMAP.adoc' "$work/roadmap.log" && grep -qx '         mise.toml' "$work/roadmap.log" && ! grep -qx '         README.adoc' "$work/roadmap.log" && ! grep -qx '         CLAUDE.md' "$work/roadmap.log"; then
+    :
+else
+    { tail -20 "$work/roadmap.log" >&2; fail 'the discarded edits were not refused by name (and only they)'; }
+fi
 [ "$(g -C "$RM" status --porcelain --untracked-files=all)" = "$rm_before" ] || fail 'the refused mint wrote to the tree'
 pass "(a-) an edit the mint would discard (a regenerated file) is refused by name before writing"
 # And a change gone from both results: an input the mint never copies (the
@@ -306,9 +307,11 @@ printf 'local\n' > "$LO/archetypes/premint-local.txt"
 printf '\nA usage note of my own.\n' >> "$LO/build/docs-seed/usage.adoc"
 lo_before=$(g -C "$LO" status --porcelain --untracked-files=all)
 if mint "$LO" "$work/lostinput.log"; then fail 'pre-mint changes the mint destroys were minted over'; fi
-grep -qx '         build/docs-seed/README.adoc' "$work/lostinput.log" && grep -qx '         archetypes/premint-local.txt' "$work/lostinput.log" \
-    && ! grep -qx '         build/docs-seed/usage.adoc' "$work/lostinput.log" \
-    || { tail -20 "$work/lostinput.log" >&2; fail 'the destroyed changes were not refused by name (and only they)'; }
+if grep -qx '         build/docs-seed/README.adoc' "$work/lostinput.log" && grep -qx '         archetypes/premint-local.txt' "$work/lostinput.log" && ! grep -qx '         build/docs-seed/usage.adoc' "$work/lostinput.log"; then
+    :
+else
+    { tail -20 "$work/lostinput.log" >&2; fail 'the destroyed changes were not refused by name (and only they)'; }
+fi
 [ "$(g -C "$LO" status --porcelain --untracked-files=all)" = "$lo_before" ] || fail 'the refused mint wrote to the tree'
 pass "(a-) a pre-mint change the mint would destroy without effect is refused by name before writing"
 # A pre-mint path holding byte 0x01 (the deed reader's record separator) or a
@@ -483,9 +486,11 @@ if grep -q 'already differ from the template tree' "$work/mint.log" && grep -q '
 else
     fail 'the mint did not name the pre-mint changes'
 fi
-bash "$C/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx docs/usage.adoc \
-    && grep -q 'A local usage note' "$C/docs/usage.adoc" \
-    || { grep -n ':diverged' "$DEED" >&2; fail 'a pre-mint edit to the docs seed was not declared where it lands'; }
+if bash "$C/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx docs/usage.adoc && grep -q 'A local usage note' "$C/docs/usage.adoc"; then
+    :
+else
+    { grep -n ':diverged' "$DEED" >&2; fail 'a pre-mint edit to the docs seed was not declared where it lands'; }
+fi
 if grep -q 'notes.mine-local' "$DEED"; then fail 'a file only a global excludesFile ignores was declared'; fi
 mv "$C/notes.mine-local" "$work/notes.mine-local"   # this test's own git does not ignore it
 g -C "$C" add -A
@@ -662,8 +667,11 @@ GLC="$work/gitlinkchild"; cp -a "$C" "$GLC"
 sed -i -E "s/(:template-commit \")[0-9a-f]{40}\"/\1${GL_COMMIT}\"/" "$GLC/mint-check_chora.deed"
 grep -q ":template-commit \"$GL_COMMIT\"" "$GLC/mint-check_chora.deed" || fail 'fixture: the gitlink pin was not written'
 rc=0; (cd "$GLC" && RSR_MINT_TOOL_CACHE="$work/tools" bash scripts/check-mint-drift.sh "$T") > "$work/gldrift.log" 2>&1 || rc=$?
-[ "$rc" -eq 2 ] && grep -q 'carries a submodule' "$work/gldrift.log" && grep -q 'vendor/sub' "$work/gldrift.log" \
-    || { cat "$work/gldrift.log" >&2; fail "a template commit carrying a gitlink was not refused by name (exit $rc)"; }
+if [ "$rc" -eq 2 ] && grep -q 'carries a submodule' "$work/gldrift.log" && grep -q 'vendor/sub' "$work/gldrift.log"; then
+    :
+else
+    { cat "$work/gldrift.log" >&2; fail "a template commit carrying a gitlink was not refused by name (exit $rc)"; }
+fi
 pass "(d-) a template commit carrying a submodule is refused by name, not replayed inexactly"
 # …and the mint refuses such a tree itself, clean or not: its drift gate could
 # never pass (Codex review of #275).
@@ -703,8 +711,11 @@ g -C "$T" branch -q env-identity "$SL_COMMIT"
 SLC="$work/slugchild"
 rm -rf "$SLC"; mkdir -p "$SLC"
 materialize "$SL_COMMIT" "$SLC"
-[ -f "$SLC/SUPPORT.adoc" ] && ! g -C "$T" archive "$SL_COMMIT" | tar t | grep -qx SUPPORT.adoc \
-    || fail 'fixture: SUPPORT.adoc is not export-ignored in the second template commit'
+if [ -f "$SLC/SUPPORT.adoc" ] && ! g -C "$T" archive "$SL_COMMIT" | tar t | grep -qx SUPPORT.adoc; then
+    :
+else
+    fail 'fixture: SUPPORT.adoc is not export-ignored in the second template commit'
+fi
 # The same template tracks _build/forced.txt although _build/ is ignored, and
 # a symlink: "Use this template" copies both, so the replay must keep them
 # (Codex and CodeRabbit review of #277).

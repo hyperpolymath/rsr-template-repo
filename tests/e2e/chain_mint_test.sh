@@ -255,12 +255,12 @@ pass "(-) a parent commit that cannot be named stops the chain before it writes;
 # Nothing of the parent's identity or contacts survives (the Codex finding).
 # A file identical to the template's own copy is template text, not a leak
 # (this test and the recipe name these fixtures on purpose).
-leak=$(cd "$G" && git ls-files -co --exclude-standard | grep -vxF grand-check_chora.deed \
+leak=$(if cd "$G"; then git ls-files -co --exclude-standard | grep -vxF grand-check_chora.deed \
        | while IFS= read -r f; do
              [ -f "$f" ] || continue
              g -C "$T" show "$T_COMMIT:$f" 2>/dev/null | cmp -s -- - "$f" && continue
              grep -lIE 'elder-proj|Eldra Author|elder@example\.org|Elder tools' -- "$f"
-         done || true)
+         done || true; fi)
 [ -z "$leak" ] || { echo "$leak" >&2; fail 'the parent'"'"'s identity or contacts survive in the files above'; }
 grep -q 'Eldra Author\|elder@example.org' "$DEED" && fail 'the deed carries the parent'"'"'s author'
 grep -qF 'Grand tools' "$G/README.adoc" && grep -qF 'other@example.org' "$G/.github/SECURITY.adoc" 2>/dev/null \
@@ -277,41 +277,56 @@ grep -qx 'grand-check notes, see https://github.com/other-owner/grand-check' "$G
 [ ! -e "$G/docs/STATE-VISUALIZER.adoc" ] || fail 'the parent'"'"'s removal was not carried'
 [ ! -e "$G/tests/e2e/template_instantiation_test.sh" ] || fail 'the deletion of a verbatim-listed file was not carried'
 [ -f "$G/notes/local.txt" ] || fail 'uncommitted work in the checkout was not carried'
-bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths added | grep -qx notes/elder-proj-notes.md \
-    && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx README.adoc \
-    && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths removed | grep -qx docs/STATE-VISUALIZER.adoc \
-    || { grep -n ':added\|:removed\|:diverged' "$DEED" >&2; fail 'the carried work is not declared in (variant (paths))'; }
+if bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths added | grep -qx notes/elder-proj-notes.md && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx README.adoc && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths removed | grep -qx docs/STATE-VISUALIZER.adoc; then
+    :
+else
+    { grep -n ':added\|:removed\|:diverged' "$DEED" >&2; fail 'the carried work is not declared in (variant (paths))'; }
+fi
 bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths added | grep -qxF 'notes/R&D | "q".md' \
     || { grep -n ':added' "$DEED" >&2; fail 'a path with & | and quotes was not declared intact'; }
-[ -L "$G/SUPPORT.adoc" ] && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx SUPPORT.adoc \
-    || fail 'the type change (file to symlink) was not carried and declared'
+if [ -L "$G/SUPPORT.adoc" ] && bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths diverged | grep -qx SUPPORT.adoc; then
+    :
+else
+    fail 'the type change (file to symlink) was not carried and declared'
+fi
 added() { bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths added; }
-[ -f "$G/notes/back\\slash.txt" ] && [ -f "$G/-lead.txt" ] \
-    && added | grep -qxF 'notes/back\slash.txt' && added | grep -qxF -- '-lead.txt' \
-    || { grep -n ':added' "$DEED" >&2; fail 'a path holding a backslash or a leading dash was not carried and declared intact'; }
-[ -f "$G/archetypes/custom.txt" ] && added | grep -qx archetypes/custom.txt \
- && added | grep -qx _build/keep.txt && [ -n "$(g -C "$G" ls-files -- _build/keep.txt)" ] \
-    || fail 'a tracked file an ignore rule matches was not carried, tracked and declared'
+if [ -f "$G/notes/back\\slash.txt" ] && [ -f "$G/-lead.txt" ] && added | grep -qxF 'notes/back\slash.txt' && added | grep -qxF -- '-lead.txt'; then
+    :
+else
+    { grep -n ':added' "$DEED" >&2; fail 'a path holding a backslash or a leading dash was not carried and declared intact'; }
+fi
+if [ -f "$G/archetypes/custom.txt" ] && added | grep -qx archetypes/custom.txt && added | grep -qx _build/keep.txt && [ -n "$(g -C "$G" ls-files -- _build/keep.txt)" ]; then
+    :
+else
+    fail 'a tracked file an ignore rule matches was not carried, tracked and declared'
+fi
 [ "$(cat "$G/notes/extra-sonar.properties")" = "$(printf 'sonar.organization=other-owner\nsonar.projectKey=other-owner_grand-check')" ] \
     || { cat "$G/notes/extra-sonar.properties" >&2; fail 'a carried identity setting kept the parent'"'"'s owner'; }
 pass "the parent's edit, addition and removal are carried, renamed, and declared"
 pass "odd path bytes, an addition under a removed directory and a carried owner setting are handled"
-[ "$(cat "$G/generated-extra.txt" 2>/dev/null)" = extra ] && added | grep -qx generated-extra.txt \
-    || { grep -n ':added' "$DEED" >&2; fail 'a file written by a carried generator was not measured and declared'; }
+if [ "$(cat "$G/generated-extra.txt" 2>/dev/null)" = extra ] && added | grep -qx generated-extra.txt; then
+    :
+else
+    { grep -n ':added' "$DEED" >&2; fail 'a file written by a carried generator was not measured and declared'; }
+fi
 diverged() { bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths diverged; }
 removed() { bash "$G/scripts/deed-field.sh" --list "$DEED" variant/paths removed; }
-[ "$(cat "$G/docs/usage.adoc" 2>/dev/null)" = 'regenerated usage' ] && diverged | grep -qx docs/usage.adoc \
-    && ! removed | grep -qx docs/usage.adoc \
-    || { grep -n ':removed\|:diverged' "$DEED" >&2; fail 'a deleted file a carried generator recreated is not declared diverged'; }
+if [ "$(cat "$G/docs/usage.adoc" 2>/dev/null)" = 'regenerated usage' ] && diverged | grep -qx docs/usage.adoc && ! removed | grep -qx docs/usage.adoc; then
+    :
+else
+    { grep -n ':removed\|:diverged' "$DEED" >&2; fail 'a deleted file a carried generator recreated is not declared diverged'; }
+fi
 if grep -qF 'claude-md-data.json' "$DEED"; then fail 'the generator'"'"'s force-added intermediate data was declared'; fi
 if grep -qF 'to-become-dir.txt/secret' "$DEED" || g -C "$G" ls-files -co --exclude-standard | grep -qF 'to-become-dir.txt/secret'; then
     fail 'an ignored file inside a path that became a directory was carried'
 fi
 [ "$(cat "$G/notes/to-become-dir.txt/secret.txt")" = 'not for the chain' ] || fail 'the ignored file was changed'
 pass "a carried generator's output is declared; an ignored file is never read into the chain"
-[ "$(cat "$G/build/templates/identity.deed.in" 2>/dev/null)" = 'my own identity notes' ] \
-    && added | grep -qx build/templates/identity.deed.in \
-    || { grep -n ':added' "$DEED" >&2; fail 'a parent that added the identity template back was not chain-minted with it carried'; }
+if [ "$(cat "$G/build/templates/identity.deed.in" 2>/dev/null)" = 'my own identity notes' ] && added | grep -qx build/templates/identity.deed.in; then
+    :
+else
+    { grep -n ':added' "$DEED" >&2; fail 'a parent that added the identity template back was not chain-minted with it carried'; }
+fi
 pass "a minted parent carrying build/templates/identity.deed.in is still chain-minted"
 if [ ! -e "$G/gate-output.txt" ] && ! grep -q 'gate-output.txt' "$DEED"; then
     :
@@ -505,9 +520,11 @@ if mint "$G10" "$work/filter.log" grand-check other-owner "Other Author" other@e
     fail 'a chain mint went ahead with a smudge filter that fails'
 fi
 grep -q 'a filter failed' "$work/filter.log" || { tail -20 "$work/filter.log" >&2; fail 'the failing filter was not reported'; }
-[ "$(g -C "$G10" status --porcelain --untracked-files=all)" = "$g10_before" ] \
-    && [ "$(sha256sum < "$G10/README.adoc")" = "$g10_readme" ] && [ "$(cat "$G10/notes/elder.bad")" = 'elder-proj filtered note' ] \
-    || { g -C "$G10" status --porcelain >&2; fail 'the chain mint wrote part of the result before the filter failed'; }
+if [ "$(g -C "$G10" status --porcelain --untracked-files=all)" = "$g10_before" ] && [ "$(sha256sum < "$G10/README.adoc")" = "$g10_readme" ] && [ "$(cat "$G10/notes/elder.bad")" = 'elder-proj filtered note' ]; then
+    :
+else
+    { g -C "$G10" status --porcelain >&2; fail 'the chain mint wrote part of the result before the filter failed'; }
+fi
 pass "(-) a smudge filter that fails is found before anything is written"
 
 # ── A declaration that changes only in category ─────────────────────────────
@@ -528,10 +545,11 @@ use_template "$P7" HEAD "$G7" git@github.com:other-owner/grand-check.git
 mint "$G7" "$work/category.log" grand-check other-owner "Other Author" other@example.org "Grand tools" \
     || { tail -40 "$work/category.log" >&2; fail 'the category-only chain mint failed'; }
 D7="$G7/grand-check_chora.deed"
-[ "$(cat "$G7/.clinerules")" = 'regenerated rules' ] \
-    && bash "$G7/scripts/deed-field.sh" --list "$D7" variant/paths diverged | grep -qx .clinerules \
-    && ! bash "$G7/scripts/deed-field.sh" --list "$D7" variant/paths removed | grep -qx .clinerules \
-    || { grep -n ':removed\|:diverged' "$D7" >&2; fail 'a path whose category alone changed was declared by its first measure'; }
+if [ "$(cat "$G7/.clinerules")" = 'regenerated rules' ] && bash "$G7/scripts/deed-field.sh" --list "$D7" variant/paths diverged | grep -qx .clinerules && ! bash "$G7/scripts/deed-field.sh" --list "$D7" variant/paths removed | grep -qx .clinerules; then
+    :
+else
+    { grep -n ':removed\|:diverged' "$D7" >&2; fail 'a path whose category alone changed was declared by its first measure'; }
+fi
 g -C "$G7" add -A; g -C "$G7" commit -q -m "chain mint"
 (cd "$G7" && RSR_MINT_TOOL_CACHE="$work/tools" bash scripts/check-variant-drift.sh "$T") > "$work/catdrift.log" 2>&1 \
     || { cat "$work/catdrift.log" >&2; fail 'the drift gate is red after a category-only change'; }
@@ -615,8 +633,11 @@ JG="$work/jgrandchild"
 use_template "$JP" HEAD "$JG" git@github.com:other-owner/GrandPkg.jl.git
 mint "$JG" "$work/jchain.log" GrandPkg.jl other-owner "Other Author" other@example.org "Grand tools" julia-library GrandPkg \
     || { tail -40 "$work/jchain.log" >&2; fail 'the Julia chain mint failed'; }
-[ -f "$JG/src/GrandPkg.jl" ] && [ ! -e "$JG/src/ElderPkg.jl" ] && grep -qx 'answer() = 42' "$JG/src/GrandPkg.jl" \
-    || { ls "$JG/src" >&2; fail 'the entry-point edit was not carried across the rename'; }
+if [ -f "$JG/src/GrandPkg.jl" ] && [ ! -e "$JG/src/ElderPkg.jl" ] && grep -qx 'answer() = 42' "$JG/src/GrandPkg.jl"; then
+    :
+else
+    { ls "$JG/src" >&2; fail 'the entry-point edit was not carried across the rename'; }
+fi
 JDEED="$JG/GrandPkg.jl_chora.deed"
 bash "$JG/scripts/deed-field.sh" --list "$JDEED" variant/paths diverged | grep -qx src/GrandPkg.jl \
     || { grep -n ':added\|:removed\|:diverged' "$JDEED" >&2; fail 'the renamed entry point is not declared where it now lives'; }
@@ -650,9 +671,11 @@ for how in exclude gitignore; do
     else
         { tail -20 "$work/collide-$how.log" >&2; fail "the collision was not refused by name ($how)"; }
     fi
-    [ "$(cat "$JG2/src/GrandPkg.jl/notes.txt")" = mine ] \
-        && [ "$(g -C "$JG2" status --porcelain --untracked-files=all --ignored)" = "$jg2_before" ] \
-        && [ -f "$JG2/src/ElderPkg.jl" ] || fail "the refused chain mint wrote to the tree ($how)"
+    if [ "$(cat "$JG2/src/GrandPkg.jl/notes.txt")" = mine ] && [ "$(g -C "$JG2" status --porcelain --untracked-files=all --ignored)" = "$jg2_before" ] && [ -f "$JG2/src/ElderPkg.jl" ]; then
+        :
+    else
+        fail "the refused chain mint wrote to the tree ($how)"
+    fi
 done
 pass "(-) an ignored entry where the result writes is refused by name before anything is written (info/exclude and .gitignore)"
 # A parent that deleted its entry point: the deletion wins across the rename
@@ -723,8 +746,11 @@ MINT_GITCONFIG="[url \"file://$TN\"]
   insteadOf = https://template.invalid/rsr-template-repo.git
 " mint "$GR" "$work/renamed.log" grand-check other-owner "Other Author" other@example.org "Grand tools" \
     || { tail -40 "$work/renamed.log" >&2; fail 'a chain mint from a parent that renamed its deed, through a private-style URL, failed'; }
-[ -f "$GR/grand-check_chora.deed" ] && [ ! -e "$GR/elder-renamed_chora.deed" ] && [ ! -e "$GR/elder-proj_chora.deed" ] \
-    || { ls "$GR"/*_chora.deed >&2; fail 'the grandchild does not hold exactly its own deed'; }
+if [ -f "$GR/grand-check_chora.deed" ] && [ ! -e "$GR/elder-renamed_chora.deed" ] && [ ! -e "$GR/elder-proj_chora.deed" ]; then
+    :
+else
+    { ls "$GR"/*_chora.deed >&2; fail 'the grandchild does not hold exactly its own deed'; }
+fi
 g -C "$GR" add -A; g -C "$GR" commit -q -m "chain mint"
 (cd "$GR" && RSR_MINT_TOOL_CACHE="$work/tools" bash scripts/check-variant-drift.sh "$TN") > "$work/renameddrift.log" 2>&1 \
     || { cat "$work/renameddrift.log" >&2; fail 'the grandchild of a parent that renamed its deed has a red drift gate'; }

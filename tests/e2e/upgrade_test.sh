@@ -122,7 +122,11 @@ pass "A: dry run is the default, repeatable, and writes nothing ($(sed -n 's/^# 
 
 # no git identity (a CI runner has none): --apply must refuse BEFORE replaying or branching, and say why
 if env GIT_AUTHOR_NAME= GIT_COMMITTER_NAME= bash "$UP" --template "$T" --to "$TIP" --child "$A" --apply > "$work/a.noid" 2>&1; then fail "A: --apply committed with no git identity"; fi
-grep -q 'none is set' "$work/a.noid" && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ] && [ -z "$(g -C "$A" status --porcelain)" ] || { cat "$work/a.noid" >&2; fail "A: the identity refusal was not clean"; }
+if grep -q 'none is set' "$work/a.noid" && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ] && [ -z "$(g -C "$A" status --porcelain)" ]; then
+    :
+else
+    { cat "$work/a.noid" >&2; fail "A: the identity refusal was not clean"; }
+fi
 pass "A: --apply with no git identity is refused up front, names the cause, and writes nothing"
 # the rest of the test commits as a test identity (the child's own configuration is the tool's, not the test's)
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
@@ -148,9 +152,11 @@ unexplained="$(comm -13 "$work/a.held" "$work/a.drifted")"
 grep -q '^DRIFT' "$work/a.drift" || grep -q '^PASS' "$work/a.drift" || fail "A: the drift gate gave no verdict"
 pass "A: --apply: one commit on a new branch, pin recorded, no marker; against the NEW pin the only drift is on $(wc -l < "$work/a.drifted" | tr -d ' ') path(s), all held back by the plan ($(wc -l < "$work/a.held" | tr -d ' ') held)"
 bash "$UP" --rollback --child "$A" > /dev/null 2>&1 || fail "A: --rollback refused"
-[ "$(g -C "$A" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] \
-    && [ -z "$(g -C "$A" status --porcelain)" ] && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ] \
-    || fail "A: --rollback did not restore the branch, HEAD and an empty branch list"
+if [ "$(g -C "$A" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(g -C "$A" rev-parse HEAD)" = "$before_head" ] && [ -z "$(g -C "$A" status --porcelain)" ] && [ -z "$(g -C "$A" branch --list 'upgrade/*')" ]; then
+    :
+else
+    fail "A: --rollback did not restore the branch, HEAD and an empty branch list"
+fi
 pass "A: --rollback restores main at the same commit and deletes the upgrade branch"
 bash "$UP" --template "$T" --to "$OLD" --child "$A" 2>&1 | grep -q "already at" || fail "A: --to the pin itself should say it is already there"
 bash "$UP" --template "$T" --to "$(g -C "$T" rev-parse "$OLD~3")" --child "$A" > /dev/null 2>&1 && fail "A: a downgrade was accepted"
@@ -245,12 +251,17 @@ bash "$UP" --template "$T" --to "$SYN" --child "$B" --apply > "$work/b.apply" 2>
 [ "$rc" = 3 ] || { cat "$work/b.apply.err" >&2; fail "B: --apply with conflicts should exit 3, got $rc"; }
 [ "$(g -C "$B" rev-parse --abbrev-ref HEAD)" = "upgrade/rsr-${SYN:0:12}" ] || fail "B: not on the upgrade branch"
 # conflict: markers, both sides present, nothing chosen
-grep -q '^<<<<<<< repo$' "$B/$Y" && grep -q "the child's own, different, edit of line 5" "$B/$Y" \
-    && grep -q "synthetic template edit of line 5" "$B/$Y" && grep -q '^>>>>>>> template@' "$B/$Y" \
-    || fail "B: $Y is not written with both sides inside conflict markers"
+if grep -q '^<<<<<<< repo$' "$B/$Y" && grep -q "the child's own, different, edit of line 5" "$B/$Y" && grep -q "synthetic template edit of line 5" "$B/$Y" && grep -q '^>>>>>>> template@' "$B/$Y"; then
+    :
+else
+    fail "B: $Y is not written with both sides inside conflict markers"
+fi
 # merged: both edits, no marker
-grep -q "the child's own edit of line 30" "$B/$X" && grep -q "synthetic template edit of line 12" "$B/$X" \
-    && ! grep -q '^<<<<<<<' "$B/$X" || fail "B: $X did not merge both edits cleanly"
+if grep -q "the child's own edit of line 30" "$B/$X" && grep -q "synthetic template edit of line 12" "$B/$X" && ! grep -q '^<<<<<<<' "$B/$X"; then
+    :
+else
+    fail "B: $X did not merge both edits cleanly"
+fi
 # modify/delete: the child's edited file is kept as the child has it; unchanged one is gone; new one is there
 grep -q "the child's own edit of the file the template deletes" "$B/$D" || fail "B: the child's edited $D was not kept"
 if [ ! -f "$B/$D2" ] && [ -f "$B/$D2/inner.txt" ]; then :; else fail "B: the file-to-directory transition did not land (delete the file first, then add the directory)"; fi

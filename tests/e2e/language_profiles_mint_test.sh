@@ -49,7 +49,6 @@ if [ "${1:-}" = "--keep" ]; then echo "keeping $WORK"; else trap 'rm -rf "$WORK"
 CHECKS=0; FAILED=0
 pass() { CHECKS=$((CHECKS+1)); printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
 bad()  { CHECKS=$((CHECKS+1)); FAILED=$((FAILED+1)); printf '  \033[31mFAIL\033[0m  %s\n' "$1"; }
-note() { printf '        %s\n' "$1"; }
 
 # The tokens repo-init can answer, read from the recipe (not copied).
 ANSWERS="$(bash "$REPO_DIR/scripts/check-mint-tokens.sh" --root "$REPO_DIR" 2>&1 >/dev/null || true)"
@@ -158,9 +157,12 @@ if grep -q '^name = "Demo Package"' "$J/Project.toml" 2>/dev/null && pass "Julia
 else
     bad "Julia: package name not rendered"
 fi
-[ -f "$J/src/Demo Package.jl" ] || [ -f "$J/src/DemoPackage.jl" ] || ls "$J/src"/*.jl >/dev/null 2>&1 \
-    && pass "Julia: module file named after the package" \
-    || bad "Julia: module file not renamed from PACKAGE.jl.in"
+if { [ -f "$J/src/Demo Package.jl" ] || [ -f "$J/src/DemoPackage.jl" ] || ls "$J/src"/*.jl >/dev/null 2>&1; } \
+    && pass "Julia: module file named after the package"; then
+    :
+else
+    bad "Julia: module file not renamed from PACKAGE.jl.in"
+fi
 if [ -e "$J/build/container" ] && bad "Julia: build/container/ survived prune.txt"; then
     :
 else
@@ -207,9 +209,11 @@ if [ -f "$R/Cargo.toml" ] && pass "Rust: Cargo.toml has its final name"; then
 else
     bad "Rust: Cargo.toml missing"
 fi
-[ -f "$R/src/main.rs" ] && [ -f "$R/src/lib.rs" ] && [ -f "$R/tests/cli.rs" ] \
-    && pass "Rust: sources rendered from the overlay's .in files" \
-    || bad "Rust: expected src/main.rs, src/lib.rs and tests/cli.rs"
+if [ -f "$R/src/main.rs" ] && [ -f "$R/src/lib.rs" ] && [ -f "$R/tests/cli.rs" ] && pass "Rust: sources rendered from the overlay's .in files"; then
+    :
+else
+    bad "Rust: expected src/main.rs, src/lib.rs and tests/cli.rs"
+fi
 if grep -q '^name = "demo-rust"' "$R/Cargo.toml" && pass "Rust: crate name is the repo slug"; then
     :
 else
