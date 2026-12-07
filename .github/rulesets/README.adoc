@@ -81,27 +81,31 @@ gh api "/repos/{owner}/{repo}/rulesets" --jq '.[] | "\(.id)\t\(.name)\t\(.enforc
 |===
 | Live ruleset | Enforcement | Target | Rules reported by the API
 
-| `Branch-Floor` (`27372839`) | active | branch | deletion, non-fast-forward, required signatures, pull request (0 approvals), `required_status_checks` with an *empty* context list
-| `Require-Linear-History` (`24258228`) | active | branch | `required_linear_history`
-| `Secret-Scan-Floor` (`24309812`) | active | branch | *none* — `rules: []`
-| `Immutable-Tags` (`22959911`) | active | tag | creation, deletion, non-fast-forward, update, required signatures
+| `Branch-Floor` (`28582123`) | active | branch | deletion, non-fast-forward, pull request
+| `CodeQL-Assessment` (`28582151`) | active | branch | deletion, non-fast-forward, code scanning, code quality
+| `Copilot-Review` (`28582169`) | disabled | branch | Copilot code review, non-fast-forward
+| `Ensure-Signed-Commits` (`28582340`) | active | branch | required signatures, non-fast-forward
+| `Expect-Test-and-Benches-Coverage` (`28582262`) | active | branch | non-fast-forward, code coverage
+| `Follow-Linear-History` (`28582421`) | active | branch | required linear history, non-fast-forward
+| `Immutable-Tags` (`28582197`) | active | tag | creation, deletion, non-fast-forward, update, required signatures, required linear history, `required_status_checks` (`CI/gate`)
+| `Production-Deployment` (`28582186`) | disabled | branch | deployments, Copilot review, code coverage, linear history, signatures, pull request, `required_status_checks` (`Analyze (actions)`, `Dependabot`, `sync`), code scanning, code quality
+| `Secret-Scanning` (`28582373`) | active | branch | `required_status_checks` (`scan / gitleaks`), non-fast-forward
 |===
 
 [IMPORTANT]
 ====
-Measured 2026-12-02. `Branch-Floor` (`27372839`) has been mounted since
-2026-11-16 (last changed 2026-11-29), so the 2026-11-08 notes below that say it
-is not mounted, and that nothing supplies `deletion` or `non_fast_forward`, are
-out of date. It carries one bypass actor, not zero.
+Measured 2026-12-07. The owner replaced every ruleset on 2026-12-02 (ids
+`28582123` to `28582421`); all have zero bypass actors. The rulesets named in
+the 2026-11-08 notes below (`Base`, `Require-Linear-History` `24258228`,
+`Secret-Scan-Floor` `24309812`, the earlier `Branch-Floor`) no longer exist, so
+those notes are history, not the live state.
 
-Its `required_status_checks` rule has an *empty* context list, and
-`GET /rules/branches/main` lists no required context. So `main` requires no
-status check at all, although `ci-gate.yml` posts `CI/gate` on every head
-(the estate's interim gate, which `hyperpolymath/mathesis` requires). An empty
-`required_status_checks` rule is a vacuous gate: it reads as protected and
-requires nothing. Adding `CI/gate` as the required context is an owner action
-on the live ruleset (owner ruling 2026-12-02). Until then this is a recorded
-departure, not the intended state.
+`main` now requires one status check, `scan / gitleaks`, which
+`secret-scanner.yml` produces on pull requests. `CI/gate`, which `ci-gate.yml`
+posts on every head, is required on tags only. Two active rules are data
+rules: `code_coverage` and `code_quality`. Per the note below on the 2026-10-02
+removal, nothing in this template produced a coverage report then; whether
+these two can be satisfied by a pull request has not been re-measured here.
 ====
 
 [IMPORTANT]
