@@ -440,7 +440,10 @@ echo ""
 log_info "Phase 8: Documentation requirements"
 echo ""
 
-check_file_exists "docs/developer/ABI-FFI-README.adoc" "ABI/FFI documentation"
+# The page documents the seam: a mint that pruned the seam removed it with the seam.
+if "$check_interface"; then
+    check_file_exists "docs/developer/ABI-FFI-README.adoc" "ABI/FFI documentation"
+fi
 # TOPOLOGY may live at root or under docs/architecture/, .md or .adoc
 if [ -f "$REPO_ROOT/TOPOLOGY.adoc" ] || [ -f "$REPO_ROOT/TOPOLOGY.md" ] || \
    [ -f "$REPO_ROOT/docs/architecture/TOPOLOGY.adoc" ] || [ -f "$REPO_ROOT/docs/architecture/TOPOLOGY.md" ]; then
