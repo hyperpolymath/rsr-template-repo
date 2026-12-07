@@ -1,0 +1,28 @@
+;; SPDX-License-Identifier: MPL-2.0
+;; SPDX-FileCopyrightText: {{CURRENT_YEAR}} {{AUTHOR}} ({{OWNER}}) <{{AUTHOR_EMAIL}}>
+;;
+;; provisioning_praxis.deed of the `scripts` workspace of a documentation-only repository
+;; (declared in the root's provisioning_praxis.deed). The engine has no language for a
+;; directory of single-file Rust helpers, so each verb is wired to a real command here:
+;; scripts/rust-helpers-check.sh. Its commands exit non-zero on any failure, and a verb
+;; with a command is reported as an override, never as N/A.
+;; Same rules as the root deed: one key per line, no double quote inside a value.
+(praxis-deed
+  :schema-version "1.0.0"
+  :canonical-name "{{PROJECT_NAME}}-provisioning-scripts"
+  :repo         "{{OWNER}}/{{REPO}}"
+  :archetype    "tool"
+  :languages    "rust"
+  :build        "bash rust-helpers-check.sh build"
+  :test         "bash rust-helpers-check.sh test"
+  :bench        ""
+  :lint         "bash rust-helpers-check.sh lint"
+  :fmt          ""
+  :fmt-check    "bash rust-helpers-check.sh fmt-check"
+  :run          ""
+  :deps         ""
+  :config       ""
+  :ports        ""
+  :system-deps  "rustc rustfmt clippy-driver"
+  :ai-say-it    ""
+  :opsm-note    "")

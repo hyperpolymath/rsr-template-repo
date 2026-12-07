@@ -114,9 +114,29 @@ is not a place to hide files that fail a gate.
   `println!` stub that no test can fail. Prunes `build/container/` for the same
   reason as `julia-library`: a CLI that publishes no image should not ship a
   `Containerfile`.
+- `docs` — a documentation-only repository (`just repo-init docs`; owner ruling
+  2026-12-07, prune at mint). Capability preset `docs-site`: the one archetype whose
+  name differs from its preset, because the name says what the repository *is* and
+  the preset is the canon's word for it. The prune removes what a repository with no
+  product code must not carry, so that its `:archetype "docs"` claim (below) can hold
+  on day one: the Zig/Idris2 interface seam, and the template's sample ABI proofs under
+  `verification/proofs/idris2/` with their MANIFEST rows (`archetypes/` goes at every
+  mint). Every removal is declared in the minted deed's `(variant (paths :removed))`, and
+  the proof records retire, rather than delete, the rows of the removed proofs
+  (`scripts/retire-removed-proof-rows.sh`). What stays is machinery the mint and the
+  gates run, so the overlay declares each part as a workspace of the minted
+  `provisioning_praxis.deed` and wires it to a real check, never N/A: `scripts/` (the
+  single-file Rust helpers `scripts/*.rs`: rustfmt, clippy, a build as
+  `scripts/rust-tool.sh` builds them, and a behaviour check of each, in
+  `scripts/rust-helpers-check.sh`) and `.machine_readable/coaptation/core` (the
+  Coaptation proof, `idris2 --check` through `scripts/check-proofs.sh idris2`, which
+  fails closed without idris2). `tests/e2e/docs_mint_test.sh` mints it for real, with a
+  control beside each assertion. Open: the shell the template carries outside
+  `scripts/` (tests, hooks, `build/just`) must be declared as tooling (the clause of
+  draft PR #542) before the whole-tree scan accepts the claim.
 
 Declared, content to follow (presets already reserved in the canon):
 `wordpress-plugin`, `zotero-plugin`, `userscript`, `rust-ffi-lib`,
-`rust-service`, `formal-proof-lib`, `docs-site`, `affinescript-app`, `canon`.
+`rust-service`, `formal-proof-lib`, `docs-site` (the `docs` archetype above carries this preset), `affinescript-app`, `canon`.
 Do not stub them empty — an archetype exists when its contract and overlay are
 real.

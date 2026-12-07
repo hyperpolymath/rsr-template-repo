@@ -55,7 +55,7 @@ verdict() {
 if ! msg="$(verdict "$DOC" "$LIST" sed)"; then echo "FAIL: $msg" >&2; exit 1; fi
 
 # Control 1: a brace token in prose is refused.
-{ cat "$DOC"; printf 'Converted from `%s` placeholders\n' '{{project}}'; } > "$TMP/token.adoc"
+{ cat "$DOC"; printf "Converted from \`%s\` placeholders\\n" '{{project}}'; } > "$TMP/token.adoc"
 if verdict "$TMP/token.adoc" "$LIST" sed >/dev/null 2>&1; then echo "FAIL: a brace token was accepted" >&2; exit 1; fi
 
 # Control 2: listing the file verbatim again is refused.

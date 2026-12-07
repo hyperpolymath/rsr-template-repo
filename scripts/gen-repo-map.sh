@@ -95,7 +95,7 @@ done < "$ALLOW"
 declared_only() {
     local d="$1" n
     n=$(repo_files "$d" | awk -F/ '{print $NF}' \
-        | grep -vxE 'README\.adoc|\.gitkeep' | wc -l)
+        | grep -cvxE 'README\.adoc|\.gitkeep' || true)
     [ "$n" -eq 0 ]
 }
 

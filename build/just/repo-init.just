@@ -871,14 +871,26 @@ repo-init archetype="":
             [ -n "$_pruned" ] && MINT_REMOVES+=("$_pruned")
         done < <(bash scripts/prune-archetype-modules.sh "archetypes/${ARCHETYPE}" .)
         # A pruned source tree no longer has modules to compile. Remove only
-        # its manifest rows. Missing sources elsewhere must still fail.
-        for removed in "${MINT_REMOVES[@]}"; do
-            [ "$removed" = src/interface/ ] || continue
-            proof_manifest=verification/proofs/idris2/MANIFEST
-            if [ -f "$proof_manifest" ]; then
-                awk -F '|' 'index($1 "/" $2, "src/interface/") != 1' "$proof_manifest" > "$proof_manifest.tmp"
-                mv "$proof_manifest.tmp" "$proof_manifest"
-            fi
+        # the manifest rows whose module the prune removed: a row's module is
+        # <source-root>/<module>, and it goes when that path is a removed path
+        # or lies under a removed directory. Missing sources elsewhere must
+        # still fail. (The docs archetype also removes the sample ABI proofs
+        # under verification/proofs/idris2/, not only src/interface/.)
+        proof_manifest=verification/proofs/idris2/MANIFEST
+        if [ -f "$proof_manifest" ]; then
+            printf '%s\n' "${MINT_REMOVES[@]}" | awk -F '|' '
+                NR == FNR { r = $0; sub(/\/+$/, "", r); if (r != "") R[++n] = r; next }
+                { p = $1 "/" $2; for (i = 1; i <= n; i++) if (p == R[i] || index(p, R[i] "/") == 1) next; print }
+            ' - "$proof_manifest" > "$proof_manifest.tmp"
+            mv "$proof_manifest.tmp" "$proof_manifest"
+        fi
+        # The proof records list those sample proofs as obligations. A row whose
+        # file the prune removed is retired, not left claiming a file that is gone
+        # (and not deleted, which would hide that the module existed).
+        for _proof_doc in docs/status/PROOF-NEEDS.adoc docs/status/PROOF-STATUS.adoc; do
+            [ -f "$_proof_doc" ] || continue
+            _retired="$(bash scripts/retire-removed-proof-rows.sh "$_proof_doc" "${MINT_REMOVES[@]}")"
+            [ "$_retired" = 0 ] || echo "  proofs:     retired ${_retired} row(s) of ${_proof_doc} (their files were removed at mint)"
         done
         echo "  pruned: archetypes/${ARCHETYPE}/prune.txt applied"
     fi
@@ -890,6 +902,27 @@ repo-init archetype="":
     if [ ! -d src/interface ]; then
         sed -i -e '/img\.shields\.io\/badge\/Idris-Inside-/d' \
                -e '/img\.shields\.io\/badge\/Zig-Zero--overhead-/d' README.adoc 2>/dev/null || true
+        # The same holds for the prose that claims or names the seam (README, agent
+        # instructions, PR template, comments). Removed by exact, listed sites; a stale
+        # site stops the mint (scripts/drop-pruned-seam-claims.sh).
+        # It also removes the pages that exist only to document the seam, and prints their
+        # paths: they are declared removed, as the seam itself is.
+        while IFS= read -r _seam_page; do
+            [ -n "$_seam_page" ] && MINT_REMOVES+=("$_seam_page")
+        done < <(bash scripts/drop-pruned-seam-claims.sh .)
+        # The energy/carbon manifest budgets functions sourced from the Zig FFI. Entries whose
+        # source is gone are dropped; with none left the manifest is invalid for the estate's
+        # own validator (it requires one), so it is removed and declared.
+        _eclex=.machine_readable/configs/eclexiaiser.toml
+        if [ -f "$_eclex" ]; then
+            _eclex_out="$(bash scripts/prune-eclexiaiser-sources.sh "$_eclex")"
+            if [ "$_eclex_out" = removed ]; then
+                MINT_REMOVES+=("$_eclex")
+                echo "  eclexiaiser: $_eclex named only removed sources; removed"
+            elif [ "$_eclex_out" = edited ]; then
+                echo "  eclexiaiser: dropped the functions whose source was removed from $_eclex"
+            fi
+        fi
     fi
 
     # Seed docs/ from the documentation seed, BEFORE substitution so the seed's

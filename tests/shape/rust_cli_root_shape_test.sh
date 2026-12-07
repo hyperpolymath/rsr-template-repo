@@ -49,12 +49,14 @@ mk_root() { # <dir>: every REQUIRED entry of the real allowlist, nothing else
 }
 
 T="$WORK/template"; mk_root "$T"
-bash "$CHECKER" "$T" | grep -q '^PASS:' || fail "template-shaped root (no Cargo files) did not pass"
+# Capture, then grep: `checker | grep -q` under pipefail fails when grep exits on the
+# first line and the checker is killed by SIGPIPE (status 141) while still writing.
+if out=$(bash "$CHECKER" "$T") && grep -q '^PASS:' <<<"$out"; then :; else fail "template-shaped root (no Cargo files) did not pass"; fi
 
 M="$WORK/mint"; mk_root "$M"
 printf '[package]\nname = "x"\nversion = "0.1.0"\n' > "$M/Cargo.toml"
 printf '# lock\n' > "$M/Cargo.lock"
-bash "$CHECKER" "$M" | grep -q '^PASS:' || fail "rust-cli-shaped root (Cargo.toml + Cargo.lock) did not pass"
+if out=$(bash "$CHECKER" "$M") && grep -q '^PASS:' <<<"$out"; then :; else fail "rust-cli-shaped root (Cargo.toml + Cargo.lock) did not pass"; fi
 
 # Firing: with the entries absent from the allowlist the same root is drift.
 grep -vE '^\?Cargo\.(toml|lock)' "$ALLOW" > "$M/.machine_readable/root-allow.txt"

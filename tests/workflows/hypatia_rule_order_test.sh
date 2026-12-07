@@ -424,10 +424,10 @@ says "container bindings preserve the duplicate scanner-pin diagnostic" "declare
 
 echo "=== 7. Setup errors ==="
 bash "$CHECK" "$WORK/nowhere" >"$WORK/out" 2>&1
-[ $? -eq 2 ] && ok "a missing repository directory is a setup error" || bad "missing repo must exit 2"
+if [ $? -eq 2 ]; then ok "a missing repository directory is a setup error"; else bad "missing repo must exit 2"; fi
 fresh; rm -f "$WORK/repo/.machine_readable/policies/hypatia-rule-order.json"
 bash "$CHECK" "$WORK/repo" >"$WORK/out" 2>&1
-[ $? -eq 2 ] && ok "a missing policy is a setup error" || bad "missing policy must exit 2"
+if [ $? -eq 2 ]; then ok "a missing policy is a setup error"; else bad "missing policy must exit 2"; fi
 
 echo "=== 8. Independent schema, ordering and field failures ==="
 # An empty exemption set is valid when there are no observed modules. The

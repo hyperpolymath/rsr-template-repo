@@ -142,7 +142,7 @@ if [ -s "$entries" ]; then
     if [ -n "$broader" ]; then
       fail "${module}/${type}:${path} is already covered by ${module}/${broader} — one of the two is dead code"
     fi
-  done < "$entries"
+  done < <(cat -- "$entries")
 fi
 
 # ── advisory: grouping ────────────────────────────────────────────────────

@@ -369,8 +369,8 @@ if command -v jq >/dev/null 2>&1; then
 
   # Validate shapes directly as units: every malformed shape must produce an
   # error list, while still allowing the documented minimum of three workloads.
-  assert_rc 0 'benchmark shape validation rejects malformed containers and workload fields' \
-    jq -n -e -L "$REPO_ROOT/scripts" 'include "bench-stats";
+  IFS= read -r -d '' _sq373 <<'__SQ__' || true
+include "bench-stats";
       {schema_version:1,suite:"proven-bench",results:[
         {name:"a",median_ns:1,iterations:5,checksum:true},
         {name:"b",median_ns:4,iterations:5,checksum:true},
@@ -380,9 +380,12 @@ if command -v jq >/dev/null 2>&1; then
          ($valid | .results[0].name = 1), ($valid | .results[0].median_ns = null),
          ($valid | .results[0].iterations = 0), ($valid | .results[0].iterations = -1),
          ($valid | .results[0].iterations = "5")] as $invalid
-      | ($valid | bench_errors == []) and all($invalid[]; bench_errors | length > 0)'
-  assert_rc 0 'baseline shape validation rejects invalid statistics and container types' \
-    jq -e -L "$REPO_ROOT/scripts" 'include "bench-stats";
+      | ($valid | bench_errors == []) and all($invalid[]; bench_errors | length > 0)
+__SQ__
+  assert_rc 0 'benchmark shape validation rejects malformed containers and workload fields' \
+    jq -n -e -L "$REPO_ROOT/scripts" "$_sq373"
+  IFS= read -r -d '' _sq385 <<'__SQ__' || true
+include "bench-stats";
       . as $valid
       | [null, [], ($valid | .kind = "other"), ($valid | .schema_version = 2),
          ($valid | .workloads = []), ($valid | del(.workloads.gamma)),
@@ -390,7 +393,10 @@ if command -v jq >/dev/null 2>&1; then
          ($valid | .workloads.alpha.mean_median_ns = "100"),
          ($valid | .workloads.alpha.mean_loo_ratio = -1),
          ($valid | .workloads.alpha.iterations = null)] as $invalid
-      | ($valid | baseline_errors == []) and all($invalid[]; baseline_errors | length > 0)' \
+      | ($valid | baseline_errors == []) and all($invalid[]; baseline_errors | length > 0)
+__SQ__
+  assert_rc 0 'baseline shape validation rejects invalid statistics and container types' \
+    jq -e -L "$REPO_ROOT/scripts" "$_sq385" \
       "$WORK/equal-baseline.json"
 
   # A changed workload set cannot be averaged into a baseline, even with

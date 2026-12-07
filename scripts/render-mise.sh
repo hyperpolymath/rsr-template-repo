@@ -78,7 +78,10 @@ LANGS="$(echo "$LANGS" | xargs)"
 # 'the toolchain for this repository (julia)' while installing the docs
 # toolchain, so a fixture that asked for julia got just/shellcheck/lychee.
 # shellcheck disable=SC2086
-TOOLS="$(lib mise-tools $LANGS | tr '\n' ' ' | xargs)"
+# words LIST: one word per line, blanks dropped (every consumer below is `sort | xargs`)
+words() { tr -s '[:space:]' '\n' <<<"$1" | sed '/^$/d'; }
+read -ra LANG_WORDS <<<"$LANGS"   # LANGS is one space-separated line (normalised above)
+TOOLS="$(lib mise-tools ${LANG_WORDS[@]+"${LANG_WORDS[@]}"} | tr '\n' ' ' | xargs)"
 if [ -z "$TOOLS" ]; then
     echo "render-mise: the engine returned no tools for languages '${LANGS}'" >&2
     exit 2
@@ -92,19 +95,19 @@ COPYRIGHT="$(grep '^# SPDX-FileCopyrightText:' "$ROOT/mise.toml" 2>/dev/null || 
 # minted before provision.just has no `toolchain-refresh`; pointing its readers
 # at a recipe that does not exist is a false statement.
 if grep -qsE '^toolchain-refresh:' "$TARGET/Justfile"; then
-    LOCK_NOTE='Specs are `latest`; mise.lock records the concrete version and
-# per-platform checksum of each. Refresh both with: just toolchain-refresh'
+    LOCK_NOTE="Specs are \`latest\`; mise.lock records the concrete version and
+# per-platform checksum of each. Refresh both with: just toolchain-refresh"
 else
-    LOCK_NOTE='Specs are `latest`; `lockfile = true` makes mise write mise.lock (the
-# concrete version and checksum of each) on `mise install`; commit it to pin them.'
+    LOCK_NOTE="Specs are \`latest\`; \`lockfile = true\` makes mise write mise.lock (the
+# concrete version and checksum of each) on \`mise install\`; commit it to pin them."
 fi
 
 # The header says `just doctor` agrees with the table only where the repository's
 # doctor is the provisioning one. A repo minted before provision.just has a doctor
 # that never reads mise.toml; telling its readers otherwise is a false statement.
 if grep -qsE '^doctor:[[:space:]]*provision::doctor' "$TARGET/Justfile"; then
-    DOCTOR_NOTE='so this file and `just doctor` cannot
-# disagree.'
+    DOCTOR_NOTE="so this file and \`just doctor\` cannot
+# disagree."
 else
     DOCTOR_NOTE='so this file and the provisioning checks cannot
 # disagree.'
@@ -126,8 +129,8 @@ else
     TABLE_REF="the RSR template's build/just/provision-lib.sh"
 fi
 if [ -f "$TARGET/scripts/check-mise-language.sh" ]; then
-    CHECK_NOTE='# `scripts/check-mise-language.sh` fails when a tool matches no detected
-# language, and when a detected language'"'"'s tool is missing.'
+    CHECK_NOTE="# \`scripts/check-mise-language.sh\` fails when a tool matches no detected
+# language, and when a detected language's tool is missing."
 else
     CHECK_NOTE='# Nothing in this repository checks the table: re-render it from the RSR template
 # rather than editing it.'
@@ -198,7 +201,7 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
             }' "$1"
     }
     HAVE="$(declare_tools "$ROOT/mise.toml" 2>/dev/null | sort -u | xargs)"
-    WANT="$(printf '%s\n' $TOOLS | sort -u | xargs)"
+    WANT="$(words "$TOOLS" | sort -u | xargs)"
     if [ "$HAVE" = "$WANT" ]; then
         echo "mise.toml declares exactly this tree's toolchain (${LANGS}) — ok"
         exit 0
@@ -225,8 +228,8 @@ fi
 printf '%s\n' "$NEW" > "$ROOT/mise.toml"
 echo "mise.toml rendered for: ${LANGS:-?}"
 echo "  tools: $(echo "$TOOLS" | xargs)"
-OLD_SORTED="$(printf '%s\n' $OLD_TOOLS | sort | xargs 2>/dev/null)"
-NEW_SORTED="$(printf '%s\n' $TOOLS | sort | xargs 2>/dev/null)"
+OLD_SORTED="$(words "$OLD_TOOLS" | sort | xargs 2>/dev/null)"
+NEW_SORTED="$(words "$TOOLS" | sort | xargs 2>/dev/null)"
 if [ -f "$ROOT/mise.lock" ] && [ "$OLD_SORTED" != "$NEW_SORTED" ]; then
     # Prune, do not delete. Each [[tools.X]] block in mise.lock is an independent,
     # checksummed pin, so the pins of tools that are STILL declared remain true
@@ -239,7 +242,7 @@ if [ -f "$ROOT/mise.lock" ] && [ "$OLD_SORTED" != "$NEW_SORTED" ]; then
     # "mise.lock does not pin: X") until `just toolchain-refresh` (needs mise and
     # the network; a mint is often offline) pins it. A visible gap, never silent.
     LOCK_TMP="$(mktemp)"
-    awk -v keep="$TOOLS" '
+    if awk -v keep="$TOOLS" '
         BEGIN { n = split(keep, a, " "); for (i = 1; i <= n; i++) k[a[i]] = 1; on = 1 }
         /^\[/ {
             h = $0
@@ -251,9 +254,11 @@ if [ -f "$ROOT/mise.lock" ] && [ "$OLD_SORTED" != "$NEW_SORTED" ]; then
             } else on = 1
         }
         on { print }
-    ' "$ROOT/mise.lock" > "$LOCK_TMP" && cat "$LOCK_TMP" > "$ROOT/mise.lock" || {
+    ' "$ROOT/mise.lock" > "$LOCK_TMP" && cat "$LOCK_TMP" > "$ROOT/mise.lock"; then
+        :
+    else
         echo "render-mise: could not prune mise.lock" >&2; rm -f "$LOCK_TMP"; exit 1
-    }
+    fi
     rm -f "$LOCK_TMP"
     echo "  mise.lock pruned to the tools this repository still declares; pins for"
     echo "  tools it no longer declares were dropped. Pin any newly declared tool with:"

@@ -73,7 +73,7 @@ pin_of() { CI_GATE_WORKFLOW="$1" bash "$script" pin; }
 echo "== pin extraction"
 caller "$work/ok.yml" "$SHA_A" "$SHA_A"
 out="$(pin_of "$work/ok.yml" 2>&1)"
-[ "$out" = "$SHA_A" ] && pass "both jobs name $SHA_A: extracted, the commented-out $SHA_B ignored" || bad "pin extraction gave '$out'"
+if [ "$out" = "$SHA_A" ] && pass "both jobs name $SHA_A: extracted, the commented-out $SHA_B ignored"; then :; else bad "pin extraction gave '$out'"; fi
 real="$(bash "$script" pin 2>&1)"
 want="$(grep -E "^[[:space:]]+uses:[[:space:]]+$SUITE/\.github/workflows/ci-gate\.yml@[0-9a-f]{40}" "$repo/.github/workflows/ci-gate.yml" | head -1 | sed -E 's/.*@([0-9a-f]{40}).*/\1/')"
 if [[ "$real" =~ ^[0-9a-f]{40}$ ]] && [ "$real" = "$want" ]; then pass "the real ci-gate.yml pin is $real"; else bad "real ci-gate.yml pin: got '$real', independent grep '$want'"; fi
@@ -124,18 +124,22 @@ run() { env CI_GATE_DEED="$deed" CI_GATE_PROFILE_FILE="$work/profile.json" bash 
 echo "== emit"
 expect_rc "emit writes the profile derived from the deed" 0 "$work/e1" bash "$script" emit --out "$work/build/ci-gate-profile/hyperpolymath/rsr-template-repo.json"
 emitted="$work/build/ci-gate-profile/hyperpolymath/rsr-template-repo.json"
-[ -f "$emitted" ] && pass "  the file is at the requested path, parent directories made" || bad "  no file at $emitted"
+if [ -f "$emitted" ] && pass "  the file is at the requested path, parent directories made"; then :; else bad "  no file at $emitted"; fi
 n_deed="$(grep -c '^    (check :job' "$deed")"
 n_json="$(jq '.checks | length' "$emitted" 2>/dev/null || echo -1)"
-[ "$n_deed" = "$n_json" ] && [ "$n_json" -gt 0 ] && pass "  $n_json checks in the file, as many as the deed's (check …) lines" || bad "  deed has $n_deed (check …), file has $n_json"
-jq -cS . "$emitted" | cmp -s - "$emitted" && pass "  the file is JCS (compact, sorted, one final newline)" || bad "  the file is not JCS"
+if [ "$n_deed" = "$n_json" ] && [ "$n_json" -gt 0 ] && pass "  $n_json checks in the file, as many as the deed's (check …) lines"; then
+    :
+else
+    bad "  deed has $n_deed (check …), file has $n_json"
+fi
+if jq -cS . "$emitted" | cmp -s - "$emitted" && pass "  the file is JCS (compact, sorted, one final newline)"; then :; else bad "  the file is not JCS"; fi
 has "$work/e1" "bash scripts/validate-ci-gate-profile.sh profiles/ci-gate/hyperpolymath/rsr-template-repo.json hyperpolymath/rsr-template-repo" "  the submission steps name the suite validator"
 has "$work/e1" "CI/gate FAILS CLOSED" "  the steps say CI/gate fails closed until the profile exists"
 expect_rc "emit with no --out" 2 "$work/e2" bash "$script" emit
 awk '$0 == "  (ci-gate" { skip = 1 } skip { if ($0 ~ /\)\)$/) skip = 0; next } { print }' "$deed" > "$work/noclause.deed"
 if grep -q '^  (ci-gate$' "$work/noclause.deed"; then bad "fixture: the clause was not removed"; else pass "fixture: a copy of the deed with no (ci-gate …) clause"; fi
 expect_rc "emit refuses a deed with no clause" 1 "$work/e3" env CI_GATE_DEED="$work/noclause.deed" bash "$script" emit --out "$work/never.json"
-[ ! -e "$work/never.json" ] && pass "  and writes nothing" || bad "  it wrote $work/never.json"
+if [ ! -e "$work/never.json" ] && pass "  and writes nothing"; then :; else bad "  it wrote $work/never.json"; fi
 
 echo "== drift (local profile, no fetch)"
 cp "$emitted" "$work/profile.json"

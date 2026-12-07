@@ -49,7 +49,6 @@ if [ "${1:-}" = "--keep" ]; then echo "keeping $WORK"; else trap 'rm -rf "$WORK"
 CHECKS=0; FAILED=0
 pass() { CHECKS=$((CHECKS+1)); printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
 bad()  { CHECKS=$((CHECKS+1)); FAILED=$((FAILED+1)); printf '  \033[31mFAIL\033[0m  %s\n' "$1"; }
-note() { printf '        %s\n' "$1"; }
 
 # The tokens repo-init can answer, read from the recipe (not copied).
 ANSWERS="$(bash "$REPO_DIR/scripts/check-mint-tokens.sh" --root "$REPO_DIR" 2>&1 >/dev/null || true)"
@@ -58,7 +57,7 @@ ANSWERS="$(sed -n 's/.*repo-init answers \([0-9]*\).*/\1/p' <<<"$(bash "$REPO_DI
 mapfile -t ANSWER_TOKENS < <(
     sed -n 's/.*repo-init answers.*//p' /dev/null
     # reuse the gate's own extraction by asking it to report, via the recipe
-    sed -n 's/.*s|\${LB}\([A-Z][A-Z0-9_]*\)\${RB}|.*/\1/p' "$REPO_DIR/build/just/repo-init.just"
+    sed -n "s/.*s|\\\${LB}\\([A-Z][A-Z0-9_]*\\)\\\${RB}|.*/\\1/p" "$REPO_DIR/build/just/repo-init.just"
     awk '/for tok in/ { c=1 } c { line=$0; gsub(/\$\{LB\}|\$\{RB\}|\\/, " ", line)
         n=split(line,w,/[^A-Z0-9_]+/); for(i=1;i<=n;i++) if (w[i] ~ /^[A-Z][A-Z0-9_]*$/ && length(w[i])>2) print w[i]
         if ($0 ~ /;[[:space:]]*do/) c=0 }' "$REPO_DIR/build/just/repo-init.just"
@@ -140,7 +139,7 @@ substitute() { # $1 dir, $2 repo slug
         case "$f" in
             *Justfile|*.just|*.png|*.jpg|*.gif) continue ;;
         esac
-        [ -f "$dir/$f" ] && sed -i "${args[@]}" "$dir/$f" 2>/dev/null || true
+        if [ -f "$dir/$f" ] && sed -i "${args[@]}" "$dir/$f" 2>/dev/null; then :; else true; fi
     done < <( cd "$dir" && find . -type f | sed 's|^\./||' )
 }
 
@@ -148,59 +147,98 @@ echo "── Julia scaffold ─────────────────�
 J="$WORK/DemoPackage.jl"
 make_tree "$J" "DemoPackage.jl" "julia-library"
 
-[ -f "$J/Project.toml" ] && pass "Julia: Project.toml has its final name" \
-    || bad "Julia: Project.toml missing (the .in rename did not run)"
-grep -q '^name = "Demo Package"' "$J/Project.toml" 2>/dev/null \
-    && pass "Julia: package name rendered from the archetype token" \
-    || bad "Julia: package name not rendered"
-[ -f "$J/src/Demo Package.jl" ] || [ -f "$J/src/DemoPackage.jl" ] || ls "$J/src"/*.jl >/dev/null 2>&1 \
-    && pass "Julia: module file named after the package" \
-    || bad "Julia: module file not renamed from PACKAGE.jl.in"
-[ -e "$J/build/container" ] && bad "Julia: build/container/ survived prune.txt" \
-    || pass "Julia: build/container/ pruned (no unpinnable Containerfile ships)"
-grep -q '^julia = "latest"' "$J/mise.toml" && pass "Julia: mise declares julia" \
-    || bad "Julia: mise does not declare julia"
+if [ -f "$J/Project.toml" ] && pass "Julia: Project.toml has its final name"; then
+    :
+else
+    bad "Julia: Project.toml missing (the .in rename did not run)"
+fi
+if grep -q '^name = "Demo Package"' "$J/Project.toml" 2>/dev/null && pass "Julia: package name rendered from the archetype token"; then
+    :
+else
+    bad "Julia: package name not rendered"
+fi
+if { [ -f "$J/src/Demo Package.jl" ] || [ -f "$J/src/DemoPackage.jl" ] || ls "$J/src"/*.jl >/dev/null 2>&1; } \
+    && pass "Julia: module file named after the package"; then
+    :
+else
+    bad "Julia: module file not renamed from PACKAGE.jl.in"
+fi
+if [ -e "$J/build/container" ] && bad "Julia: build/container/ survived prune.txt"; then
+    :
+else
+    pass "Julia: build/container/ pruned (no unpinnable Containerfile ships)"
+fi
+if grep -q '^julia = "latest"' "$J/mise.toml" && pass "Julia: mise declares julia"; then
+    :
+else
+    bad "Julia: mise does not declare julia"
+fi
 if grep -qE '^(python|node|npm|yarn|pip|black|ruff|go|java|cargo) =' "$J/mise.toml"; then
     bad "Julia: mise declares a banned or foreign tool"
 else
     pass "Julia: mise declares no banned or foreign tool"
 fi
-[ -f "$J/scripts/julia-quality.jl" ] && pass "Julia: quality verbs wired (scripts/julia-quality.jl)" \
-    || bad "Julia: quality script missing"
-[ -e "$J/src/interface" ] && bad "Julia: src/interface/ (Idris2/Zig seam) survived prune.txt" \
-    || pass "Julia: src/interface/ pruned — a Julia package needs no Idris2 or Zig"
+if [ -f "$J/scripts/julia-quality.jl" ] && pass "Julia: quality verbs wired (scripts/julia-quality.jl)"; then
+    :
+else
+    bad "Julia: quality script missing"
+fi
+if [ -e "$J/src/interface" ] && bad "Julia: src/interface/ (Idris2/Zig seam) survived prune.txt"; then
+    :
+else
+    pass "Julia: src/interface/ pruned — a Julia package needs no Idris2 or Zig"
+fi
 if grep -qE '^(idris2|zig) =' "$J/mise.toml"; then
     bad "Julia: mise installs a toolchain the preset never declared"
 else
     pass "Julia: mise installs only the detected language's toolchain"
 fi
-grep -q ':fmt-check' "$J/.machine_readable/descriptiles/provisioning_praxis.deed" \
-    && pass "Julia: fmt/fmt-check/lint overrides shipped in the provisioning deed" \
-    || bad "Julia: provisioning deed has no verb overrides"
+if grep -q ':fmt-check' "$J/.machine_readable/descriptiles/provisioning_praxis.deed" && pass "Julia: fmt/fmt-check/lint overrides shipped in the provisioning deed"; then
+    :
+else
+    bad "Julia: provisioning deed has no verb overrides"
+fi
 
 echo ""
 echo "── Rust scaffold ──────────────────────────────────────────"
 R="$WORK/demo-rust"
 make_tree "$R" "demo-rust" "rust-cli"
 
-[ -f "$R/Cargo.toml" ] && pass "Rust: Cargo.toml has its final name" \
-    || bad "Rust: Cargo.toml missing"
-[ -f "$R/src/main.rs" ] && [ -f "$R/src/lib.rs" ] && [ -f "$R/tests/cli.rs" ] \
-    && pass "Rust: sources rendered from the overlay's .in files" \
-    || bad "Rust: expected src/main.rs, src/lib.rs and tests/cli.rs"
-grep -q '^name = "demo-rust"' "$R/Cargo.toml" && pass "Rust: crate name is the repo slug" \
-    || bad "Rust: crate name not rendered"
-grep -q '^rust = "latest"' "$R/mise.toml" && pass "Rust: mise declares rust" \
-    || bad "Rust: mise does not declare rust"
+if [ -f "$R/Cargo.toml" ] && pass "Rust: Cargo.toml has its final name"; then
+    :
+else
+    bad "Rust: Cargo.toml missing"
+fi
+if [ -f "$R/src/main.rs" ] && [ -f "$R/src/lib.rs" ] && [ -f "$R/tests/cli.rs" ] && pass "Rust: sources rendered from the overlay's .in files"; then
+    :
+else
+    bad "Rust: expected src/main.rs, src/lib.rs and tests/cli.rs"
+fi
+if grep -q '^name = "demo-rust"' "$R/Cargo.toml" && pass "Rust: crate name is the repo slug"; then
+    :
+else
+    bad "Rust: crate name not rendered"
+fi
+if grep -q '^rust = "latest"' "$R/mise.toml" && pass "Rust: mise declares rust"; then
+    :
+else
+    bad "Rust: mise does not declare rust"
+fi
 if grep -qE '^(python|node|npm|yarn|pip|black|ruff|go|java) =' "$R/mise.toml"; then
     bad "Rust: mise declares a banned tool"
 else
     pass "Rust: mise declares no banned tool"
 fi
-[ -e "$R/build/container" ] && bad "Rust: build/container/ survived prune.txt" \
-    || pass "Rust: build/container/ pruned"
-[ -e "$R/src/interface" ] && bad "Rust: src/interface/ (Idris2/Zig seam) survived prune.txt" \
-    || pass "Rust: src/interface/ pruned — a Rust CLI needs no Idris2 or Zig"
+if [ -e "$R/build/container" ] && bad "Rust: build/container/ survived prune.txt"; then
+    :
+else
+    pass "Rust: build/container/ pruned"
+fi
+if [ -e "$R/src/interface" ] && bad "Rust: src/interface/ (Idris2/Zig seam) survived prune.txt"; then
+    :
+else
+    pass "Rust: src/interface/ pruned — a Rust CLI needs no Idris2 or Zig"
+fi
 if grep -qE '^(idris2|zig) =' "$R/mise.toml"; then
     bad "Rust: mise installs a toolchain the preset never declared"
 else
@@ -209,8 +247,11 @@ fi
 # The identifier tokens are derived from the slug, so the generated code must name
 # the crate the slug produces (demo-rust -> demo_rust). Fixing {{project}} to a
 # constant made this scaffold reference a crate that cannot exist.
-grep -q 'demo_rust' "$R/src/main.rs" && pass "Rust: generated code uses the slug-derived crate name" \
-    || bad "Rust: generated code does not use the slug-derived crate name (demo_rust)"
+if grep -q 'demo_rust' "$R/src/main.rs" && pass "Rust: generated code uses the slug-derived crate name"; then
+    :
+else
+    bad "Rust: generated code does not use the slug-derived crate name (demo_rust)"
+fi
 
 echo ""
 echo "── Gates on both scaffolds ────────────────────────────────"

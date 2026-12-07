@@ -42,8 +42,16 @@ d=$(fixture declared-present '"src/interface/"' yes)
 expect "$(pruned "$d")" 1 "declared removal but the scaffold still exists -> not pruned"
 d=$(fixture none-present '' yes)
 expect "$(pruned "$d")" 1 "no declaration and the scaffold present (the template) -> not pruned"
-# The template itself is never pruned.
-expect "$(pruned "$REPO")" 1 "this template is not pruned (its FFI test runs)"
+# This very tree, whichever it is. The test ships to minted children, so it must not assume it
+# runs in the template: a child that pruned the scaffold at mint (the julia-library, rust-cli
+# and docs archetypes) is pruned, and that is the declared, correct state.
+#   scaffold present -> never pruned (the template, or any child that kept it: its FFI test runs);
+#   scaffold absent  -> must be pruned, i.e. the deed DECLARES the removal (never a silent skip).
+if [[ -e "$REPO/src/interface" || -L "$REPO/src/interface" ]]; then
+    expect "$(pruned "$REPO")" 1 "this tree has the interface scaffold: not pruned (its FFI test runs)"
+else
+    expect "$(pruned "$REPO")" 0 "this tree has no interface scaffold and its deed declares the removal: pruned (the FFI test is N/A, visibly)"
+fi
 # Control: the harness can observe the pruned outcome (0) and the not-pruned outcome (1) at all.
 a=$(pruned "$WORK/declared-absent"); b=$(pruned "$WORK/undeclared-absent")
 if [[ "$a" != "$b" ]]; then ok "control: the predicate distinguishes the two cases ($a vs $b)"; else bad "control: predicate gave the same answer for both"; fi

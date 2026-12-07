@@ -43,7 +43,7 @@ render() {
 check() {
     local label="$1" want="$4" out line count
     CHECKS=$((CHECKS + 1))
-    out="$(render "$2" "$3" 2>&1)" || { FAILED=$((FAILED + 1)); echo "  FAIL  $label (engine did not render)"; echo "$out" | sed 's/^/        /'; return; }
+    out="$(render "$2" "$3" 2>&1)" || { FAILED=$((FAILED + 1)); echo "  FAIL  $label (engine did not render)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }"; return; }
     count="$(grep -c -- '- \*\*Anchor override\*\*' <<<"$out")"
     line="$(grep -- '- \*\*Anchor override\*\*' <<<"$out")"
     if [[ -z "$want" && "$count" -eq 0 ]]; then

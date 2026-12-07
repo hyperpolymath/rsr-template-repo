@@ -23,7 +23,7 @@ tok() { printf '%s%s%s' "$OPEN" "$1" "$CLOSE"; }
 # gate DIR — run the gate on DIR as a NON-template repo, caller's repo name unset.
 gate() { env -u GITHUB_REPOSITORY bash "$GATE" "$1" >"$F/out" 2>&1; }
 # mk NAME — a fresh git work tree (not named *-template-repo) with a README.
-mk() { rm -rf "$F/$1"; mkdir -p "$F/$1"; git -C "$F/$1" init -q; printf '= doc\n' > "$F/$1/README.adoc"; }
+mk() { rm -rf "${F:?}/$1"; mkdir -p "$F/$1"; git -C "$F/$1" init -q; printf '= doc\n' > "$F/$1/README.adoc"; }
 # repeat TOKEN N — N lines of TOKEN.
 repeat() { awk -v t="$1" -v n="$2" 'BEGIN { for (i = 0; i < n; i++) print t }'; }
 expect_fail() { # DIR WHAT [RUNS]

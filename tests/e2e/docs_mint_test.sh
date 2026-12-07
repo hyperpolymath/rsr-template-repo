@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+#
+# docs_mint_test.sh — e2e: `just repo-init docs` prunes a documentation-only repository
+# at mint, declares everything it removed, and keeps the machinery wired to real checks.
+#
+# Owner ruling 2026-12-07 (prune at mint for docs repos). `just quality` accepts an N/A
+# verb only for a repository that declares :archetype "docs" and holds no code
+# (scripts/quality-policy.sh). A repo minted without this archetype carries the
+# template's Zig/Idris2 ABI/FFI seam and sample ABI proofs, so it failed that claim on
+# day one. This test mints the REAL recipe twice (the docs archetype, and a plain mint as
+# the control that nothing was pruned) and asserts, each with a control beside it:
+#
+#   1. the seam, the sample ABI proofs and archetypes/ are gone from the docs mint, and the
+#      deed's (variant (paths :removed)) names each of them;
+#   2. the proof MANIFEST keeps only the Coaptation row; PROOF-NEEDS retires the rows of
+#      the removed proofs (claims nothing proven, names no removed path in a row);
+#   3. check-mint-drift passes, and FAILS once the declaration is edited out (control);
+#   4. check-root-shape passes;
+#   5. the deed declares :archetype "docs" and the two machinery workspaces, and each
+#      workspace verb really runs its command (typed PROVISION-RESULT outcome=override,
+#      log asserted) and FAILS when the code it checks is broken (control);
+#   6. a plain (library) mint keeps src/interface/, the sample ABI proofs, and every
+#      MANIFEST row, and declares no workspace.
+# The Coaptation proof leg needs idris2: when it is absent the leg is reported NOT RUN, loudly
+# (never a pass), and the control that it fails closed without idris2 still runs.
+#
+# Needs just, rustc, nickel, yq (mikefarah, KYAML-capable), uuidgen, bun and git. A missing
+# one is a FAIL, never a skip. Network-free but for the pinned deed parser the gates fetch
+# (DEED_LINT / STANDARDS_DIR name a local one).
+#
+# Usage: bash tests/e2e/docs_mint_test.sh [--keep]
+set -uo pipefail
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+if [ ! -d "$repo/archetypes/docs" ]; then
+    echo "Self-skipping: archetypes/docs not found (repo is already instantiated)."
+    exit 0
+fi
+
+work="$(mktemp -d)"
+if [ "${1:-}" = "--keep" ]; then echo "keeping $work"; else trap 'rm -rf -- "$work"' EXIT; fi
+
+pass=0; failed=0
+ok()  { pass=$((pass + 1)); echo "  PASS: $*"; }
+bad() { failed=$((failed + 1)); echo "  FAIL: $*" >&2; }
+# yes DESC CMD... : ok if CMD succeeds, else bad.   no DESC CMD... : ok if CMD fails, else bad.
+yes() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
+no()  { local d="$1"; shift; if "$@"; then bad "$d"; else ok "$d"; fi; }
+g() { git -c user.name=fixture -c user.email=fixture@example.org -c commit.gpgsign=false "$@"; }
+
+for tool in just rustc nickel yq uuidgen bun git; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "FAIL: $tool is required to run a real mint (not skipping)" >&2; exit 1; }
+done
+
+# ── the template under test: this checkout's tree, committed, with its own history ──
+T="$work/template"
+mkdir -p "$T"
+(cd "$repo" && git ls-files -z --cached --others --exclude-standard \
+    | while IFS= read -r -d '' p; do if [ -e "$p" ] || [ -L "$p" ]; then printf '%s\0' "$p"; fi; done \
+    | tar --null -T - -cf -) | tar -xf - -C "$T" || { echo "FAIL: cannot snapshot the template" >&2; exit 1; }
+if ! { g -C "$T" init -qb main && g -C "$T" add -A && g -C "$T" commit -qm "template under test"; }; then
+    echo "FAIL: cannot commit the snapshot" >&2; exit 1
+fi
+
+# mint NAME [ARCHETYPE] — mint the template into $work/NAME (a fresh clone-like checkout).
+mint() {
+    local name="$1" arch="${2:-}" dir="$work/$1"
+    mkdir -p "$dir"
+    g -C "$T" checkout-index -a --prefix="$dir/" || return 1
+    g -C "$dir" init -qb main && g -C "$dir" add -A && g -C "$dir" commit -qm "Initial commit" || return 1
+    g -C "$dir" remote add origin https://github.com/hyperpolymath/mintcheck.git
+    (cd "$dir" && OWNER=hyperpolymath REPO=mintcheck PROJECT_NAME=MintCheck \
+        RSR_TEMPLATE_URL="$T" RSR_NON_INTERACTIVE=1 RSR_MINT_TOOL_CACHE="$work/tools" \
+        AUTHOR="Fixture Author" AUTHOR_EMAIL=fixture@example.org PROJECT_DESCRIPTION="docs mint control" \
+        just repo-init ${arch:+"$arch"} </dev/null) > "$work/$name.mint.log" 2>&1
+}
+
+echo "── mint: docs archetype ──"
+if mint docs docs; then ok "just repo-init docs completes"; else bad "just repo-init docs failed (see $work/docs.mint.log)"; tail -15 "$work/docs.mint.log" >&2; exit 1; fi
+D="$work/docs"
+echo "── mint: plain (the control that nothing is pruned) ──"
+if mint plain; then ok "just repo-init (plain) completes"; else bad "plain mint failed"; tail -15 "$work/plain.mint.log" >&2; exit 1; fi
+P="$work/plain"
+
+deed="$D/mintcheck_chora.deed"
+removed_of() { (cd "$1" && bash scripts/deed-field.sh --list "$1/mintcheck_chora.deed" variant/paths removed 2>/dev/null); }
+removed="$(removed_of "$D")"
+has_line() { grep -Fxq -- "$1" <<<"$2"; }
+
+echo "── 1. removals, and their declaration ──"
+for path in src/interface verification/proofs/idris2/Types.idr verification/proofs/idris2/ABI archetypes archetypes/julia-library; do
+    no "docs mint has no $path" test -e "$D/$path"
+done
+for path in src/interface/ verification/proofs/idris2/Types.idr verification/proofs/idris2/ABI/ archetypes/; do
+    yes "deed (variant (paths :removed)) names $path" has_line "$path" "$removed"
+done
+for path in src/interface verification/proofs/idris2/Types.idr verification/proofs/idris2/ABI; do
+    yes "control: plain mint keeps $path (a library mint is unchanged)" test -e "$P/$path"
+done
+no "control: plain mint does not declare the seam removed" has_line "src/interface/" "$(removed_of "$P")"
+
+echo "── 2. proof records ──"
+man="$D/verification/proofs/idris2/MANIFEST"
+rows="$(grep -vE '^[[:space:]]*(#|$)' "$man")"
+coapt_only() { [ "$(printf '%s\n' "$rows" | wc -l)" -eq 1 ] && grep -Fq '.machine_readable/coaptation/core|Coaptation.idr|gated|' <<<"$rows"; }
+yes "MANIFEST keeps exactly the Coaptation row" coapt_only
+plain_rows() { [ "$(grep -vcE '^[[:space:]]*(#|$)' "$P/verification/proofs/idris2/MANIFEST")" -eq 10 ]; }
+yes "control: plain MANIFEST keeps all 10 rows" plain_rows
+pn="$D/docs/status/PROOF-NEEDS.adoc"
+retired_rows() { [ "$(grep -c '| Retired | retired with the module (removed at mint, declared in (variant (paths :removed)))$' "$pn")" -eq 6 ]; }
+yes "PROOF-NEEDS retires the 6 rows of the removed proofs" retired_rows
+row_names_removed() { grep -qE '^\| (ABI|TP)-[0-9]+ .*(verification/proofs/idris2/(ABI|Types)|src/interface)' "$pn"; }
+no "no PROOF-NEEDS row names a removed path" row_names_removed
+tp2_needed() { grep -E '^\| TP-2 ' "$pn" | grep -Fq 'Needed'; }
+yes "control: a row whose file survives (TP-2) is untouched" tp2_needed
+plain_retired() { grep -q '| Retired |' "$P/docs/status/PROOF-NEEDS.adoc"; }
+no "control: plain mint retires nothing" plain_retired
+ps_empty() { grep -Fq 'No claims yet' "$D/docs/status/PROOF-STATUS.adoc"; }
+yes "PROOF-STATUS claims nothing (the empty-claims row stands)" ps_empty
+
+echo "── 3. drift ──"
+drift() { (cd "$D" && RSR_MINT_TOOL_CACHE="$work/tools" bash scripts/check-mint-drift.sh "$T") > "$work/drift2.log" 2>&1; }
+if drift; then ok "check-mint-drift passes on the docs mint"; else bad "check-mint-drift failed on the docs mint"; tail -8 "$work/drift2.log" >&2; fi
+# Control 1: the :archetype "docs" declaration is a mint product; editing it out is a divergence the
+# replay names (the file is not declared diverged), so drift FAILS.
+praxis="$D/.machine_readable/descriptiles/provisioning_praxis.deed"
+cp "$praxis" "$work/praxis.bak"
+sed -i -E 's|^([[:space:]]+:archetype[[:space:]]+)"docs"|\1""    |' "$praxis"
+if drift; then bad "control: drift passed with the :archetype \"docs\" declaration edited out"
+else yes "control: drift FAILS naming provisioning_praxis.deed once the \"docs\" declaration is edited out" grep -Fq 'provisioning_praxis.deed' "$work/drift2.log"; fi
+cp "$work/praxis.bak" "$praxis"
+yes "control: restored, drift passes again" drift
+# Control 2: the removal list. Replay drift cannot see it (the replay prunes too, and the minted chora
+# deed is declared diverged), so it is NOT where an edited-out declaration is caught: the FFI-test gate is.
+# Declared and absent -> pruned (the FFI test is N/A, visibly); undeclared and absent -> NOT pruned, so the
+# FFI test runs, finds no scaffold, and FAILS (never a silent skip).
+pruned() { (cd "$D" && bash scripts/interface-pruned.sh "$D"); }
+yes "declared removal + absent scaffold: pruned (FFI test N/A, visibly)" pruned
+cp "$deed" "$work/deed.bak"
+sed -i 's| "src/interface/"||' "$deed"
+no "control: removal edited out of the deed -> not pruned (the FFI gate fails closed)" pruned
+ffi_test() { (cd "$D" && bash tests/ffi_strings_test.sh) >/dev/null 2>&1; }
+no "control: tests/ffi_strings_test.sh FAILS when the scaffold is absent and undeclared" ffi_test
+cp "$work/deed.bak" "$deed"
+# Control 3: the drift instrument itself bites on an undeclared hand-removal.
+cp "$D/docs/status/PROOF-STATUS.adoc" "$work/ps.bak"; rm -f "$D/docs/status/PROOF-STATUS.adoc"
+if drift; then bad "control: drift passed with a minted file deleted by hand"
+else yes "control: drift FAILS naming a file deleted by hand and not declared" grep -Fq 'PROOF-STATUS.adoc' "$work/drift2.log"; fi
+cp "$work/ps.bak" "$D/docs/status/PROOF-STATUS.adoc"
+
+echo "── 4. root shape ──"
+shape() { (cd "$D" && bash scripts/check-root-shape.sh) > "$work/shape.log" 2>&1; }
+if shape; then ok "check-root-shape passes"; else bad "check-root-shape failed"; tail -5 "$work/shape.log" >&2; fi
+
+echo "── 5. declaration and workspaces ──"
+pd="$D/.machine_readable/descriptiles/provisioning_praxis.deed"
+yes "provisioning deed declares :archetype \"docs\"" grep -Eq '^[[:space:]]+:archetype[[:space:]]+"docs"' "$pd"
+# The engine reads declarations through canon's pinned deed parser, as scripts/quality-policy.sh obtains it.
+DEED_LINT="$(cd "$D" && bash scripts/deed-lint-pin.sh 2>&1 | tail -n 1)"; export DEED_LINT
+yes "pinned deed parser available" test -f "$DEED_LINT"
+ws="$(cd "$D" && bash build/just/provision-lib.sh workspaces 2>&1)"
+both_ws() { printf '%s\n' "$ws" | grep -Fxq $'scripts\ttool' && printf '%s\n' "$ws" | grep -Fxq $'.machine_readable/coaptation/core\ttool'; }
+yes "the engine reads both workspaces (scripts, .machine_readable/coaptation/core)" both_ws
+plain_ws() { (cd "$P" && bash build/just/provision-lib.sh workspaces 2>&1 | grep -q .); }
+no "control: plain mint declares no workspace" plain_ws
+
+# run_ws PATH VERB — the same call scripts/quality-policy.sh makes for a workspace verb.
+run_ws() { (cd "$D" && PROVISION_ROOT="$D/$1" bash build/just/provision-lib.sh lang-run "$2") > "$work/ws.log" 2>&1; }
+ws_ran() { run_ws "$1" "$2" && grep -Fq "PROVISION-RESULT verb=$2 outcome=override" "$work/ws.log" && grep -Fq "$3" "$work/ws.log"; }
+for verb in fmt-check lint test; do
+    if ws_ran scripts "$verb" "rust-helpers-check $verb: ok"; then ok "scripts workspace: $verb really ran (outcome=override, log asserted)"
+    else bad "scripts workspace: $verb did not run and pass"; tail -8 "$work/ws.log" >&2; fi
+done
+yes "scripts workspace: the behaviour checks and their controls ran" grep -Fq 'merge-actions-lock refuses a conflicting entry' "$work/ws.log"
+# Control: break a helper; the workspace must fail, so the check cannot pass vacuously.
+cp "$D/scripts/edict-run.rs" "$work/edict-run.bak"
+printf '\nfn broken( {\n' >> "$D/scripts/edict-run.rs"
+no "control: scripts workspace test FAILS with a broken helper" run_ws scripts test
+cp "$work/edict-run.bak" "$D/scripts/edict-run.rs"
+printf 'fn  main( ){ let x=1 ;}\n' > "$D/scripts/unformatted.rs"
+no "control: scripts workspace fmt-check FAILS on an unformatted helper" run_ws scripts fmt-check
+rm -f "$D/scripts/unformatted.rs"
+
+cw=.machine_readable/coaptation/core
+yes "coaptation workspace: fmt-check ran" ws_ran "$cw" fmt-check 'PROVISION-RESULT verb=fmt-check outcome=override'
+yes "coaptation workspace: lint (escape-hatch scan) ran" ws_ran "$cw" lint 'no proof escape hatches'
+# Fail closed without the prover: PATH without idris2 must be a FAIL, never a pass or a skip.
+nobin="$work/nobin"; mkdir -p "$nobin"
+for t in bash env dirname cat grep sed awk sort mktemp rm find head tr cut wc sh bun uname git; do
+    if p="$(command -v "$t" 2>/dev/null)"; then ln -sf "$p" "$nobin/$t"; fi
+done
+no_idris() { (cd "$D" && PATH="$nobin" PROVISION_ROOT="$D/$cw" bash build/just/provision-lib.sh lang-run test) > "$work/ws.log" 2>&1; }
+if no_idris; then bad "control: coaptation test passed with no idris2 on PATH"
+else yes "control: coaptation test FAILS closed without idris2" grep -Fq "'idris2' not found on PATH" "$work/ws.log"; fi
+if command -v idris2 >/dev/null 2>&1; then
+    if ws_ran "$cw" test 'Coaptation.idr' && grep -Fq 'PASS' "$work/ws.log"; then ok "coaptation workspace: idris2 --check passes (Coaptation.idr)"
+    else bad "coaptation workspace test failed"; tail -8 "$work/ws.log" >&2; fi
+else
+    echo "  NOT RUN: idris2 is not installed; the Coaptation proof was NOT checked here (this is not a pass)"
+fi
+
+echo
+echo "docs_mint_test: $pass checks passed, $failed failed"
+[ "$failed" -eq 0 ]
