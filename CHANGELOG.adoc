@@ -10,6 +10,11 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **Fix: `provision-lib.sh` `first()` no longer fails detection on macOS Bash 3.2.** It expanded `"${x[@]}"` while `x` is empty whenever no
+  sub-workspace is declared (the normal case), an unbound-variable error under `set -u` before Bash 4.4, so detection fell back to `docs`
+  (found by standards#1785's macOS CI; canon's fix is the same). The expansion is now `${x[@]+"${x[@]}"}`. `tests/workflows/bash3_portability_test.sh`
+  gains a lint that `first()` expands it only in the guarded form (with a planted-offender control; verified to FAIL on the unfixed engine) and a
+  runtime smoke; the runtime part cannot reproduce the bug on Bash 5, so the lint is what guards it.
 * **Docs-only code set gains `*.cjs`, `*.py` and `*.sh` (owner ruling 2026-12-07).** `scripts/quality-policy.sh`'s whole-tree scan now treats
   shell, Python and CommonJS as code, so a repository declaring `:archetype "docs"` that carries scripts must declare them as a workspace
   (or remove them). The engine has no shell language: a `scripts` workspace is wired by its own praxis deed's `:fmt-check`/`:lint`/`:test`
