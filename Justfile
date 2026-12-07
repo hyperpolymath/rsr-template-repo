@@ -251,16 +251,54 @@ test-all: test e2e aspect bench readiness
 # predicate in build/just/provision-lib.sh):
 #   1. the deed DECLARES `:archetype "docs"` (an empty field that is merely
 #      INFERRED as docs does not count), and
-#   2. language detection reports exactly `docs` and nothing else.
+#   2. no code exists anywhere in the tree: detect_langs reports exactly `docs`
+#      AND an unbounded scan finds no code marker or source file (detect_langs is
+#      depth-limited; the scan is not).
 # Each exempted verb prints an `EXEMPT:` line. A declared-docs repo that has grown
-# code fails outright, naming the languages. A verb that exits non-zero fails,
-# exempt or not, and hygiene/test are never exempted from running.
+# code fails outright, naming it. A verb that exits non-zero fails, exempt or not,
+# and hygiene/test are never exempted from running.
+#
+# Declared sub-workspaces: the deed may declare `(workspace :path "P" :archetype "A")`
+# for a part of the repository that is something else (a Rust crate under a docs repo).
+# The root's evidence scan excludes exactly those paths; then fmt-check, lint and test
+# run again with each workspace as the provisioning root, one section per workspace,
+# under the same rules (N/A fails unless that workspace declares "docs" and holds no
+# code). A missing path, a docs workspace holding code, or a non-docs workspace holding
+# none (stale) fails. Any workspace failure fails the root.
 quality:
     #!/usr/bin/env bash
     set -uo pipefail
     rc=0
-    exempt=0
     ran=0
+    exempt_n=0
+    lib="$(pwd)/build/just/provision-lib.sh"
+    # gate VERB SCOPE EXEMPT CMD...  — run one verb; fail on non-zero or on an unexempted N/A.
+    gate() {
+        local verb="$1" scope="$2" ex="$3" out st
+        shift 3
+        out="$("$@" 2>&1)"; st=$?
+        printf '%s\n' "$out"
+        if [ "$st" -ne 0 ]; then
+            echo "FAIL: '${verb}' exited ${st}${scope:+ (${scope})}" >&2
+            rc=1
+            return
+        fi
+        if printf '%s\n' "$out" | grep -q 'N/A for'; then
+            if [ "$ex" -eq 1 ]; then
+                echo "EXEMPT: '${verb}' N/A, ${scope:-repository} declared documentation-only (:archetype \"docs\") and no code language detected"
+                exempt_n=$(( exempt_n + 1 ))
+                return
+            fi
+            echo "FAIL: '${verb}' ran nothing${scope:+ (${scope})} — N/A for every detected language." >&2
+            echo "      N/A is not a pass: wire the verb for this language, or drop" >&2
+            echo "      it from the 'quality' recipe on purpose. (Only a repository or workspace that" >&2
+            echo "      declares :archetype \"docs\" with no code present may be exempt.)" >&2
+            rc=1
+            return
+        fi
+        ran=$(( ran + 1 ))
+    }
+    exempt=0
     if reason="$(just provision::docs-only 2>&1)"; then
         exempt=1
     else
@@ -270,34 +308,36 @@ quality:
             rc=1
         fi
     fi
+    wsok=1
+    if wsmsg="$(bash "$lib" ws-check 2>&1)"; then :; else
+        echo "FAIL: declared workspaces are invalid:" >&2
+        printf '%s\n' "$wsmsg" | sed 's/^/      /' >&2
+        rc=1
+        wsok=0
+    fi
     for verb in fmt-check lint hygiene test; do
         echo ""
         echo "── ${verb} ──"
-        out="$(just "${verb}" 2>&1)"; st=$?
-        printf '%s\n' "$out"
-        if [ "$st" -ne 0 ]; then
-            echo "FAIL: '${verb}' exited ${st}" >&2
-            rc=1
-            continue
-        fi
-        if printf '%s\n' "$out" | grep -q 'N/A for'; then
-            if [ "$exempt" -eq 1 ]; then
-                echo "EXEMPT: '${verb}' N/A, repository declared documentation-only (:archetype \"docs\") and no code language detected"
-                exempt_n=$(( ${exempt_n:-0} + 1 ))
-                continue
-            fi
-            echo "FAIL: '${verb}' ran nothing — N/A for every detected language." >&2
-            echo "      N/A is not a pass: wire the verb for this language, or drop" >&2
-            echo "      it from the 'quality' recipe on purpose. (Only a repository that declares" >&2
-            echo "      :archetype \"docs\" with no code detected may be exempt.)" >&2
-            rc=1
-            continue
-        fi
-        ran=$(( ran + 1 ))
+        gate "$verb" "" "$exempt" just "$verb"
     done
+    if [ "$wsok" -eq 1 ]; then
+        while IFS=$'\t' read -r w a; do
+            [ -n "$w" ] || continue
+            w="${w%/}"
+            wex=0
+            [ "$a" = docs ] && wex=1
+            echo ""
+            echo "══ workspace ${w} (:archetype \"${a}\") ══"
+            for verb in fmt-check lint test; do
+                echo ""
+                echo "── ${w}: ${verb} ──"
+                gate "$verb" "workspace ${w}" "$wex" env PROVISION_ROOT="$(pwd)/${w}" bash "$lib" lang-run "$verb"
+            done
+        done < <(bash "$lib" ws-list)
+    fi
     if [ "$rc" -eq 0 ]; then
         echo ""
-        if [ "${exempt_n:-0}" -gt 0 ]; then
+        if [ "$exempt_n" -gt 0 ]; then
             echo "Quality gate passed: ${ran} verb(s) ran and passed; ${exempt_n} verb(s) EXEMPT (declared documentation-only, nothing to run)."
         else
             echo "All quality checks ran and passed."

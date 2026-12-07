@@ -10,6 +10,10 @@
 ;;   * `:archetype "docs"` is a DECLARATION that the repository holds no code: it is the only
 ;;     thing that lets `just quality` accept "N/A for" from a verb, and only while language
 ;;     detection reports nothing but docs. An empty value is inferred, never exempt.
+;;   * a part of the repository that is something else is declared, one per line, beside
+;;     :archetype:  (workspaces (workspace :path "experiments/x" :archetype "library")).
+;;     `just quality` gates each workspace by what it is; the root's no-code evidence
+;;     excludes exactly those paths. See docs/SETUP.adoc#docs-only.
 ;; Canon: metadatastician/standards 3-practice/provisioning/PROVISIONING-STANDARD.adoc
 (praxis-deed
   :schema-version "1.0.0"

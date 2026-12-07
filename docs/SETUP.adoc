@@ -155,6 +155,31 @@ run and must pass, and a verb that exits non-zero fails whether exempt or not.
 If a declared-docs repository grows a `Cargo.toml`, `package.json`, `build.zig`
 or any other language marker, `quality` fails and names the detected languages:
 remove the `"docs"` declaration (set the real archetype) or wire the verbs.
+
+==== Declared sub-workspaces
+
+A documentation repository that carries one code part (say a Rust crate under
+`experiments/`) declares that part instead of giving up the `"docs"` declaration. In
+`provisioning_praxis.deed`, beside `:archetype`, one declaration per line:
+
+[source,lisp]
+----
+(workspaces
+  (workspace :path "experiments/text-roundtrip-wasm" :archetype "library"))
+----
+
+Then `just quality`:
+
+. runs the root verbs as above; the root's whole-tree scan excludes exactly the declared
+  workspace paths and nothing else, so code anywhere else still fails;
+. runs `fmt-check`, `lint` and `test` again for each workspace, with the workspace directory as
+  the provisioning root (languages detected inside it), one `══ workspace … ══` section each;
+  N/A fails unless that workspace declares `:archetype "docs"` and holds no code. (`hygiene` is
+  repository-wide and runs once, at the root.)
+. fails if any workspace fails, if a declared path is missing, if a `"docs"` workspace holds
+  code, if a non-docs workspace holds none (a stale declaration), or if a declaration does
+  not parse. A malformed line is never ignored.
+
 `just provision::docs-only` runs the predicate alone (exit 0 exempt, 1 not
 declared, 3 declared but code detected). Self-test: `tests/quality-gate-test.sh`.
 

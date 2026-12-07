@@ -20,6 +20,11 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   `.machine_readable/contractiles/Justfile` carried the old `quality: fmt-check lint test` + unconditional "All quality checks
   passed!" echo; it now carries the hardened recipe and the `hygiene` recipe it calls (that copy was already out of step with the
   root in other places, see the PR). Tests: `tests/quality-gate-test.sh` (17 checks incl. controls and deep-code cases), run by `just test`.
+  **Declared sub-workspaces:** the deed may declare `(workspaces (workspace :path "P" :archetype "A"))` beside `:archetype`.
+  The root's no-code scan excludes exactly those paths (and `first()` no longer lets them claim the root's languages);
+  `quality` then runs `fmt-check`/`lint`/`test` per workspace with that directory as provisioning root, under the same N/A
+  rule. A missing path, a docs workspace holding code, a non-docs workspace holding none, or a malformed line fails
+  (`provision-lib.sh ws-list` / `ws-check`, lib 0.7.0). Tests: 25 checks in `tests/quality-gate-test.sh`.
   Docs: `docs/SETUP.adoc#docs-only`. NOT done here: `provision-lib.sh` is vendored from canon (`standards`), so the same change
   must land upstream or the next `provision-set realign` will overwrite it.
 * **The deed carries the CI-gate required-check list; the mint emits the suite profile; a drift gate keeps them equal (stage 1; owner ruling 2026-12-01, "Mint emits both").**

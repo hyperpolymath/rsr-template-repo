@@ -67,6 +67,9 @@ run_quality() {
     local d="$1"
     mkdir -p "$d/.shim"
     printf '#!/bin/sh\nexit 0\n' > "$d/.shim/lychee"; chmod +x "$d/.shim/lychee"
+    # shellcheck disable=SC2016  # the shim's own $* and ${CARGO_RC} must stay literal
+    # cargo records each invocation and exits ${CARGO_RC:-0}: proves workspace verbs really run.
+    printf '#!/bin/sh\necho "$*" >> "%s/.cargo.log"\nexit "${CARGO_RC:-0}"\n' "$d" > "$d/.shim/cargo"; chmod +x "$d/.shim/cargo"
     OUT="$(cd "$d" && PATH="$d/.shim:$PATH" just quality 2>&1)"; ST=$?
 }
 
@@ -140,31 +143,79 @@ run_quality "$d"
 if [ "$ST" -eq 0 ] && has "EXEMPT: 'test' N/A"; then ok "(g2) declared docs, test reports N/A -> EXEMPT (declared, evidenced)"
 else bad "(g2) test N/A under a valid declaration should be an EXEMPT line (exit $ST)"; fi
 
-# --- (i) code below detect_langs' depth limits -> FAILS (parent addendum, trope-studio) ---
+# --- (g3-g5) code below detect_langs' depth limits -> FAILS (parent addendum, trope-studio) ---
 d=$(new_fixture i-deep-rust docs)
 mkdir -p "$d/experiments/text-roundtrip-wasm/wasm-shim"
 printf '[package]\nname = "x"\nversion = "0.0.0"\n' > "$d/experiments/text-roundtrip-wasm/wasm-shim/Cargo.toml"
-if [ "$(cd "$d" && PROVISION_ROOT="$d" bash build/just/provision-lib.sh langs | tr '\n' ' ')" = "docs " ]; then ok "(i) precondition: detect_langs alone reports only docs for a depth-4 Cargo.toml"
-else bad "(i) precondition: expected detect_langs to miss the depth-4 Cargo.toml"; fi
+if [ "$(cd "$d" && PROVISION_ROOT="$d" bash build/just/provision-lib.sh langs | tr '\n' ' ')" = "docs " ]; then ok "(g3) precondition: detect_langs alone reports only docs for a depth-4 Cargo.toml"
+else bad "(g3) precondition: expected detect_langs to miss the depth-4 Cargo.toml"; fi
 run_quality "$d"
-if [ "$ST" -ne 0 ] && has 'contradiction:.*Cargo.toml' && ! has 'EXEMPT'; then ok "(i) declared docs + Cargo.toml at depth 4 -> FAILS naming the file"
-else bad "(i) deep code must defeat the exemption (exit $ST)"; fi
+if [ "$ST" -ne 0 ] && has 'contradiction:.*Cargo.toml' && ! has 'EXEMPT'; then ok "(g3) declared docs + Cargo.toml at depth 4 -> FAILS naming the file"
+else bad "(g3) deep code must defeat the exemption (exit $ST)"; fi
 d=$(new_fixture i2-deep-js docs)
 mkdir -p "$d/a/b/c/d/e"; printf 'x\n' > "$d/a/b/c/d/e/app.mjs"
 run_quality "$d"
-if [ "$ST" -ne 0 ] && has 'app\.mjs' && ! has 'EXEMPT'; then ok "(i2) declared docs + deep .mjs source -> FAILS"
-else bad "(i2) deep source file must defeat the exemption (exit $ST)"; fi
+if [ "$ST" -ne 0 ] && has 'app\.mjs' && ! has 'EXEMPT'; then ok "(g4) declared docs + deep .mjs source -> FAILS"
+else bad "(g4) deep source file must defeat the exemption (exit $ST)"; fi
 d=$(new_fixture i3-vendored docs)
 mkdir -p "$d/node_modules/p" "$d/target"; printf 'x\n' > "$d/node_modules/p/i.js"; printf 'x\n' > "$d/target/a.rs"
 run_quality "$d"
-if [ "$ST" -eq 0 ] && has 'EXEMPT'; then ok "(i3) node_modules/ and target/ are excluded from the scan"
-else bad "(i3) vendored dirs must not defeat the exemption (exit $ST)"; fi
+if [ "$ST" -eq 0 ] && has 'EXEMPT'; then ok "(g5) node_modules/ and target/ are excluded from the scan"
+else bad "(g5) vendored dirs must not defeat the exemption (exit $ST)"; fi
 
-# --- (h) predicate itself: exit codes 0 / 1 / 3 -----------------------------
+# --- sub-workspaces (parent addendum 2): (h)-(l) --------------------------------
+WS='  (workspaces (workspace :path "experiments/w" :archetype "library"))'
+mkws() { mkdir -p "$1/experiments/w"; printf '[package]\nname = "w"\nversion = "0.0.0"\n' > "$1/experiments/w/Cargo.toml"; }
+
+# (h) root docs + a declared Rust workspace -> the workspace's verbs actually run; passes
+d=$(new_fixture h-ws-rust docs "$WS"); mkws "$d"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has 'workspace experiments/w' && has "EXEMPT: 'fmt-check' N/A, repository declared" \
+   && grep -q 'fmt' "$d/.cargo.log" 2>/dev/null && grep -q 'clippy' "$d/.cargo.log" && grep -q '^test' "$d/.cargo.log"; then
+    ok "(h) root docs + declared Rust workspace -> workspace fmt-check/lint/test really ran (cargo log), root still EXEMPT, passes"
+else bad "(h) root docs + declared Rust workspace (exit $ST)"; fi
+
+# (i) Rust outside any declared workspace -> FAILS
+d=$(new_fixture i-outside docs "$WS"); mkws "$d"; mkdir -p "$d/other/a/b/c/d"; printf '[package]\nname = "o"\n' > "$d/other/a/b/c/d/Cargo.toml"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*other/a/b/c/d/Cargo.toml'; then ok "(i) Rust outside any declared workspace (deep) -> FAILS naming the file"
+else bad "(i) code outside a workspace must fail (exit $ST)"; fi
+
+# (j) declared workspace path missing -> FAILS
+d=$(new_fixture j-missing docs "$WS")
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "workspace 'experiments/w': declared path does not exist"; then ok "(j) declared workspace path missing -> FAILS"
+else bad "(j) a missing workspace path must fail (exit $ST)"; fi
+
+# (k) a workspace verb that fails -> root FAILS
+d=$(new_fixture k-ws-verb-fails docs "$WS"); mkws "$d"
+export CARGO_RC=1; run_quality "$d"; unset CARGO_RC
+if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' exited 1 \(workspace experiments/w\)"; then ok "(k) a failing workspace verb -> root quality FAILS"
+else bad "(k) a failing workspace verb must fail the root (exit $ST)"; fi
+
+# (l) declared workspace holding no code -> FAILS (stale); (l2) docs workspace holding code -> FAILS; (l3) docs workspace, no code -> EXEMPT
+d=$(new_fixture l-stale docs "$WS"); mkdir -p "$d/experiments/w"; printf 'notes\n' > "$d/experiments/w/README.adoc"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'holds no code \(stale declaration'; then ok "(l) declared non-docs workspace with no code -> FAILS (stale)"
+else bad "(l) a stale workspace declaration must fail (exit $ST)"; fi
+d=$(new_fixture l2-docs-ws-code docs '  (workspaces (workspace :path "experiments/w" :archetype "docs"))'); mkws "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'declared :archetype "docs" but holds code'; then ok "(l2) docs workspace that holds code -> FAILS"
+else bad "(l2) a docs workspace with code must fail (exit $ST)"; fi
+d=$(new_fixture l3-docs-ws-ok docs '  (workspaces (workspace :path "experiments/w" :archetype "docs"))'); mkdir -p "$d/experiments/w"; printf 'notes\n' > "$d/experiments/w/README.adoc"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check' N/A, workspace experiments/w declared documentation-only"; then ok "(l3) docs workspace with no code -> workspace verbs EXEMPT"
+else bad "(l3) a valid docs workspace should be exempt (exit $ST)"; fi
+d=$(new_fixture l4-malformed docs '  (workspaces (workspace :path "experiments/w"))')
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'malformed workspace declaration'; then ok "(l4) malformed workspace declaration -> FAILS (never ignored)"
+else bad "(l4) a malformed declaration must fail (exit $ST)"; fi
+
+# --- (p) predicate itself: exit codes 0 / 1 / 3 -----------------------------
 pred() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh docs-only >/dev/null 2>&1); echo $?; }
-if [ "$(pred "$WORK/a-declared-docs")" = 0 ]; then ok "(h) predicate: declared docs, no code -> 0"; else bad "(h) predicate exit 0"; fi
-if [ "$(pred "$WORK/b-inferred-docs")" = 1 ]; then ok "(h) predicate: inferred docs -> 1"; else bad "(h) predicate exit 1"; fi
-if [ "$(pred "$WORK/c-docs-with-rust")" = 3 ]; then ok "(h) predicate: declared docs + code -> 3"; else bad "(h) predicate exit 3"; fi
+if [ "$(pred "$WORK/a-declared-docs")" = 0 ]; then ok "(p) predicate: declared docs, no code -> 0"; else bad "(p) predicate exit 0"; fi
+if [ "$(pred "$WORK/b-inferred-docs")" = 1 ]; then ok "(p) predicate: inferred docs -> 1"; else bad "(p) predicate exit 1"; fi
+if [ "$(pred "$WORK/c-docs-with-rust")" = 3 ]; then ok "(p) predicate: declared docs + code -> 3"; else bad "(p) predicate exit 3"; fi
 
 echo ""
 if [ "$FAILS" -ne 0 ]; then echo "quality-gate-test: ${FAILS} of ${CASES} checks FAILED" >&2; exit 1; fi

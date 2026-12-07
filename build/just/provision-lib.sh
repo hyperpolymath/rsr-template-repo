@@ -20,6 +20,8 @@
 #          system-deps <adoc|ai>
 #   predicates (print why and exit 1, or exit 0 silently):
 #          guix-stub FILE, mise-lock-gaps, mise-banned
+#   ws-list / ws-check: declared sub-workspaces `(workspace :path "P" :archetype "A")` and
+#          their validation (exit 3 on a malformed, missing, stale or contradictory one)
 #   docs-only: exit 0 only for a repository that DECLARES `:archetype "docs"` AND has
 #          no code language marker (the one typed exemption `quality` accepts N/A under);
 #          exit 1 not declared, exit 3 declared docs but code detected (both say why)
@@ -27,7 +29,7 @@
 # Exit: 0 ok | 1 a FAIL was found / a step failed | 2 usage error
 set -uo pipefail
 
-PROVISION_LIB_VERSION="0.6.1"
+PROVISION_LIB_VERSION="0.7.0"
 ROOT="${PROVISION_ROOT:-$(pwd)}"
 cd "$ROOT" || exit 2
 DEED=".machine_readable/descriptiles/provisioning_praxis.deed"
@@ -83,9 +85,18 @@ set_files() {
 # Use default $2 when the value is absent or empty; print without a trailing newline.
 deed() { # $1 key, $2 default
   local v=""
-  [ -f "$DEED" ] && v=$(grep -oE "\(:?$1[[:space:]]+\"[^\"]*\"" "$DEED" 2>/dev/null | head -1 | sed -E 's/^[^"]*"//; s/"$//')
-  [ -z "$v" ] && v=$(grep -oE ":$1[[:space:]]+\"[^\"]*\"" "$DEED" 2>/dev/null | head -1 | sed -E 's/^[^"]*"//; s/"$//')
+  # `(workspace …)` lines are sub-workspace declarations, never root fields: skip them.
+  [ -f "$DEED" ] && v=$(grep -v '(workspace[[:space:]]' "$DEED" 2>/dev/null | grep -oE "\(:?$1[[:space:]]+\"[^\"]*\"" | head -1 | sed -E 's/^[^"]*"//; s/"$//')
+  [ -z "$v" ] && v=$(grep -v '(workspace[[:space:]]' "$DEED" 2>/dev/null | grep -oE ":$1[[:space:]]+\"[^\"]*\"" | head -1 | sed -E 's/^[^"]*"//; s/"$//')
   printf '%s' "${v:-$2}"
+}
+# Declared sub-workspaces: `(workspace :path "P" :archetype "A")`, one per line in the deed
+# (inside an optional `(workspaces …)` clause beside :archetype). Print `P<TAB>A` per
+# declaration; a line that does not parse is caught by workspaces_check, never ignored.
+workspaces() {
+  [ -f "$DEED" ] || return 0
+  grep -E '^[^;]*\(workspace[[:space:]]' "$DEED" \
+    | sed -nE 's/.*\(workspace[[:space:]]+:path[[:space:]]+"([^"]*)"[[:space:]]+:archetype[[:space:]]+"([^"]*)".*/\1\t\2/p'
 }
 # Derive the repository slug from origin, falling back to hyperpolymath/<directory>.
 repo_slug() {
@@ -106,7 +117,12 @@ ARCHETYPE="$(deed archetype "")"
 # Order matters only for display. `docs` is reported when nothing else is.
 # Print the first path matching glob $1 within find depth $2 (default 2),
 # excluding .git, node_modules and root target contents; no match prints nothing.
-first() { find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' -name "$1" -print -quit 2>/dev/null; }
+# Declared sub-workspace paths are excluded: the root does not claim their code.
+first() {
+  local x=() w
+  while IFS=$'\t' read -r w _; do [ -n "$w" ] && x+=(-not -path "./${w%/}/*"); done < <(workspaces)
+  find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' "${x[@]}" -name "$1" -print -quit 2>/dev/null
+}
 # Print detected languages, one per line; use docs when no language marker exists.
 detect_langs() {
   local out=()
@@ -330,12 +346,40 @@ lang_cmd() { # $1 lang, $2 verb  -> prints a shell command, or nothing (= N/A)
 # Print every code marker or source file anywhere in the tree (no depth limit), one per
 # line as `path (language)`. Excludes .git, node_modules, target and vendored dirs. The
 # evidence half of the docs-only exemption: a repository holding any of these is not docs.
-code_anywhere() {
-  find . \( -name .git -o -name node_modules -o -name target -o -name vendor -o -name third_party \) -prune -o -type f \( \
+code_anywhere() { # $1 directory (default .); at the root, declared workspace paths are excluded
+  local dir="${1:-.}" pr=() w
+  if [ "$dir" = . ]; then
+    while IFS=$'\t' read -r w _; do [ -n "$w" ] && pr+=(-o -path "./${w%/}"); done < <(workspaces)
+  fi
+  find "$dir" \( -name .git -o -name node_modules -o -name target -o -name vendor -o -name third_party "${pr[@]}" \) -prune -o -type f \( \
     -name Cargo.toml -o -name '*.rs' -o -name '*.ipkg' -o -name '*.idr' -o -name Project.toml -o -name '*.jl' \
     -o -name build.zig -o -name '*.zig' -o -name mix.exs -o -name '*.ex' -o -name '*.exs' -o -name gleam.toml -o -name '*.gleam' \
     -o -name dune-project -o -name '*.ml' -o -name '*.mli' -o -name '*.cabal' -o -name stack.yaml -o -name '*.hs' \
     -o -name '*.affine' -o -name package.json -o -name '*.js' -o -name '*.mjs' -o -name '*.adb' -o -name '*.ads' \) -print 2>/dev/null | sort
+}
+
+# Validate declared sub-workspaces; print each problem, return 3 if any, else 0:
+# malformed declaration, unsafe path, missing path, docs workspace holding code,
+# non-docs workspace holding no code (a stale declaration).
+workspaces_check() {
+  local bad=0 w a hits n_decl n_ok
+  n_decl=0; [ -f "$DEED" ] && n_decl=$(grep -cE '^[^;]*\(workspace[[:space:]]' "$DEED")
+  n_ok=$(workspaces | wc -l)
+  [ "$n_decl" -ne "$n_ok" ] && { echo "malformed workspace declaration: $n_decl declared but $n_ok parse as (workspace :path \"P\" :archetype \"A\") on one line"; bad=1; }
+  while IFS=$'\t' read -r w a; do
+    [ -z "$w" ] && continue
+    w=${w%/}
+    case "$w" in ""|/*|..|../*|*/..|*/../*) echo "workspace '$w': path must be relative and inside the repository"; bad=1; continue ;; esac
+    [ -d "$w" ] || { echo "workspace '$w': declared path does not exist"; bad=1; continue; }
+    [ -n "$a" ] || { echo "workspace '$w': empty :archetype (declare it)"; bad=1; continue; }
+    hits=$(code_anywhere "$w")
+    if [ "$a" = docs ] && [ -n "$hits" ]; then
+      echo "workspace '$w': declared :archetype \"docs\" but holds code: $(printf '%s\n' "$hits" | head -5 | tr '\n' ' ')"; bad=1
+    elif [ "$a" != docs ] && [ -z "$hits" ]; then
+      echo "workspace '$w': declared :archetype \"$a\" but holds no code (stale declaration; declare \"docs\" or remove it)"; bad=1
+    fi
+  done < <(workspaces)
+  [ "$bad" -eq 0 ] || return 3
 }
 
 # The typed exemption behind `just quality` accepting "N/A for ...". A repository
@@ -1012,6 +1056,8 @@ case "${1:-}" in
   search)             shift; cmd_search "${1:-}" ;;
   lang-run)           shift; lang_run "${1:?verb}" ;;
   docs-only)          docs_only_declared; exit $? ;;
+  ws-list)            workspaces ;;
+  ws-check)           workspaces_check; exit $? ;;
   version)            echo "provision-lib $PROVISION_LIB_VERSION" ;;
   guix-dir)           guix_dir ;;
   set-files)          set_files ;;
