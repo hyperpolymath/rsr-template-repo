@@ -140,6 +140,26 @@ run_quality "$d"
 if [ "$ST" -eq 0 ] && has "EXEMPT: 'test' N/A"; then ok "(g2) declared docs, test reports N/A -> EXEMPT (declared, evidenced)"
 else bad "(g2) test N/A under a valid declaration should be an EXEMPT line (exit $ST)"; fi
 
+# --- (i) code below detect_langs' depth limits -> FAILS (parent addendum, trope-studio) ---
+d=$(new_fixture i-deep-rust docs)
+mkdir -p "$d/experiments/text-roundtrip-wasm/wasm-shim"
+printf '[package]\nname = "x"\nversion = "0.0.0"\n' > "$d/experiments/text-roundtrip-wasm/wasm-shim/Cargo.toml"
+if [ "$(cd "$d" && PROVISION_ROOT="$d" bash build/just/provision-lib.sh langs | tr '\n' ' ')" = "docs " ]; then ok "(i) precondition: detect_langs alone reports only docs for a depth-4 Cargo.toml"
+else bad "(i) precondition: expected detect_langs to miss the depth-4 Cargo.toml"; fi
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*Cargo.toml' && ! has 'EXEMPT'; then ok "(i) declared docs + Cargo.toml at depth 4 -> FAILS naming the file"
+else bad "(i) deep code must defeat the exemption (exit $ST)"; fi
+d=$(new_fixture i2-deep-js docs)
+mkdir -p "$d/a/b/c/d/e"; printf 'x\n' > "$d/a/b/c/d/e/app.mjs"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'app\.mjs' && ! has 'EXEMPT'; then ok "(i2) declared docs + deep .mjs source -> FAILS"
+else bad "(i2) deep source file must defeat the exemption (exit $ST)"; fi
+d=$(new_fixture i3-vendored docs)
+mkdir -p "$d/node_modules/p" "$d/target"; printf 'x\n' > "$d/node_modules/p/i.js"; printf 'x\n' > "$d/target/a.rs"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has 'EXEMPT'; then ok "(i3) node_modules/ and target/ are excluded from the scan"
+else bad "(i3) vendored dirs must not defeat the exemption (exit $ST)"; fi
+
 # --- (h) predicate itself: exit codes 0 / 1 / 3 -----------------------------
 pred() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh docs-only >/dev/null 2>&1); echo $?; }
 if [ "$(pred "$WORK/a-declared-docs")" = 0 ]; then ok "(h) predicate: declared docs, no code -> 0"; else bad "(h) predicate exit 0"; fi

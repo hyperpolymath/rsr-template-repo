@@ -142,7 +142,11 @@ documentation-only. Both conditions must hold:
 . *Declaration* — `.machine_readable/descriptiles/provisioning_praxis.deed` says
   `:archetype "docs"`. An empty `:archetype ""` that the engine merely _infers_ as
   docs does not count: an inference is not a declaration.
-. *Evidence* — language detection reports exactly `docs` and nothing else.
+. *Evidence* — language detection reports exactly `docs` and nothing else, _and_ a scan of the
+  whole tree (no depth limit; `.git`, `node_modules`, `target`, `vendor`, `third_party` excluded)
+  finds no code marker (`Cargo.toml`, `package.json`, `build.zig`, `*.ipkg`, ...) or source file
+  (`*.rs`, `*.js`, `*.mjs`, `*.zig`, `*.idr`, `*.jl`, `*.ex`, `*.gleam`, `*.ml`, `*.hs`, `*.affine`,
+  `*.adb`, `*.ads`). Detection alone is depth-limited, so a nested crate would otherwise slip through.
 
 Each exempted verb then prints `EXEMPT: '<verb>' N/A, repository declared
 documentation-only (:archetype "docs") and no code language detected`, and the

@@ -327,6 +327,17 @@ lang_cmd() { # $1 lang, $2 verb  -> prints a shell command, or nothing (= N/A)
   esac
 }
 
+# Print every code marker or source file anywhere in the tree (no depth limit), one per
+# line as `path (language)`. Excludes .git, node_modules, target and vendored dirs. The
+# evidence half of the docs-only exemption: a repository holding any of these is not docs.
+code_anywhere() {
+  find . \( -name .git -o -name node_modules -o -name target -o -name vendor -o -name third_party \) -prune -o -type f \( \
+    -name Cargo.toml -o -name '*.rs' -o -name '*.ipkg' -o -name '*.idr' -o -name Project.toml -o -name '*.jl' \
+    -o -name build.zig -o -name '*.zig' -o -name mix.exs -o -name '*.ex' -o -name '*.exs' -o -name gleam.toml -o -name '*.gleam' \
+    -o -name dune-project -o -name '*.ml' -o -name '*.mli' -o -name '*.cabal' -o -name stack.yaml -o -name '*.hs' \
+    -o -name '*.affine' -o -name package.json -o -name '*.js' -o -name '*.mjs' -o -name '*.adb' -o -name '*.ads' \) -print 2>/dev/null | sort
+}
+
 # The typed exemption behind `just quality` accepting "N/A for ...". A repository
 # is documentation-only when, and only when, BOTH hold:
 #   1. DECLARATION: the deed says `:archetype "docs"`. Read raw with `deed archetype ""`,
@@ -343,6 +354,13 @@ docs_only_declared() {
   fi
   if [ "${LANGS[*]}" != docs ]; then
     echo "contradiction: the deed declares :archetype \"docs\" but code languages were detected: ${LANGS[*]}. Remove the \"docs\" declaration (set the real archetype) or wire the verbs; N/A is not exempt here."
+    return 3
+  fi
+  # detect_langs is depth-limited (provisioning needs that); the exemption's evidence
+  # may not be. Scan the whole tree for any code marker or source file.
+  local hits; hits=$(code_anywhere)
+  if [ -n "$hits" ]; then
+    echo "contradiction: the deed declares :archetype \"docs\" but code was found outside detect_langs' depth limits: $(printf '%s\n' "$hits" | head -8 | tr '\n' ' ')($(printf '%s\n' "$hits" | wc -l) file(s)). Remove the \"docs\" declaration (set the real archetype) or wire the verbs; N/A is not exempt here."
     return 3
   fi
   echo "documentation-only: declared :archetype \"docs\" and no code language detected"
