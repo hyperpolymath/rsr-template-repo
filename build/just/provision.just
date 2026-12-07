@@ -99,6 +99,11 @@ fmt:
 fmt-check:
     @{{lib}} lang-run fmt-check
 
+# Exit 0 only when the deed DECLARES :archetype "docs" and no code language is detected
+# (the typed exemption `just quality` accepts N/A under); 1 undeclared, 3 contradiction
+docs-only:
+    @{{lib}} docs-only
+
 # Run the project (N/A for libraries)
 run:
     @{{lib}} lang-run run

@@ -134,7 +134,11 @@ clean-all: clean
 # (unit tests in src/main.zig, test/integration_test.zig). It compiles only after
 # `just repo-init` has filled the template tokens, so an un-initialised template
 # fails here loudly instead of reporting a pass over nothing.
-test: provision::test
+test: provision::test test-quality-gate
+
+# Self-test the `quality` gate's typed docs-only exemption (fixtures; fail-closed, with controls)
+test-quality-gate:
+    bash tests/quality-gate-test.sh
 
 # Run tests with verbose output
 test-verbose: provision::test
@@ -194,9 +198,136 @@ crg-badge:
 test-all: test e2e aspect bench readiness
     @echo "All test categories passed — safe to merge!"
 
-# Run all quality checks
-quality: fmt-check lint test
-    @echo "All quality checks passed!"
+# Run all quality checks — and fail when one of them ran nothing.
+#
+# This used to be `quality: fmt-check lint test` plus `@echo "All quality checks
+# passed!"`. The echo is the defect: the provisioning engine reports a verb with
+# no command for any detected language as
+#
+#     info  fmt-check: N/A for julia (archetype: library) — nothing to run…
+#
+# and exits 0. That is honest output, but this recipe turned it into "All
+# quality checks passed!" — so a Julia repo printed green having run only
+# `Pkg.test()`, and a downstream repo shipped `fmt`, `fmt-check` and `lint`
+# recipes that were `@echo` stubs for the same reason.
+#
+# N/A is not a pass. A gating verb that cannot run for this repo's languages is
+# either wired up (the julia-library archetype wires fmt/fmt-check/lint with
+# scripts/julia-quality.jl) or removed from this recipe deliberately — never
+# echoed over.
+#
+# The ONE exception is a typed, declared exemption: a repository with no code at
+# all (a documentation-only repo) can never have fmt-check/lint to run. It may have
+# those verbs report N/A only if BOTH hold (`just provision::docs-only`, one
+# predicate in build/just/provision-lib.sh):
+#   1. the deed DECLARES `:archetype "docs"` (an empty field that is merely
+#      INFERRED as docs does not count), and
+#   2. no code exists anywhere in the tree: detect_langs reports exactly `docs`
+#      AND an unbounded scan finds no code marker or source file (detect_langs is
+#      depth-limited; the scan is not).
+# Each exempted verb prints an `EXEMPT:` line. A declared-docs repo that has grown
+# code fails outright, naming it. A verb that exits non-zero fails, exempt or not,
+# and hygiene/test are never exempted from running.
+#
+# Declared sub-workspaces: the deed may declare `(workspace :path "P" :archetype "A")`
+# for a part of the repository that is something else (a Rust crate under a docs repo).
+# The root's evidence scan excludes exactly those paths; then fmt-check, lint and test
+# run again with each workspace as the provisioning root, one section per workspace,
+# under the same rules (N/A fails unless that workspace declares "docs" and holds no
+# code). A missing path, a docs workspace holding code, or a non-docs workspace holding
+# none (stale) fails. Any workspace failure fails the root.
+quality:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    rc=0
+    ran=0
+    exempt_n=0
+    lib="$(pwd)/build/just/provision-lib.sh"
+    # gate VERB SCOPE EXEMPT CMD...  — run one verb; fail on non-zero or on an unexempted N/A.
+    gate() {
+        local verb="$1" scope="$2" ex="$3" out st
+        shift 3
+        out="$("$@" 2>&1)"; st=$?
+        printf '%s\n' "$out"
+        if [ "$st" -ne 0 ]; then
+            echo "FAIL: '${verb}' exited ${st}${scope:+ (${scope})}" >&2
+            rc=1
+            return
+        fi
+        if printf '%s\n' "$out" | grep -q 'N/A for'; then
+            if [ "$ex" -eq 1 ]; then
+                echo "EXEMPT: '${verb}' N/A, ${scope:-repository} declared documentation-only (:archetype \"docs\") and no code language detected"
+                exempt_n=$(( exempt_n + 1 ))
+                return
+            fi
+            echo "FAIL: '${verb}' ran nothing${scope:+ (${scope})} — N/A for every detected language." >&2
+            echo "      N/A is not a pass: wire the verb for this language, or drop" >&2
+            echo "      it from the 'quality' recipe on purpose. (Only a repository or workspace that" >&2
+            echo "      declares :archetype \"docs\" with no code present may be exempt.)" >&2
+            rc=1
+            return
+        fi
+        ran=$(( ran + 1 ))
+    }
+    exempt=0
+    if reason="$(just provision::docs-only 2>&1)"; then
+        exempt=1
+    else
+        dst=$?
+        if [ "$dst" -eq 3 ]; then
+            echo "FAIL: ${reason}" >&2
+            rc=1
+        fi
+    fi
+    wsok=1
+    if wsmsg="$(bash "$lib" ws-check 2>&1)"; then :; else
+        echo "FAIL: declared workspaces are invalid:" >&2
+        printf '%s\n' "$wsmsg" | sed 's/^/      /' >&2
+        rc=1
+        wsok=0
+    fi
+    for verb in fmt-check lint hygiene test; do
+        echo ""
+        echo "── ${verb} ──"
+        gate "$verb" "" "$exempt" just "$verb"
+    done
+    if [ "$wsok" -eq 1 ]; then
+        while IFS=$'\t' read -r w a; do
+            [ -n "$w" ] || continue
+            w="${w%/}"
+            wex=0
+            [ "$a" = docs ] && wex=1
+            echo ""
+            echo "══ workspace ${w} (:archetype \"${a}\") ══"
+            for verb in fmt-check lint test; do
+                echo ""
+                echo "── ${w}: ${verb} ──"
+                gate "$verb" "workspace ${w}" "$wex" env PROVISION_ROOT="$(pwd)/${w}" bash "$lib" lang-run "$verb"
+            done
+        done < <(bash "$lib" ws-list)
+    fi
+    if [ "$rc" -eq 0 ]; then
+        echo ""
+        if [ "$exempt_n" -gt 0 ]; then
+            echo "Quality gate passed: ${ran} verb(s) ran and passed; ${exempt_n} verb(s) EXEMPT (declared documentation-only, nothing to run)."
+        else
+            echo "All quality checks ran and passed."
+        fi
+    fi
+    exit "$rc"
+
+# File hygiene: yaml/toml parse, merge markers, large files, editorconfig.
+# Replaces the retired pre-commit hooks (no hosted pre-commit.ci; CI runs these
+# via just). Fails closed when yq or editorconfig-checker is missing.
+hygiene:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{justfile_directory()}}"
+    command -v editorconfig-checker >/dev/null 2>&1 || {
+        echo "FAIL: editorconfig-checker not installed (https://github.com/editorconfig-checker/editorconfig-checker/releases, v4.0.2 as in quality.yml)" >&2; exit 1; }
+    bash scripts/check-hygiene.sh .
+    editorconfig-checker -disable-indent-size
+    echo "editorconfig: clean"
 
 # Fix all auto-fixable issues [reversible: git checkout]
 fix: fmt
