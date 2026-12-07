@@ -17,7 +17,13 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   removes them at mint by a listed, exact set of sites; a site that no longer matches stops the mint (nothing written). Measured against mints of
   the previous template commit: the only differences in `rust-cli` and `julia-library` output are those removals plus five reworded lines; a
   plain mint (which keeps the seam) is unchanged. Tests: `tests/workflows/drop_pruned_seam_claims_test.sh`, `tests/e2e/pruned_seam_claims_test.sh`.
-  Not yet handled: the longer seam pages under `docs/` (developer, onboarding, practice, governance) and `.machine_readable/configs/eclexiaiser.toml`.
+  The same pass trims pages that only mention the seam (onboarding warm-ups and quick-start tree, `AI-CONVENTIONS`, the `RSR_OUTLINE` table, a
+  `READINESS` example, a `.gitignore` comment, `humans.txt`, the Guix description, the `docs/README` index, an `AFFIRMATION` example row, two
+  aspect-test comments), removes `docs/developer/ABI-FFI-README.adoc`, which exists only to document the seam, and prunes
+  `.machine_readable/configs/eclexiaiser.toml` (`scripts/prune-eclexiaiser-sources.sh`: functions whose `source` is gone are dropped; with none left the
+  manifest is invalid for the estate's validator, so it is removed). Both removals are declared in `(variant (paths :removed))`.
+  `scripts/validate-template.sh` no longer requires the ABI/FFI page of a tree that declared the seam removed. Left as written on purpose: the governance
+  audits (historical records) and one historical sentence in `RSR_OUTLINE`. Not handled: `docs/status/TEST-NEEDS.adoc` (a test inventory of the template itself).
 * **`just repo-init docs`: prune at mint for documentation-only repositories (owner ruling 2026-12-07).** A new `docs` archetype
   (capability preset `docs-site`) removes at mint the template's Zig/Idris2 interface seam and sample ABI proofs (with their
   `verification/proofs/idris2/MANIFEST` rows), so the minted `:archetype "docs"` claim does not fail on day one. Each removal is declared in

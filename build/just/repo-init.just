@@ -905,7 +905,24 @@ repo-init archetype="":
         # The same holds for the prose that claims or names the seam (README, agent
         # instructions, PR template, comments). Removed by exact, listed sites; a stale
         # site stops the mint (scripts/drop-pruned-seam-claims.sh).
-        bash scripts/drop-pruned-seam-claims.sh .
+        # It also removes the pages that exist only to document the seam, and prints their
+        # paths: they are declared removed, as the seam itself is.
+        while IFS= read -r _seam_page; do
+            [ -n "$_seam_page" ] && MINT_REMOVES+=("$_seam_page")
+        done < <(bash scripts/drop-pruned-seam-claims.sh .)
+        # The energy/carbon manifest budgets functions sourced from the Zig FFI. Entries whose
+        # source is gone are dropped; with none left the manifest is invalid for the estate's
+        # own validator (it requires one), so it is removed and declared.
+        _eclex=.machine_readable/configs/eclexiaiser.toml
+        if [ -f "$_eclex" ]; then
+            _eclex_out="$(bash scripts/prune-eclexiaiser-sources.sh "$_eclex")"
+            if [ "$_eclex_out" = removed ]; then
+                MINT_REMOVES+=("$_eclex")
+                echo "  eclexiaiser: $_eclex named only removed sources; removed"
+            elif [ "$_eclex_out" = edited ]; then
+                echo "  eclexiaiser: dropped the functions whose source was removed from $_eclex"
+            fi
+        fi
     fi
 
     # Seed docs/ from the documentation seed, BEFORE substitution so the seed's

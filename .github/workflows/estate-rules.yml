@@ -77,6 +77,8 @@ jobs:
         run: bash tests/workflows/retire_removed_proof_rows_test.sh
       - name: Seam claims dropped by a mint that prunes the seam (every site matches; fail-closed)
         run: bash tests/workflows/drop_pruned_seam_claims_test.sh
+      - name: Dangling eclexiaiser functions pruned, an emptied manifest removed (positive and negative controls)
+        run: bash tests/workflows/prune_eclexiaiser_sources_test.sh
       # The rule above checks the file EXTENSION only, so a Markdown body
       # renamed to .adoc passes it. This one checks the file actually parses.
       # asciidoctor's --failure-level defaults to FATAL, so a document emitting

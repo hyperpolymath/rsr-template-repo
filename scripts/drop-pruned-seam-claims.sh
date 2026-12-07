@@ -22,8 +22,9 @@
 #
 # Machinery that tests for the seam (scripts/validate-template.sh, check-proofs.sh, the
 # build/just recipes, the capability gates) is NOT touched: it is code that is correct in both
-# states, not a claim. Other documents that describe the seam at length (docs/developer/,
-# docs/onboarding/, docs/practice/, ...) are not yet handled here; see the PR description.
+# states, not a claim. Deliberately untouched: the governance audits (historical records of the
+# template as it was), one historical sentence in docs/RSR_OUTLINE.adoc, and docs/status/TEST-NEEDS.adoc
+# (a test inventory of the template itself: a decision for the owner, see the PR).
 #
 # Site format, one per line, fields separated by TAB:
 #   FILE  MODE  COUNT  START_ERE  END_ERE  REPLACEMENT
@@ -32,6 +33,8 @@
 #        rep   replace the lines START..END with REPLACEMENT (\n separates lines)
 #   COUNT how many times START must match in FILE (every occurrence is handled)
 #
+# Output: the paths of the seam-only pages it removed, one per line, on stdout (repo-init declares them
+#         in (variant (paths :removed))); a summary on stderr.
 # Usage: drop-pruned-seam-claims.sh [ROOT]      (default .)
 # Exit:  0 done | 1 a site is stale (nothing written) | 2 usage
 set -euo pipefail
@@ -59,11 +62,37 @@ for jf in Justfile .machine_readable/contractiles/Justfile; do
     )
 done
 
+# Pages that only MENTION the seam in passing (reworded or trimmed at exact sites).
+sites+=(
+    "docs/onboarding/llm-warmup-user.adoc${T}rep${T}1${T}^\\(\`rsr-template-repo_chora\\.deed\`\\), a typed ABI/FFI seam \\(Idris2 over Zig\\), Guix and\$${T}^\\(\`rsr-template-repo_chora\\.deed\`\\), a typed ABI/FFI seam \\(Idris2 over Zig\\), Guix and\$${T}(\`rsr-template-repo_chora.deed\`), Guix and"
+    "docs/onboarding/llm-warmup-dev.adoc${T}delb${T}1${T}^The template's own code is the ABI/FFI seam that every minted repo inherits:\$${T}^\\* \`src/interface/generated/\`: C headers generated from the ABI\\.\$${T}"
+    "docs/onboarding/llm-warmup-dev.adoc${T}rep${T}1${T}^Everything else is scaffolding: \`\\.machine_readable/\` \\(descriptiles, contractiles,\$${T}^Everything else is scaffolding: \`\\.machine_readable/\` \\(descriptiles, contractiles,\$${T}The scaffolding is \`.machine_readable/\` (descriptiles, contractiles,"
+    "docs/onboarding/llm-warmup-dev.adoc${T}rep${T}1${T}^The golden path is \`just test && just quality\`\\. In the template itself \`test\` and\$${T}^deliberate\\. Test a change to the FFI in a scratch copy after \`repo-init\`\\.\$${T}The golden path is \`just test && just quality\`."
+    "docs/onboarding/QUICKSTART-DEV.adoc${T}del${T}1${T}^├── src/interface/Abi/ ${T}^├── ffi/zig/ ${T}"
+    "docs/practice/AI-CONVENTIONS.adoc${T}delb${T}1${T}^=== ABI/FFI Standard\$${T}^- Generated C headers: \`src/interface/generated/\`\\.\$${T}"
+    "docs/RSR_OUTLINE.adoc${T}del${T}1${T}^\\|\`src/interface/Abi/\`\$${T}^\\|Auto-generated C headers from Idris2 ABI\$${T}"
+    "docs/status/READINESS.adoc${T}rep${T}1${T}^  \\*paths\\* \\(e\\.g\\. \`src/interface/Abi/Module\\.idr\`\\), never vague claims\\.\$${T}^  \\*paths\\* \\(e\\.g\\. \`src/interface/Abi/Module\\.idr\`\\), never vague claims\\.\$${T}  *paths* (e.g. \`src/Module.idr\`), never vague claims."
+    ".gitignore${T}rep${T}1${T}^# \\.\\.\\.but never track Idris2 typecheck output\\. \`idris2 --typecheck src/interface/abi\\.ipkg\`\$${T}^# writes compiled \\.ttc/\\.ttm under build/ttc/; these are generated artifacts\\.\$${T}# ...but never track Idris2 typecheck output. \`idris2 --typecheck\` writes compiled\\n# .ttc/.ttm under build/ttc/; these are generated artifacts."
+    "www/.well-known/humans.txt${T}del${T}1${T}^Components: Idris2 ABI, Zig FFI\$${T}^Components: Idris2 ABI, Zig FFI\$${T}"
+    "build/guix.scm${T}rep${T}1${T}^  \\(description \"The estate's repository template: the RSR layout, an Idris2 ABI\$${T}^seam with a Zig FFI, CI gates, and the provisioning set \\(launcher, Justfile,\$${T}  (description \"The estate's repository template: the RSR layout, CI gates, and the provisioning set (launcher, Justfile,"
+    "docs/README.adoc${T}rep${T}1${T}^\\| \`developer/\`     \\| Developer-facing deep dives \\(ABI/FFI, tooling integrations\\)\\.\$${T}^\\| \`developer/\`     \\| Developer-facing deep dives \\(ABI/FFI, tooling integrations\\)\\.\$${T}| \`developer/\`     | Developer-facing deep dives (tooling integrations)."
+    "docs/AFFIRMATION.adoc${T}del${T}1${T}^\\| _e\\.g\\. The ABI seam typechecks_ ${T}^\\| _e\\.g\\. The ABI seam typechecks_ ${T}"
+)
+for jf in Justfile .machine_readable/contractiles/Justfile; do
+    sites+=("${jf}${T}del${T}1${T}^    #   - Thread safety \\(mutex in FFI modules\\)\$${T}^    #   - ABI/FFI contract \\(declarations match exports\\)\$${T}")
+done
+
+# Pages that exist only to document the seam: removed. Their paths are printed, one per line,
+# on stdout, so repo-init declares them in (variant (paths :removed)).
+seam_only_pages=(docs/developer/ABI-FFI-README.adoc)
+
 # apply FILE MODE COUNT START END REPL — print the rewritten FILE on stdout; exit 3 when the
 # START pattern does not match COUNT times, or an END pattern is not found after a START.
 apply() {
-    awk -v mode="$2" -v want="$3" -v s="$4" -v e="$5" -v repl="$6" '
-        BEGIN { gsub(/\\n/, "\n", repl) }
+    # The patterns travel in the environment, not through `awk -v`: -v processes backslash escapes
+    # (gawk turns \( into a bare paren), which silently changes the regex.
+    SEAM_S="$4" SEAM_E="$5" SEAM_R="$6" awk -v mode="$2" -v want="$3" '
+        BEGIN { s = ENVIRON["SEAM_S"]; e = ENVIRON["SEAM_E"]; repl = ENVIRON["SEAM_R"]; gsub(/\\n/, "\n", repl) }
         skip_blank { skip_blank = 0; if ($0 == "") next }
         inside { if ($0 ~ e) { inside = 0; if (mode == "delb") skip_blank = 1 }; next }
         $0 ~ s {
@@ -95,9 +124,18 @@ for site in "${sites[@]}"; do
     mv "$work/$f.new" "$work/$f"
 done
 
+for page in "${seam_only_pages[@]}"; do
+    if [ ! -f "$page" ]; then echo "drop-pruned-seam-claims: seam-only page $page is missing (stale entry)" >&2; exit 1; fi
+done
+
 # Every site matched: write them.
 ( cd "$work" && find . -type f -print0 ) | while IFS= read -r -d '' rel; do
     rel="${rel#./}"
     cat "$work/$rel" > "$rel"
 done
-echo "drop-pruned-seam-claims: ${i} site(s) rewritten"
+for page in "${seam_only_pages[@]}"; do
+    # Listed pages only, each a regular file named in this script; never a variable that can be empty.
+    rm -f -- "${page:?}"
+    printf '%s\n' "$page"
+done
+echo "drop-pruned-seam-claims: ${i} site(s) rewritten, ${#seam_only_pages[@]} seam-only page(s) removed" >&2

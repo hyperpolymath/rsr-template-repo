@@ -37,8 +37,8 @@ removed="$(printf '%s\n' "$@")"
 tmp="$(mktemp "${file}.XXXXXX")"
 trap 'rm -f -- "$tmp" "$tmp.count"' EXIT
 
-awk -v removed="$removed" '
-  BEGIN { nr = split(removed, R, "\n"); for (i = 1; i <= nr; i++) sub(/\/+$/, "", R[i]) }
+REMOVED="$removed" awk '
+  BEGIN { nr = split(ENVIRON["REMOVED"], R, "\n"); for (i = 1; i <= nr; i++) sub(/\/+$/, "", R[i]) }
   function under(p,   i) {
     for (i = 1; i <= nr; i++) if (R[i] != "" && (p == R[i] || index(p, R[i] "/") == 1)) return 1
     return 0
