@@ -19,7 +19,7 @@
 # Exit:  0 listed (possibly nothing); 1 unreadable deed or unsafe path.
 set -euo pipefail
 
-[ "$#" -eq 1 ] && [ -f "$1" ] || { echo "usage: deed-removed-at-mint.sh DEED" >&2; exit 1; }
+if [ "$#" -eq 1 ] && [ -f "$1" ]; then :; else { echo "usage: deed-removed-at-mint.sh DEED" >&2; exit 1; }; fi
 
 # Same (document …) walk as scripts/check-internal-links.sh: a form is read
 # whole (strings blanked before parentheses are counted), comments skipped.

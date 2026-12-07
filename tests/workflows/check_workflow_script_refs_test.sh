@@ -115,8 +115,8 @@ jobs:
       - run: bash 'scripts/quoted.sh'
 YML
 expect 1 "flagged, substituted and quoted calls are all read" 'scripts/flagged.sh does not exist'
-grep -q 'scripts/subst.sh' "$work/out" && ok "command-substitution call named in the output" || bad "command-substitution call not detected"
-grep -q 'scripts/quoted.sh' "$work/out" && ok "quoted call named in the output" || bad "quoted call not detected"
+if grep -q 'scripts/subst.sh' "$work/out" && ok "command-substitution call named in the output"; then :; else bad "command-substitution call not detected"; fi
+if grep -q 'scripts/quoted.sh' "$work/out" && ok "quoted call named in the output"; then :; else bad "quoted call not detected"; fi
 
 # 6. Edge handling.
 rm -rf "$work/r"; mkdir -p "$work/r"
@@ -136,4 +136,4 @@ else
   bad "estate-rules.yml does not run check-workflow-script-refs.sh and its test"
 fi
 
-[ "$fail" -eq 0 ] && echo "ALL PASS" || { echo "FAILURES above" >&2; exit 1; }
+if [ "$fail" -eq 0 ]; then echo "ALL PASS"; else { echo "FAILURES above" >&2; exit 1; }; fi

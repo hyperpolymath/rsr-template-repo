@@ -290,7 +290,7 @@ fire_case "pointing the publisher back at inline gh api" \
 # YAML and RUN against a stub `gh`: a stale run must write current=false and a
 # current run current=true, and neither may fail the step.
 pages_freshness_checks() {
-    local pages="$1" tmp block step rc
+    local pages="$1" tmp block rc
     WIRE_FAIL=0
     tmp="$(mktemp -d)"
     block="$tmp/deploy.yml"

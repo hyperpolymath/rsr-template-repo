@@ -79,8 +79,8 @@ fi
 
 # 5. wiring in the recipe
 recipe="$repo/build/just/repo-init.just"
-grep -q 'deed-removed-at-mint\.sh' "$recipe" && ok "repo-init calls the reader" || bad "repo-init does not call deed-removed-at-mint.sh"
-rm_line=$(grep -n 'rm -f -- "\$_gone"' "$recipe" | head -1 | cut -d: -f1)
+if grep -q 'deed-removed-at-mint\.sh' "$recipe" && ok "repo-init calls the reader"; then :; else bad "repo-init does not call deed-removed-at-mint.sh"; fi
+rm_line=$(grep -n "rm -f -- \"\\\$_gone\"" "$recipe" | head -1 | cut -d: -f1)
 map_line=$(grep -n 'gen-repo-map.sh --worktree' "$recipe" | head -1 | cut -d: -f1)
 if [ -n "$rm_line" ] && [ -n "$map_line" ] && [ "$rm_line" -lt "$map_line" ]; then
     ok "the deletion (line $rm_line) precedes the map regeneration (line $map_line)"

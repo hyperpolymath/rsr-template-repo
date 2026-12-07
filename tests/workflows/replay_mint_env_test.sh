@@ -44,6 +44,9 @@ printf '(repo-deed\n  (mint-answers\n    :schema-version "1"\n    :repo "r"\n   
 replay "$work/v1" --answers-from "$work/v1_chora.deed" || fail "a schema-1 answer set was refused"
 printf '(repo-deed\n  (mint-answers\n    :schema-version "99"\n    :repo "r"\n    :owner "o"))\n' > "$work/v99_chora.deed"
 rc=0; PATH="$work/bin:$PATH" bash "$repo/scripts/replay-mint.sh" "$T" "$PIN" "$work/v99" --answers-from "$work/v99_chora.deed" >/dev/null 2>"$work/v99.err" || rc=$?
-[ "$rc" -eq 2 ] && grep -q 'schema-version "99"' "$work/v99.err" && [ ! -e "$work/v99" ] \
-    || fail "an unknown answers schema was not refused by name before minting (exit $rc)"
+if [ "$rc" -eq 2 ] && grep -q 'schema-version "99"' "$work/v99.err" && [ ! -e "$work/v99" ]; then
+    :
+else
+    fail "an unknown answers schema was not refused by name before minting (exit $rc)"
+fi
 echo "PASS: replay-mint reads answers schemas 0 and 1 and refuses one it does not know"

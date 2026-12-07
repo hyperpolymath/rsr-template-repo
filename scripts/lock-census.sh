@@ -39,5 +39,5 @@ for r in "${repos[@]}"; do
   fi
   printf '%s\t%s\t%s\n' "$(basename "$r")" "$h" "$st"
 done
-n=0; for k in "${!seen[@]}"; do n=$((n+1)); done
+n=${#seen[@]}
 echo "repos=${#repos[@]} locks=$nlock inconsistent=$nbad no-lock=$nmiss distinct_check_lock_sync_variants=$n" >&2

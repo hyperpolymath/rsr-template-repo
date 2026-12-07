@@ -32,7 +32,7 @@
 set -euo pipefail
 
 TPL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-[ "$#" -eq 1 ] && [ -d "$1" ] || { sed -n '25,26p' "$0" >&2; exit 2; }
+if [ "$#" -eq 1 ] && [ -d "$1" ]; then :; else { sed -n '25,26p' "$0" >&2; exit 2; }; fi
 REPO="$(cd "$1" && pwd)"
 WF="$REPO/.github/workflows/dogfood-gate.yml"
 LOCK="$REPO/.github/workflows/actions.lock"
