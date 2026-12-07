@@ -16,7 +16,9 @@
 #      no grep fallback for a declaration that grants an exemption.
 #   2. EVIDENCE: no code exists in it. The engine's language detection is depth-limited,
 #      so this script also scans the whole tree (excluding .git, node_modules, target,
-#      vendor, third_party) for every code marker and source extension.
+#      vendor, third_party) for every code marker and source extension, shell, Python and
+#      CommonJS included (*.sh, *.py, *.cjs). A docs repo that carries scripts must declare
+#      them as a workspace (or remove them).
 # A declared-docs repo that holds code fails and names it. A verb that exits non-zero
 # fails, exempt or not. hygiene and test are never skipped.
 #
@@ -101,7 +103,8 @@ code_anywhere() {
         -name Cargo.toml -o -name '*.rs' -o -name '*.ipkg' -o -name '*.idr' -o -name Project.toml -o -name '*.jl' \
         -o -name build.zig -o -name '*.zig' -o -name mix.exs -o -name '*.ex' -o -name '*.exs' -o -name gleam.toml -o -name '*.gleam' \
         -o -name dune-project -o -name '*.ml' -o -name '*.mli' -o -name '*.cabal' -o -name stack.yaml -o -name '*.hs' \
-        -o -name '*.affine' -o -name package.json -o -name '*.js' -o -name '*.mjs' -o -name '*.adb' -o -name '*.ads' \) -print 2>/dev/null | sort
+        -o -name '*.affine' -o -name package.json -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.adb' -o -name '*.ads' \
+        -o -name '*.py' -o -name '*.sh' \) -print 2>/dev/null | sort
 }
 
 # Validate the declared workspaces; print each problem. Return 1 if any.

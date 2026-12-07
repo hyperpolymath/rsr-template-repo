@@ -145,8 +145,13 @@ documentation-only. Both conditions must hold:
 . *Evidence* — language detection reports exactly `docs` and nothing else, _and_ a scan of the
   whole tree (no depth limit; `.git`, `node_modules`, `target`, `vendor`, `third_party` excluded)
   finds no code marker (`Cargo.toml`, `package.json`, `build.zig`, `*.ipkg`, ...) or source file
-  (`*.rs`, `*.js`, `*.mjs`, `*.zig`, `*.idr`, `*.jl`, `*.ex`, `*.gleam`, `*.ml`, `*.hs`, `*.affine`,
+  (`*.rs`, `*.js`, `*.mjs`, `*.cjs`, `*.py`, `*.sh`, `*.zig`, `*.idr`, `*.jl`, `*.ex`, `*.gleam`, `*.ml`, `*.hs`, `*.affine`,
   `*.adb`, `*.ads`). Detection alone is depth-limited, so a nested crate would otherwise slip through.
+  Shell, Python and CommonJS count as code: a documentation repository that carries scripts (its own
+  `scripts/`, `build/just/`, `tests/`, `.github/hooks/`, …) must declare them as workspaces or remove them.
+  The engine has no shell language, so such a workspace is wired by a praxis deed of its own
+  (`<workspace>/.machine_readable/descriptiles/provisioning_praxis.deed` with `:fmt-check`, `:lint` and `:test`
+  overrides, e.g. `bash -n`, `shellcheck`, the repository's tests); an unwired one fails, there is no exemption.
 
 Each exempted verb then prints `EXEMPT: '<verb>' N/A, repository declared
 documentation-only (:archetype "docs") and no code language detected`, and the

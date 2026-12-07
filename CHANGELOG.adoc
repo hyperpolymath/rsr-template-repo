@@ -10,6 +10,12 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **Docs-only code set gains `*.cjs`, `*.py` and `*.sh` (owner ruling 2026-12-07).** `scripts/quality-policy.sh`'s whole-tree scan now treats
+  shell, Python and CommonJS as code, so a repository declaring `:archetype "docs"` that carries scripts must declare them as a workspace
+  (or remove them). The engine has no shell language: a `scripts` workspace is wired by its own praxis deed's `:fmt-check`/`:lint`/`:test`
+  overrides, and an unwired one fails (no exemption is invented). Tests: 8 more checks (53 total). The template itself is not a docs repo, so
+  its own `quality` is unaffected; a docs repo minted from it carries about 210 tracked `*.sh` files (scripts/, tests/, .github/hooks,
+  build/just, .machine_readable/…). Planned: the scan calls plasma's `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
 * **`quality` accepts "N/A" only for a repository that declares itself documentation-only, with declared sub-workspaces (owner rulings 2026-12-07).**
   "N/A is not a pass" stands. The one typed exemption: a verb's N/A is accepted only if `provisioning_praxis.deed` DECLARES
   `:archetype "docs"` (read raw: an inferred docs, an empty field or a commented-out line declares nothing) AND a whole-tree scan
@@ -58,6 +64,13 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Changed
 
+* **`estate-rules.yml` is split so no job comes near its 30-minute limit (owner ruling 2026-12-07).**
+  One job ran about 23 of 30 minutes and was cancelled by the limit on slow runners (twice, always in
+  a late step). The three end-to-end mint steps (867 of about 1385 seconds) now run in `estate-rules-e2e`,
+  in parallel with `estate-rules-core` (every other step). The job id `estate-rules`, which the CI gate and
+  the required contexts name, is kept as a final job that needs both and fails if either did not succeed.
+  Every step is unchanged (same name, same command; the tool installs the mints need are repeated in the
+  new job). `tests/workflows/kyaml_ratchet_test.sh` now reads the steps of `estate-rules-core`. The core job also gains the step that runs `tests/workflows/check_no_placeholders_test.sh` (the test arrives with the placeholder SIGPIPE fix; owner ruling: its wiring rides in this gate-file change, so that fix must land first).
 * **The template pins one Agda: 2.8.0.2 (owner ruling 2026-12-07).** The `agda` stage of `build/proofs/Containerfile` installs the official release binary (fixed URL, SHA-256-checked) instead of Ubuntu apt's 2.6.3; `proofs.yml` asserts `AGDA_WANT: 2.8.0.2`; `scripts/provision-agda-stdlib.sh` now requires exactly that Agda (`AGDA_VERSION_WANT`, replacing the `AGDA_MIN_VERSION` floor); the MANIFEST records the 2.8.0.2 recheck. Downstream repos pick it up through template-drift PRs.
 
 ==== Removed

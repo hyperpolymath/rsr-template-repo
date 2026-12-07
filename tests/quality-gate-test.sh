@@ -51,8 +51,16 @@ new_fixture() {
     local d="$WORK/$1" arch="$2" extra="${3:-}" hyg="${4:-@echo hygiene-ok}" tst="${5:-@echo test-ok}"
     mkdir -p "$d/build/just" "$d/.machine_readable/descriptiles"
     mkdir -p "$d/scripts"
-    cp "$REPO/scripts/quality-policy.sh" "$REPO/scripts/deed-lint-pin.sh" "$d/scripts/"
-    cp "$REPO/build/just/provision-lib.sh" "$REPO/build/just/provision.just" "$d/build/just/"
+    cp "$REPO/build/just/provision.just" "$d/build/just/"
+    # The policy's own machinery is shell, and shell is code to the whole-tree scan. Fixtures link it
+    # (find -type f does not follow links) so they stay docs-only; REAL=1 copies it, as a minted repo has it.
+    if [[ "${REAL:-0}" == 1 ]]; then
+        cp "$REPO/scripts/quality-policy.sh" "$REPO/scripts/deed-lint-pin.sh" "$d/scripts/"
+        cp "$REPO/build/just/provision-lib.sh" "$d/build/just/"
+    else
+        ln -s "$REPO/scripts/quality-policy.sh" "$REPO/scripts/deed-lint-pin.sh" "$d/scripts/"
+        ln -s "$REPO/build/just/provision-lib.sh" "$d/build/just/provision-lib.sh"
+    fi
     {
         echo ";; SPDX-License-Identifier: MPL-2.0"
         echo ";; SPDX-FileCopyrightText: 2026 fixture"
@@ -274,6 +282,51 @@ run_quality "$d"
 if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check'"; then ok "(v) a declaration split across lines is read by the parser"
 else bad "(v) the parser must read a multi-line field (exit $ST)"; fi
 
+# --- (x) the code set: *.sh, *.py, *.cjs (owner ruling 2026-12-07) --------------------------
+for ext in sh py cjs; do
+    d=$(new_fixture "x-$ext" docs)
+    mkdir -p "$d/docs/deep/er"; printf 'x\n' > "$d/docs/deep/er/thing.$ext"
+    run_quality "$d"
+    if [ "$ST" -ne 0 ] && has "contradiction:.*thing\\.$ext" && ! has 'EXEMPT'; then ok "(x) declared docs + a deep *.$ext file -> FAILS naming it"
+    else bad "(x) a *.$ext file must defeat the docs exemption (exit $ST)"; fi
+done
+
+# (x2) the way through: a docs repo declares its scripts as a workspace. The engine has no shell
+# language, so with NO workspace-local verbs the workspace's N/A is not exempt: reported, not papered over.
+SW='  (workspaces (workspace :path "tools" :archetype "tool"))'
+d=$(new_fixture x2-scripts-bare docs "$SW"); mkdir -p "$d/tools"; printf 'echo hi\n' > "$d/tools/build.sh"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' ran nothing \(workspace tools\)" && ! has 'EXEMPT: .fmt-check. N/A, workspace'; then ok "(x2) a shell workspace with no verbs wired -> FAILS (the engine has no shell language; no exemption invented)"
+else bad "(x2) an unwired shell workspace must fail (exit $ST)"; fi
+# (x3) wired through the workspace's own praxis deed (verb overrides): real commands, passes
+d=$(new_fixture x3-scripts-wired docs "$SW"); mkdir -p "$d/tools/.machine_readable/descriptiles"; printf 'echo hi\n' > "$d/tools/build.sh"
+printf ';; SPDX-License-Identifier: MPL-2.0\n;; SPDX-FileCopyrightText: 2026 fixture\n(praxis-deed\n  :schema-version "1.0.0"\n  :fmt-check "bash -n build.sh; echo fmt >> ../.wslog"\n  :lint "test -s build.sh; echo lint >> ../.wslog"\n  :test "bash build.sh; echo test >> ../.wslog")\n' > "$d/tools/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && [ "$(sort "$d/.wslog" 2>/dev/null | tr '\n' ' ')" = "fmt lint test " ] && has 'workspace tools' && ! has 'TRANSITIONAL'; then ok "(x3) a shell workspace wired by its own deed overrides -> the three verbs really run, passes"
+else bad "(x3) a wired shell workspace should pass (exit $ST)"; fi
+d=$(new_fixture x4-scripts-failing docs "$SW"); mkdir -p "$d/tools/.machine_readable/descriptiles"; printf 'exit 1\n' > "$d/tools/build.sh"
+printf ';; SPDX-License-Identifier: MPL-2.0\n;; SPDX-FileCopyrightText: 2026 fixture\n(praxis-deed\n  :schema-version "1.0.0"\n  :fmt-check "true"\n  :lint "true"\n  :test "bash build.sh")\n' > "$d/tools/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has "FAIL: 'test' exited 1 \(workspace tools\)"; then ok "(x4) a wired shell workspace whose test fails -> root FAILS"
+else bad "(x4) a failing wired workspace verb must fail the root (exit $ST)"; fi
+# (x5) a minted docs repo: the template's own machinery is real shell. scripts/ and build/just are
+# declared workspaces, wired by their own deeds; the repo passes only because they are declared.
+d=$(REAL=1 new_fixture x5-minted docs '  (workspaces
+    (workspace :path "scripts" :archetype "tool")
+    (workspace :path "build/just" :archetype "tool"))')
+for w in scripts build/just; do
+    mkdir -p "$d/$w/.machine_readable/descriptiles"
+    # shellcheck disable=SC2016  # $f must stay literal: it is the workspace verb's own loop variable
+    printf ';; SPDX-License-Identifier: MPL-2.0\n;; SPDX-FileCopyrightText: 2026 fixture\n(praxis-deed\n  :schema-version "1.0.0"\n  :fmt-check "for f in *.sh; do bash -n $f || exit 1; done"\n  :lint "for f in *.sh; do test -s $f || exit 1; done"\n  :test "true")\n' > "$d/$w/.machine_readable/descriptiles/provisioning_praxis.deed"
+done
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has 'workspace scripts' && has 'workspace build/just'; then ok "(x5) a minted docs repo passes only with its own scripts/ and build/just declared as wired workspaces"
+else bad "(x5) a docs repo with declared, wired machinery workspaces should pass (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | tail -8 >&2; fi
+d=$(REAL=1 new_fixture x6-minted-undeclared docs)
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*quality-policy\.sh' && ! has 'EXEMPT'; then ok "(x6) the same repo WITHOUT those workspaces declared -> FAILS naming scripts/quality-policy.sh"
+else bad "(x6) undeclared machinery must defeat the docs exemption (exit $ST)"; fi
+
 # --- (p) engine interfaces the policy reads -----------------------------------------
 eng() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh "${@:2}" 2>/dev/null); }
 if [ "$(eng "$WORK/a-declared-docs" deed-get archetype)" = docs ]; then ok "(p) deed-get returns the raw declared archetype"; else bad "(p) deed-get archetype"; fi
@@ -309,7 +362,8 @@ else bad "(n2) typed N/A without declaration must fail (exit $ST)"; fi
 # An engine that does not emit PROVISION-RESULT (canon before the patch): no protocol line.
 tr_fixture() { # NAME ARCHETYPE
     local t; t=$(new_fixture "$1" "$2")
-    sed -i 's/; echo "result-protocol: 1"//; s/^  printf .PROVISION-RESULT.*$/  :/' "$t/build/just/provision-lib.sh"
+    sed 's/; echo "result-protocol: 1"//; s/^  printf .PROVISION-RESULT.*$/  :/' "$REPO/build/just/provision-lib.sh" > "$WORK/engine-$1.sh"
+    rm -f "$t/build/just/provision-lib.sh"; ln -s "$WORK/engine-$1.sh" "$t/build/just/provision-lib.sh"
     printf '%s' "$t"
 }
 d=$(tr_fixture o-old-engine docs)
@@ -328,7 +382,8 @@ if has 'TRANSITIONAL'; then bad "(o3) a current engine must not print TRANSITION
 
 # --- (q) an engine without the new readers fails closed -------------------------------
 d=$(new_fixture q-no-readers docs)
-sed -i 's/^  deed-get)  .*$//' "$d/build/just/provision-lib.sh"
+sed 's/^  deed-get)  .*$//' "$REPO/build/just/provision-lib.sh" > "$WORK/engine-q.sh"
+rm -f "$d/build/just/provision-lib.sh"; ln -s "$WORK/engine-q.sh" "$d/build/just/provision-lib.sh"
 run_quality "$d"
 if [ "$ST" -ne 0 ] && has "cannot read the provisioning deed's :archetype" && ! has 'EXEMPT'; then ok "(q) an engine without deed-get -> FAILS closed"
 else bad "(q) a too-old engine must fail closed (exit $ST)"; fi
