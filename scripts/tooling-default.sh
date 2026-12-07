@@ -36,7 +36,7 @@ js_globs=(
 
 # matches GLOB — repo-relative regular files (not links, not vendored dirs) matching GLOB.
 matches() {
-    ( shopt -s globstar nullglob dotglob; IFS=$'\n'
+    ( shopt -s globstar nullglob; IFS=$'\n'
       # shellcheck disable=SC2086  # the glob is meant to expand here
       for f in $1; do
           [[ -f "$f" && ! -L "$f" ]] || continue

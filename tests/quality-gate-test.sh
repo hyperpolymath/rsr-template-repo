@@ -409,6 +409,44 @@ else bad "(z3) --uncovered gave: $(bash "$gen" --uncovered "$tree")"; fi
 mkdir -p "$WORK/z-empty"
 if [ -z "$(bash "$gen" "$WORK/z-empty")" ]; then ok "(z4) a tree with no scripts yields no clause (never a stale one)"; else bad "(z4) empty tree must print nothing"; fi
 
+# --- glob semantics: SHELL semantics, shared with plasma's rule (plasma#122) --------------------------------
+# `*` / `?` / `[...]` never cross "/"; a `**` component matches zero or more directories.
+mksub() { mkdir -p "$1/tools/sub"; printf '#!/usr/bin/env bash\necho a\n' > "$1/tools/a.sh"; printf '#!/usr/bin/env bash\necho x\n' > "$1/tools/sub/x.sh"; }
+d=$(new_fixture g1-star docs '  (tooling (set :paths ("tools/*.sh") :check "shell"))'); mksub "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*tools/sub/x\.sh' && ! grep -qx 'tools/sub/x.sh' "$d/.shlog"; then ok "(g1) tools/*.sh does NOT cover tools/sub/x.sh: it is reported as a script outside tooling and the gate never ran on it"
+else bad "(g1) '*' must not cross '/' (exit $ST)"; fi
+d=$(new_fixture g2-globstar docs '  (tooling (set :paths ("tools/**/*.sh") :check "shell"))'); mksub "$d"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && grep -qx 'tools/a.sh' "$d/.shlog" && grep -qx 'tools/sub/x.sh' "$d/.shlog"; then ok "(g2) tools/**/*.sh covers tools/a.sh (zero components) and tools/sub/x.sh, and the gate ran on both"
+else bad "(g2) '**' must match zero or more directories (exit $ST)"; fi
+d=$(new_fixture g3-qmark docs '  (tooling (set :paths ("tools/?.sh") :check "shell"))'); mksub "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*tools/sub/x\.sh'; then ok "(g3) '?' does not cross '/' either"
+else bad "(g3) '?' must not cross '/' (exit $ST)"; fi
+d=$(new_fixture g4-bracket docs '  (tooling (set :paths ("tools/[a-c].sh") :check "shell"))'); mksub "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*tools/sub/x\.sh' && grep -qx 'tools/a.sh' "$d/.shlog"; then ok "(g4) '[a-c]' matches tools/a.sh and does not cross '/'"
+else bad "(g4) bracket globs follow shell semantics (exit $ST)"; fi
+d=$(new_fixture g5-dot docs '  (tooling (set :paths ("tools/*.sh") :check "shell"))'); mktool "$d"; printf '#!/usr/bin/env bash\necho h\n' > "$d/tools/.hidden.sh"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*tools/\.hidden\.sh'; then ok "(g5) '*' does not match a leading dot: a hidden script is outside tooling (the cautious reading)"
+else bad "(g5) a dotfile must not be silently covered (exit $ST)"; fi
+# typed errors, the same set plasma rejects
+for case in \
+  'e1|(tooling (set :paths () :check "shell"))|non-empty list of strings' \
+  'e2|(tooling (set :paths "tools/*.sh" :check "shell"))|non-empty list of strings' \
+  'e3|(tooling (set :paths ("/etc/x.sh") :check "shell"))|relative and inside the repository' \
+  'e4|(tooling (set :paths ("tools/../x.sh") :check "shell"))|relative and inside the repository' \
+  'e5|(tooling (set :paths ("tools/*.sh") :check "shell")) (tooling (set :paths ("tools/*.sh") :check "shell"))|appears more than once' \
+  'e6|(tooling (set :paths ("") :check "shell"))|relative and inside the repository'; do
+    id="${case%%|*}"; rest="${case#*|}"; clause="${rest%|*}"; want="${rest##*|}"
+    d=$(new_fixture "g-$id" docs "  $clause"); mktool "$d"
+    run_quality "$d"
+    if [ "$ST" -ne 0 ] && has "$want" && ! has 'EXEMPT'; then ok "($id) typed error -> quality FAILS: $want"
+    else bad "($id) '$clause' must fail with: $want (exit $ST)"; fi
+done
+
 # --- (p) engine interfaces the policy reads -----------------------------------------
 eng() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh "${@:2}" 2>/dev/null); }
 if [ "$(eng "$WORK/a-declared-docs" deed-get archetype)" = docs ]; then ok "(p) deed-get returns the raw declared archetype"; else bad "(p) deed-get archetype"; fi

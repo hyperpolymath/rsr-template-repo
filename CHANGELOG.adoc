@@ -18,7 +18,7 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   every matched file, for every archetype; a failing check, a stale path, an extension that does not fit the set's `:check`, an unknown
   `:check` (shape error) or a missing `shellcheck` fails `quality`. `scripts/tooling-default.sh` prints the default clause for the shipped
   scripts (only paths that match a file now) and `--uncovered` lists scripts it does not cover. NOT wired into `repo-init`: the template's
-  shipped scripts do not pass shellcheck (see the PR). Tests: 66 checks in `tests/quality-gate-test.sh`. Planned: the scan calls plasma's
+  shipped scripts do not pass shellcheck (see the PR). Globs follow shell semantics, as in plasma's rule. Tests: 81 checks in `tests/quality-gate-test.sh`. Planned: the scan calls plasma's
   `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
 * **`quality` accepts "N/A" only for a repository that declares itself documentation-only, with declared sub-workspaces (owner rulings 2026-12-07).**
   "N/A is not a pass" stands. The one typed exemption: a verb's N/A is accepted only if `provisioning_praxis.deed` DECLARES

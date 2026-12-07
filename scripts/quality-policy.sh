@@ -178,10 +178,13 @@ if [[ -f "$DEED_FILE" ]]; then
     fi
 fi
 
-# expand_glob GLOB — repo-relative regular files matching GLOB (** recurses), skipping links and
-# vendored directories. Run in the repository root.
+# expand_glob GLOB — repo-relative regular files matching GLOB, skipping links and vendored directories.
+# Run in the repository root. SHELL semantics, exactly: `*`, `?` and `[…]` never cross `/` and do not match a
+# leading dot; a `**` path component matches zero or more directories (bash globstar). plasma's rule expands
+# the same globs the same way, so its exclusion and this gate's checked set are the same files; a looser
+# `*` would let `build/just/*.sh` scope out `build/just/sub/x.sh`, a file this gate never checks.
 expand_glob() {
-    ( shopt -s globstar nullglob dotglob; IFS=$'\n'
+    ( shopt -s globstar nullglob; IFS=$'\n'
       # shellcheck disable=SC2086  # the glob is meant to expand here
       for f in $1; do
           [[ -f "$f" && ! -L "$f" ]] || continue
