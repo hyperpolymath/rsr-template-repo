@@ -30,36 +30,10 @@ yellow(){ printf '\033[33m%s\033[0m\n' "$*"; }
 bold()  { printf '\033[1m%s\033[0m\n' "$*"; }
 
 # ─── Assertion helpers ───────────────────────────────────────────────
-
-# check <label> <expected-substring> <actual>
-check() {
-    local name="$1" expected="$2" actual="$3"
-    if printf '%s\n' "$actual" | grep -Fq -- "$expected"; then
-        green "  PASS: $name"
-        PASS=$((PASS + 1))
-    else
-        red "  FAIL: $name (expected '$expected', got '${actual:0:120}')"
-        FAIL=$((FAIL + 1))
-    fi
-}
-
-# check_status <label> <expected-http-status> <actual-http-status>
-check_status() {
-    local name="$1" expected="$2" actual="$3"
-    if [ "$actual" = "$expected" ]; then
-        green "  PASS: $name (HTTP $actual)"
-        PASS=$((PASS + 1))
-    else
-        red "  FAIL: $name (expected HTTP $expected, got HTTP $actual)"
-        FAIL=$((FAIL + 1))
-    fi
-}
-
-# skip <label> <reason>
-skip_test() {
-    yellow "  SKIP: $1 ($2)"
-    SKIP=$((SKIP + 1))
-}
+# check, check_status and skip_test live in tests/lib/e2e-helpers.sh. They use
+# the colour helpers above and the PASS/FAIL/SKIP counters.
+# shellcheck source=lib/e2e-helpers.sh
+source "$SCRIPT_DIR/lib/e2e-helpers.sh"
 
 echo "═══════════════════════════════════════════════════════════════"
 echo "  {{PROJECT}} — End-to-End Tests"
