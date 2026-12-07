@@ -27,9 +27,12 @@ mk() { rm -rf "$F/$1"; mkdir -p "$F/$1"; git -C "$F/$1" init -q; printf '= doc\n
 # repeat TOKEN N — N lines of TOKEN.
 repeat() { awk -v t="$1" -v n="$2" 'BEGIN { for (i = 0; i < n; i++) print t }'; }
 expect_fail() { # DIR WHAT [RUNS]
-  local i runs="${3:-1}"
+  local i rc runs="${3:-1}"
   for i in $(seq "$runs"); do
-    gate "$1" && { echo "FAIL: gate PASSED a tree it must fail ($2, run $i)" >&2; cat "$F/out" >&2; exit 1; }
+    # Exit 1 is the gate's "leak found"; 0 is a pass and 2 a setup error. Any
+    # other status must not count as the gate catching a leak.
+    rc=0; gate "$1" || rc=$?
+    [ "$rc" -eq 1 ] || { echo "FAIL: gate exited $rc, wanted 1 ($2, run $i; 0 = passed a tree it must fail, 2 = setup error)" >&2; cat "$F/out" >&2; exit 1; }
   done
   echo "PASS: gate fails: $2"
 }
