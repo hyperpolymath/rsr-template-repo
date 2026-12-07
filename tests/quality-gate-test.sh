@@ -16,6 +16,7 @@
 # fixtures' "N/A for" lines cannot leak into the outer `just quality`.
 #
 # Usage: bash tests/quality-gate-test.sh        Exit: 0 all cases hold | 1 a case failed
+# shellcheck disable=SC2016  # fixture scripts and deeds hold literal $variables on purpose
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,6 +32,8 @@ if ! LINT="$(bash "$REPO/scripts/deed-lint-pin.sh" 2>&1 | tail -n 1)" || [[ ! -f
     exit 1
 fi
 command -v bun >/dev/null 2>&1 || { echo "FAIL: bun is required (canon's deed parser)." >&2; exit 1; }
+REAL_SHELLCHECK="$(command -v shellcheck 2>/dev/null || true)"
+[[ -n "$REAL_SHELLCHECK" ]] || { echo "FAIL: shellcheck is required (the tooling gate's checker, and this test asserts it runs)." >&2; exit 1; }
 export DEED_LINT="$LINT"
 
 FAILS=0
@@ -92,6 +95,8 @@ run_quality() {
     # shellcheck disable=SC2016  # the shim's own $* and ${CARGO_RC} must stay literal
     # cargo records each invocation and exits ${CARGO_RC:-0}: proves workspace verbs really run.
     printf '#!/bin/sh\necho "$*" >> "%s/.cargo.log"\nexit "${CARGO_RC:-0}"\n' "$d" > "$d/.shim/cargo"; chmod +x "$d/.shim/cargo"
+    # The shim records every file it is asked to check, then runs the real checker: proves the gate ran it.
+    printf '#!/bin/sh\necho "$*" >> "%s/.shlog"\nexec "%s" "$@"\n' "$d" "$REAL_SHELLCHECK" > "$d/.shim/shellcheck"; chmod +x "$d/.shim/shellcheck"
     OUT="$(cd "$d" && PATH="$d/.shim:$PATH" just quality 2>&1)"; ST=$?
 }
 
@@ -291,41 +296,118 @@ for ext in sh py cjs; do
     else bad "(x) a *.$ext file must defeat the docs exemption (exit $ST)"; fi
 done
 
-# (x2) the way through: a docs repo declares its scripts as a workspace. The engine has no shell
-# language, so with NO workspace-local verbs the workspace's N/A is not exempt: reported, not papered over.
-SW='  (workspaces (workspace :path "tools" :archetype "tool"))'
-d=$(new_fixture x2-scripts-bare docs "$SW"); mkdir -p "$d/tools"; printf 'echo hi\n' > "$d/tools/build.sh"
+# --- tooling: SHELL IS TOOLING, NOT PRODUCT (owner ruling 2026-12-07) ---------------------------------
+TL='  (tooling (set :paths ("tools/*.sh") :check "shell"))'
+mktool() { mkdir -p "$1/tools"; printf '#!/usr/bin/env bash\necho ok\n' > "$1/tools/a.sh"; printf '#!/usr/bin/env bash\necho fine\n' > "$1/tools/b.sh"; }
+# (y1) a docs repo whose scripts are declared tooling passes; the gate really ran shellcheck on each file
+d=$(new_fixture y1-tooling docs "$TL"); mktool "$d"
 run_quality "$d"
-if [ "$ST" -ne 0 ] && has "FAIL: 'fmt-check' ran nothing \(workspace tools\)" && ! has 'EXEMPT: .fmt-check. N/A, workspace'; then ok "(x2) a shell workspace with no verbs wired -> FAILS (the engine has no shell language; no exemption invented)"
-else bad "(x2) an unwired shell workspace must fail (exit $ST)"; fi
-# (x3) wired through the workspace's own praxis deed (verb overrides): real commands, passes
-d=$(new_fixture x3-scripts-wired docs "$SW"); mkdir -p "$d/tools/.machine_readable/descriptiles"; printf 'echo hi\n' > "$d/tools/build.sh"
-printf ';; SPDX-License-Identifier: MPL-2.0\n;; SPDX-FileCopyrightText: 2026 fixture\n(praxis-deed\n  :schema-version "1.0.0"\n  :fmt-check "bash -n build.sh; echo fmt >> ../.wslog"\n  :lint "test -s build.sh; echo lint >> ../.wslog"\n  :test "bash build.sh; echo test >> ../.wslog")\n' > "$d/tools/.machine_readable/descriptiles/provisioning_praxis.deed"
+if [ "$ST" -eq 0 ] && has "EXEMPT: 'fmt-check'" && has 'tooling: 2 file\(s\) checked, all passed' \
+   && grep -qx 'tools/a.sh' "$d/.shlog" && grep -qx 'tools/b.sh' "$d/.shlog"; then ok "(y1) docs repo + declared shell tooling passes; shellcheck really ran on every matched file (log asserted)"
+else bad "(y1) declared tooling should pass (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | tail -6 >&2; fi
+# (y2) a shellcheck failure in tooling fails the root
+d=$(new_fixture y2-shellcheck-fails docs "$TL"); mktool "$d"; printf '#!/usr/bin/env bash\necho $unquoted\n' > "$d/tools/bad.sh"
 run_quality "$d"
-if [ "$ST" -eq 0 ] && [ "$(sort "$d/.wslog" 2>/dev/null | tr '\n' ' ')" = "fmt lint test " ] && has 'workspace tools' && ! has 'TRANSITIONAL'; then ok "(x3) a shell workspace wired by its own deed overrides -> the three verbs really run, passes"
-else bad "(x3) a wired shell workspace should pass (exit $ST)"; fi
-d=$(new_fixture x4-scripts-failing docs "$SW"); mkdir -p "$d/tools/.machine_readable/descriptiles"; printf 'exit 1\n' > "$d/tools/build.sh"
-printf ';; SPDX-License-Identifier: MPL-2.0\n;; SPDX-FileCopyrightText: 2026 fixture\n(praxis-deed\n  :schema-version "1.0.0"\n  :fmt-check "true"\n  :lint "true"\n  :test "bash build.sh")\n' > "$d/tools/.machine_readable/descriptiles/provisioning_praxis.deed"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling tools/bad.sh: shellcheck' && ! has 'FAIL: tooling tools/a.sh'; then ok "(y2) a shellcheck failure in tooling -> quality FAILS naming the file"
+else bad "(y2) a shellcheck failure must fail quality (exit $ST)"; fi
+# (y3) a syntax error fails (bash -n)
+d=$(new_fixture y3-syntax docs "$TL"); mktool "$d"; printf '#!/usr/bin/env bash\nif then\n' > "$d/tools/broken.sh"
 run_quality "$d"
-if [ "$ST" -ne 0 ] && has "FAIL: 'test' exited 1 \(workspace tools\)"; then ok "(x4) a wired shell workspace whose test fails -> root FAILS"
-else bad "(x4) a failing wired workspace verb must fail the root (exit $ST)"; fi
-# (x5) a minted docs repo: the template's own machinery is real shell. scripts/ and build/just are
-# declared workspaces, wired by their own deeds; the repo passes only because they are declared.
-d=$(REAL=1 new_fixture x5-minted docs '  (workspaces
-    (workspace :path "scripts" :archetype "tool")
-    (workspace :path "build/just" :archetype "tool"))')
-for w in scripts build/just; do
-    mkdir -p "$d/$w/.machine_readable/descriptiles"
-    # shellcheck disable=SC2016  # $f must stay literal: it is the workspace verb's own loop variable
-    printf ';; SPDX-License-Identifier: MPL-2.0\n;; SPDX-FileCopyrightText: 2026 fixture\n(praxis-deed\n  :schema-version "1.0.0"\n  :fmt-check "for f in *.sh; do bash -n $f || exit 1; done"\n  :lint "for f in *.sh; do test -s $f || exit 1; done"\n  :test "true")\n' > "$d/$w/.machine_readable/descriptiles/provisioning_praxis.deed"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling tools/broken.sh: bash -n'; then ok "(y3) a syntax error in tooling -> quality FAILS (bash -n)"
+else bad "(y3) bash -n failure must fail quality (exit $ST)"; fi
+# (y4) a stale set (matches nothing) fails
+d=$(new_fixture y4-stale docs '  (tooling (set :paths ("tools/*.sh" "gone/*.sh") :check "shell"))'); mktool "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling stale: .*"gone/\*.sh" matches no file'; then ok "(y4) a tooling path matching no file is stale -> quality FAILS"
+else bad "(y4) a stale tooling path must fail quality (exit $ST)"; fi
+d=$(new_fixture y4b-stale-set docs '  (tooling (set :paths ("nothing/*.sh") :check "shell"))')
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'matches no file'; then ok "(y4) a set matching zero files -> quality FAILS"
+else bad "(y4) an all-stale set must fail quality (exit $ST)"; fi
+# (y5) an extension that does not fit its set's checker fails: a .rs in a shell set, a .sh in a js set
+d=$(new_fixture y5-mismatch docs '  (tooling (set :paths ("tools/*") :check "shell"))'); mktool "$d"; printf 'fn main() {}\n' > "$d/tools/x.rs"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling file tools/x.rs does not fit'; then ok "(y5) a .rs in a \"shell\" set -> quality FAILS"
+else bad "(y5) an extension mismatch must fail quality (exit $ST)"; fi
+d=$(new_fixture y5b-mismatch-js docs '  (tooling (set :paths ("tools/*.sh") :check "js"))'); mktool "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling file tools/a.sh does not fit'; then ok "(y5) a .sh in a \"js\" set -> quality FAILS"
+else bad "(y5) an extension mismatch (js) must fail quality (exit $ST)"; fi
+# (y6) an unknown :check value is a shape error
+d=$(new_fixture y6-unknown docs '  (tooling (set :paths ("tools/*.sh") :check "python"))'); mktool "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'is not one of: shell, js'; then ok "(y6) an unknown :check -> quality FAILS (shape error)"
+else bad "(y6) an unknown :check must fail quality (exit $ST)"; fi
+d=$(new_fixture y6b-shape docs '  (tooling (set :paths ("tools/*.sh")))'); mktool "$d"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'needs exactly :paths and :check'; then ok "(y6) a set without :check -> quality FAILS (shape error)"
+else bad "(y6) a malformed set must fail quality (exit $ST)"; fi
+# (y7) a script outside any tooling set fails the docs-only claim, naming it
+d=$(new_fixture y7-outside docs "$TL"); mktool "$d"; mkdir -p "$d/extra"; printf '#!/usr/bin/env bash\necho new\n' > "$d/extra/new.sh"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*extra/new\.sh' && ! has 'tools/a.sh *(\.|$)' && ! has 'EXEMPT'; then ok "(y7) a new script outside every tooling set defeats the docs-only claim, naming it"
+else bad "(y7) a script outside tooling must defeat the docs claim (exit $ST)"; fi
+# (y8) tooling is read through the parser: a commented-out clause declares nothing, and a commented stale set is ignored
+d=$(new_fixture y8-commented docs "$TL"); mktool "$d"; mkdir -p "$d/extra"; printf '#!/usr/bin/env bash\necho new\n' > "$d/extra/new.sh"
+sed -i 's#^  (tooling#  ;; (tooling (set :paths ("extra/*.sh") :check "shell"))\n  ;; (tooling (set :paths ("nothing/*.sh") :check "shell"))\n  (tooling#' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'contradiction:.*extra/new\.sh' && ! has 'matches no file'; then ok "(y8) a commented-out (tooling) covers nothing and a commented stale set is ignored (parser, not grep)"
+else bad "(y8) comments must not declare tooling (exit $ST)"; fi
+# (y9) js: a bun syntax check on *.js, *.mjs, *.cjs
+JT='  (tooling (set :paths ("web/*.js" "web/*.mjs" "web/*.cjs") :check "js"))'
+d=$(new_fixture y9-js docs "$JT"); mkdir -p "$d/web"; printf 'const x = 1;\n' > "$d/web/a.js"; printf 'export const y = 2;\n' > "$d/web/b.mjs"; printf 'module.exports = {};\n' > "$d/web/c.cjs"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has 'tooling: 3 file\(s\) checked, all passed'; then ok "(y9) js tooling: *.js, *.mjs and *.cjs pass a bun syntax check"
+else bad "(y9) valid js tooling should pass (exit $ST)"; fi
+d=$(new_fixture y9b-js-bad docs "$JT"); mkdir -p "$d/web"; printf 'const x = ;\n' > "$d/web/a.js"; printf 'export const y = 2;\n' > "$d/web/b.mjs"; printf 'module.exports = {};\n' > "$d/web/c.cjs"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling web/a.js: bun syntax check'; then ok "(y9) a js syntax error in tooling -> quality FAILS"
+else bad "(y9) a js syntax error must fail quality (exit $ST)"; fi
+# (y10) the gate is not a docs-only feature and is never skipped: a library repo's bad tooling fails too
+d=$(new_fixture y10-library docs "$TL"); mktool "$d"; printf '#!/usr/bin/env bash\necho $x\n' > "$d/tools/bad.sh"
+sed -i 's/:archetype "docs"/:archetype "library"/' "$d/.machine_readable/descriptiles/provisioning_praxis.deed"
+run_quality "$d"
+if [ "$ST" -ne 0 ] && has 'FAIL: tooling tools/bad.sh: shellcheck'; then ok "(y10) tooling is gated for every archetype (a library's bad script fails quality too)"
+else bad "(y10) the tooling gate must not be docs-only (exit $ST)"; fi
+# (y11) the checker missing is a FAIL, not a skip
+d=$(new_fixture y11-no-shellcheck docs "$TL"); mktool "$d"
+ns="$d/.noshellcheck"; mkdir -p "$ns"
+for t in bash env sh just git grep sed find sort tr cut head tail wc cat dirname basename sha256sum mktemp rm mkdir printf cp sleep date awk uname timeout bun curl; do
+    p="$(command -v "$t" 2>/dev/null || true)"; [[ -n "$p" ]] && ln -sf "$p" "$ns/$t"
 done
+if PATH="$ns" bash -c 'command -v shellcheck' >/dev/null 2>&1; then bad "(y11) precondition: shellcheck is still reachable"; else ok "(y11) precondition: the restricted PATH has no shellcheck"; fi
+OUT="$(cd "$d" && env PATH="$ns" just quality 2>&1)"; ST=$?
+if [ "$ST" -ne 0 ] && has 'shellcheck is not installed, and the gate is never skipped'; then ok "(y11) shellcheck missing -> quality FAILS (the tooling gate is never skipped)"
+else bad "(y11) a missing checker must fail quality (exit $ST)"; fi
+# (y12) a minted docs repo: the template's real machinery is declared tooling, not exempted
+d=$(REAL=1 new_fixture y12-minted docs '  (tooling (set :paths ("scripts/*.sh" "build/just/*.sh") :check "shell"))')
 run_quality "$d"
-if [ "$ST" -eq 0 ] && has 'workspace scripts' && has 'workspace build/just'; then ok "(x5) a minted docs repo passes only with its own scripts/ and build/just declared as wired workspaces"
-else bad "(x5) a docs repo with declared, wired machinery workspaces should pass (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | tail -8 >&2; fi
-d=$(REAL=1 new_fixture x6-minted-undeclared docs)
+if [ "$ST" -eq 0 ] && grep -qx 'scripts/quality-policy.sh' "$d/.shlog" && grep -qx 'build/just/provision-lib.sh' "$d/.shlog" && has 'tooling: 3 file\(s\) checked'; then ok "(y12) a minted docs repo passes with its machinery declared as tooling (shellcheck ran on it)"
+else bad "(y12) a minted docs repo with declared tooling should pass (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | tail -8 >&2; fi
+d=$(REAL=1 new_fixture y13-minted-undeclared docs)
 run_quality "$d"
-if [ "$ST" -ne 0 ] && has 'contradiction:.*quality-policy\.sh' && ! has 'EXEMPT'; then ok "(x6) the same repo WITHOUT those workspaces declared -> FAILS naming scripts/quality-policy.sh"
-else bad "(x6) undeclared machinery must defeat the docs exemption (exit $ST)"; fi
+if [ "$ST" -ne 0 ] && has 'contradiction:.*quality-policy\.sh' && ! has 'EXEMPT'; then ok "(y13) the same repo WITHOUT a tooling clause -> FAILS naming scripts/quality-policy.sh"
+else bad "(y13) undeclared machinery must defeat the docs claim (exit $ST)"; fi
+
+# --- the default clause generator (scripts/tooling-default.sh) -------------------------------------------
+gen="$REPO/scripts/tooling-default.sh"
+tree="$WORK/z-tree"; mkdir -p "$tree/scripts" "$tree/tests/sub" "$tree/session"
+printf '#!/usr/bin/env bash\necho a\n' > "$tree/scripts/a.sh"; printf '#!/usr/bin/env bash\necho t\n' > "$tree/tests/sub/t.sh"
+printf 'const x = 1;\n' > "$tree/scripts/x.js"; printf '#!/usr/bin/env bash\necho s\n' > "$tree/session/other.sh"
+clause="$(bash "$gen" "$tree")"
+if printf '%s\n' "$clause" | grep -q '"scripts/\*\*/\*.sh"' && printf '%s\n' "$clause" | grep -q '"tests/\*\*/\*.sh"' \
+   && printf '%s\n' "$clause" | grep -q '"scripts/\*\*/\*.js"' && ! printf '%s\n' "$clause" | grep -q 'build/just\|www/tests\|\.github'; then
+    ok "(z1) the generator emits only the paths that match a file now (nothing stale)"
+else bad "(z1) generator output: $clause"; fi
+d=$(new_fixture z2-default docs "$clause"); cp -r "$tree/." "$d/"
+rm -rf "$d/session"
+run_quality "$d"
+if [ "$ST" -eq 0 ] && has 'tooling: 3 file\(s\) checked, all passed'; then ok "(z2) a docs repo carrying the generated default clause passes quality (the clause parses and every path matches)"
+else bad "(z2) the generated clause should pass (exit $ST)"; printf '%s\n' "$OUT" | sed 's/N\/A for/N-A for/' | tail -6 >&2; fi
+if [ "$(bash "$gen" --uncovered "$tree")" = "session/other.sh" ]; then ok "(z3) --uncovered lists exactly the script no declared set covers"
+else bad "(z3) --uncovered gave: $(bash "$gen" --uncovered "$tree")"; fi
+mkdir -p "$WORK/z-empty"
+if [ -z "$(bash "$gen" "$WORK/z-empty")" ]; then ok "(z4) a tree with no scripts yields no clause (never a stale one)"; else bad "(z4) empty tree must print nothing"; fi
 
 # --- (p) engine interfaces the policy reads -----------------------------------------
 eng() { (cd "$1" && PROVISION_ROOT="$1" bash build/just/provision-lib.sh "${@:2}" 2>/dev/null); }

@@ -10,12 +10,16 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
-* **Docs-only code set gains `*.cjs`, `*.py` and `*.sh` (owner ruling 2026-12-07).** `scripts/quality-policy.sh`'s whole-tree scan now treats
-  shell, Python and CommonJS as code, so a repository declaring `:archetype "docs"` that carries scripts must declare them as a workspace
-  (or remove them). The engine has no shell language: a `scripts` workspace is wired by its own praxis deed's `:fmt-check`/`:lint`/`:test`
-  overrides, and an unwired one fails (no exemption is invented). Tests: 8 more checks (53 total). The template itself is not a docs repo, so
-  its own `quality` is unaffected; a docs repo minted from it carries about 210 tracked `*.sh` files (scripts/, tests/, .github/hooks,
-  build/just, .machine_readable/…). Planned: the scan calls plasma's `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
+* **Shell is tooling, not product: a declared `(tooling …)` clause, a tooling gate, and a larger docs-only code set (owner rulings 2026-12-07).**
+  The docs-only whole-tree scan now treats `*.cjs`, `*.py` and `*.sh` as code. Scripts a repository carries to build, test and check itself are
+  declared in `provisioning_praxis.deed`: `(tooling (set :paths ("glob" …) :check "shell"|"js") …)`, read through the same pinned deed
+  parser (a commented-out clause declares nothing). The scan excludes declared workspace paths and the files tooling matches, and nothing
+  else. `scripts/quality-policy.sh` gains a tooling gate that never skips: `shell` = `bash -n` + `shellcheck`, `js` = a bun syntax check, on
+  every matched file, for every archetype; a failing check, a stale path, an extension that does not fit the set's `:check`, an unknown
+  `:check` (shape error) or a missing `shellcheck` fails `quality`. `scripts/tooling-default.sh` prints the default clause for the shipped
+  scripts (only paths that match a file now) and `--uncovered` lists scripts it does not cover. NOT wired into `repo-init`: the template's
+  shipped scripts do not pass shellcheck (see the PR). Tests: 66 checks in `tests/quality-gate-test.sh`. Planned: the scan calls plasma's
+  `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
 * **`quality` accepts "N/A" only for a repository that declares itself documentation-only, with declared sub-workspaces (owner rulings 2026-12-07).**
   "N/A is not a pass" stands. The one typed exemption: a verb's N/A is accepted only if `provisioning_praxis.deed` DECLARES
   `:archetype "docs"` (read raw: an inferred docs, an empty field or a commented-out line declares nothing) AND a whole-tree scan
