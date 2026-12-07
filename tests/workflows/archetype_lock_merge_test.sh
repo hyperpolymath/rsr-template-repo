@@ -119,9 +119,9 @@ grep -q 'scripts/rust-tool.sh merge-actions-lock' "$repo/build/just/repo-init.ju
 # every .in below is in it by construction.)
 grep -qF 'mapfile -t OVERLAY_FILES < <(' "$repo/build/just/repo-init.just" \
     || fail "build/just/repo-init.just no longer records the overlay's own file list"
-grep -qF 'for _of in "${OVERLAY_FILES[@]}"' "$repo/build/just/repo-init.just" \
+grep -qF "for _of in \"\${OVERLAY_FILES[@]}\"" "$repo/build/just/repo-init.just" \
     || fail "build/just/repo-init.just no longer iterates the overlay's own file list when resolving .in names"
-grep -qF '*.in) [ -f "$_of" ]' "$repo/build/just/repo-init.just" \
+grep -qF "*.in) [ -f \"\$_of\" ]" "$repo/build/just/repo-init.just" \
     || fail "build/just/repo-init.just no longer renames *.in inside the overlay's file list"
 
 shopt -s nullglob

@@ -72,7 +72,11 @@ pass "survey --own-pin recorded: only files equal to the template at the repo's 
 # the 'ever' universe adds files at since-deleted paths: delete c from the template and survey again
 g -C "$T" rm -q c; g -C "$T" commit -q -m c4
 e=$(bash "$repo/scripts/survey-template-staleness.sh" --template "$T" --ref main --universe ever --forge "file://$work/forge" o/r1 o/r2 2>&1)
-grep -qE 'files at shared paths +6$' <<<"$e" && grep -qE 'equal an older one +3 ' <<<"$e" || { echo "$e" >&2; fail "--universe ever should count the two files at deleted path c as older versions"; }
+if grep -qE 'files at shared paths +6$' <<<"$e" && grep -qE 'equal an older one +3 ' <<<"$e"; then
+    :
+else
+    { echo "$e" >&2; fail "--universe ever should count the two files at deleted path c as older versions"; }
+fi
 h=$(bash "$repo/scripts/survey-template-staleness.sh" --template "$T" --ref main --forge "file://$work/forge" o/r1 o/r2 2>&1)
 grep -qE 'files at shared paths +4$' <<<"$h" || { echo "$h" >&2; fail "--universe head should drop deleted path c"; }
 pass "survey: --universe head ignores a since-deleted path; --universe ever counts files there as stale"
@@ -84,7 +88,7 @@ for i in $(seq 1 5); do printf 'f%s v2\n' "$i" > "$T2/f$i"; done; g -C "$T2" add
 for i in $(seq 6 10); do printf 'f%s v2\n' "$i" > "$T2/f$i"; done; g -C "$T2" add -A; g -C "$T2" commit -q -m third
 CH="$work/child2"; mkrepo "$CH"; git -C "$T2" archive "$S" | tar -x -C "$CH"; g -C "$CH" add -A; g -C "$CH" commit -q -m init
 r=$(bash "$repo/scripts/infer-template-pin.sh" --template "$T2" --child "$CH" --top 3)
-grep -q "^VERDICT unique" <<<"$r" && [ "$(sed -n 1p <<<"$r" | cut -f2)" = "$S" ] || { echo "$r" >&2; fail "the child is commit 'second''s tree: it should be named, uniquely"; }
+if grep -q "^VERDICT unique" <<<"$r" && [ "$(sed -n 1p <<<"$r" | cut -f2)" = "$S" ]; then :; else { echo "$r" >&2; fail "the child is commit 'second''s tree: it should be named, uniquely"; }; fi
 pass "infer: a child equal to one commit's tree is named, with a unique verdict"
 CH2="$work/child3"; mkrepo "$CH2"; printf 'f30 v1\n' > "$CH2/f30"; g -C "$CH2" add -A; g -C "$CH2" commit -q -m init
 r=$(bash "$repo/scripts/infer-template-pin.sh" --template "$T2" --child "$CH2" --top 3)

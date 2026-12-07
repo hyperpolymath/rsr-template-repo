@@ -74,7 +74,7 @@ run_generation() { # run_generation TEMPLATE_OWNER TEMPLATE_REPO
 
 tr_owner=$(sed -n -E 's/^OWNER[[:space:]]*:=[[:space:]]*"([^"]+)".*/\1/p' "$repo/Justfile" | head -1)
 tr_repo=$(sed -n -E 's/^REPO[[:space:]]*:=[[:space:]]*"([^"]+)".*/\1/p' "$repo/Justfile" | head -1)
-[ -n "$tr_owner" ] && [ -n "$tr_repo" ] || { echo "FAIL: cannot read OWNER/REPO from the Justfile" >&2; exit 1; }
+if [ -n "$tr_owner" ] && [ -n "$tr_repo" ]; then :; else { echo "FAIL: cannot read OWNER/REPO from the Justfile" >&2; exit 1; }; fi
 run_generation "$tr_owner" "$tr_repo"
 run_generation metadatastician lintel
 

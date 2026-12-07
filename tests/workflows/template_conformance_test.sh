@@ -149,15 +149,15 @@ git -C "$CHILD" update-ref "$remote_ref" "$copy" || exit 1
 rc=$(run_check "$CHILD" "$TMPL")
 if [ "$rc" -eq 1 ] && grep -q 'T4c origin/work/copied' "$SCRATCH/out"; then ok "remote-only identical snapshot rejected"; else bad "remote-only copy missed"; fi
 sed -i 's/:extra-branches ()/:extra-branches ("work\/copied")/' "$CHILD/knot-knot_chora.deed"
-[ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "declared remote snapshot accepted" || bad "declared snapshot rejected"
+if [ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "declared remote snapshot accepted"; then :; else bad "declared snapshot rejected"; fi
 git -C "$CHILD" restore knot-knot_chora.deed
 child_commit="$(git -C "$CHILD" -c user.name=t -c user.email=t@t commit-tree "$T_TREE" -p HEAD -m "Child work")" || exit 1
 git -C "$CHILD" update-ref "$remote_ref" "$child_commit" || exit 1
-[ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "related child work with same source tree accepted" || bad "related child work rejected"
+if [ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "related child work with same source tree accepted"; then :; else bad "related child work rejected"; fi
 other_tree="$(git -C "$CHILD" rev-parse 'HEAD^{tree}')" || exit 1
 other_root="$(git -C "$CHILD" -c user.name=t -c user.email=t@t commit-tree "$other_tree" -m "Independent work")" || exit 1
 git -C "$CHILD" update-ref "$remote_ref" "$other_root" || exit 1
-[ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "different independent tree accepted" || bad "different tree rejected"
+if [ "$(run_check "$CHILD" "$TMPL")" -eq 0 ] && ok "different independent tree accepted"; then :; else bad "different tree rejected"; fi
 
 say "negative control 5: drift must be REPORTED (advisory) and visibly found"
 CHILD="$SCRATCH/child-drift"
@@ -170,7 +170,7 @@ if grep -q "MISSING" "$SCRATCH/out" && grep -q "differs" "$SCRATCH/out"; then
 else
     bad "drift report missed the injected divergence"; cat "$SCRATCH/out"
 fi
-[ "$rc" -eq 0 ] && ok "drift alone does not fail the gate (advisory, by design)" || bad "drift failed the gate — that is how a gate becomes unpassable, then continue-on-error'd"
+if [ "$rc" -eq 0 ] && ok "drift alone does not fail the gate (advisory, by design)"; then :; else bad "drift failed the gate — that is how a gate becomes unpassable, then continue-on-error'd"; fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 say "self-skip: the template itself must not be checked"
