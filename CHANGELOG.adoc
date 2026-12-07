@@ -10,6 +10,12 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **FFI-test gate: no silent skip, and both directions tested.** `tests/proven_suite_test.sh` already skipped the FFI string-ownership
+  case only when `scripts/interface-pruned.sh` finds the deed declaring `(variant (paths :removed ("src/interface/")))` (#517); a
+  machine without `zig` still skipped it silently. It now prints `SKIP: zig is not installed; … were NOT run`. New
+  `tests/interface-pruned-test.sh` (6 checks, with a control; run by the suite) covers declared+absent (pruned), undeclared absence,
+  declared-but-present, the template itself. Gating on the `ffi` capability of `template-capability-gates.toml` was considered and
+  rejected: that capability is derived from the files present, so it cannot tell a declared removal from an accidental deletion.
 * **`quality` accepts "N/A" only for a repository that declares itself documentation-only (owner ruling 2026-12-07, "fix at source").**
   The rule "N/A is not a pass" stands. The one typed exemption: a verb's `N/A for` output is accepted by `just quality` only if
   the deed DECLARES `:archetype "docs"` (read raw with `deed archetype ""`, so an inferred docs never exempts) AND

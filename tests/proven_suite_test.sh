@@ -449,7 +449,12 @@ if bash "$REPO_ROOT/scripts/interface-pruned.sh" "$REPO_ROOT"; then
   echo '  N/A: the child deed records removal of the template FFI scaffold'
 elif command -v zig >/dev/null 2>&1; then
   assert_rc 0 'FFI string ownership and sentinel regressions' bash "$REPO_ROOT/tests/ffi_strings_test.sh"
+else
+  # Never a silent skip: the scaffold exists and is not declared removed, so this case
+  # SHOULD have run. CI installs zig; a machine without it must say what it did not check.
+  echo '  SKIP: zig is not installed; FFI string ownership and sentinel regressions were NOT run'
 fi
+assert_rc 0 'the FFI-test gate skips only a declared removal (both directions)' bash "$REPO_ROOT/tests/interface-pruned-test.sh"
 
 echo "proven_suite_test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
