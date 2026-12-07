@@ -69,7 +69,7 @@ derive() {
       else
         : > "$2"
       fi
-    
+
 __SQ__
   env -i PATH="$1:$fixture/common" OWNER="$2" REPO="$3" \
     STANDARDS_UUID_V8_JS="${4:-}" ARCHETYPE="${5:-julia-library}" \

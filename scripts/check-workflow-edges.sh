@@ -132,7 +132,7 @@ workflow_json() {
     ([.. | select(kind == "map") | to_entries[] | .key |
       select(kind != "scalar" or (tag != "!!str" and tag != "!!merge"))] | length) as $keys |
     [$duplicates, $keys] | @tsv
-  
+
 __SQ__
   preflight="$(yq -p yaml -o yaml -r -N "$_sq128" "$cache.yaml")" || return 1
   while IFS=$'\t' read -r duplicates keys; do

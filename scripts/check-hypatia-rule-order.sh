@@ -201,7 +201,7 @@ workflow_pins() (
     ([$duplicates[] | select(.[0].key == "HYPATIA_SHA")] | length) as $sha_duplicates |
     ([$duplicates[] | select(.[0].key == "hypatia-ref")] | length) as $ref_duplicates |
     [($duplicates | length), $keys, $sha_duplicates, $ref_duplicates] | @tsv
-  
+
 __SQ__
   preflight="$(yq -p yaml -o yaml -r -N "$_sq195" "$workflow")" || return 1
   while IFS=$'\t' read -r duplicates keys sha_duplicates ref_duplicates; do
