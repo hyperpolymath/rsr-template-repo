@@ -389,6 +389,27 @@ run_quality "$d"
 if [ "$ST" -ne 0 ] && has 'contradiction:.*quality-policy\.sh' && ! has 'EXEMPT'; then ok "(y13) the same repo WITHOUT a tooling clause -> FAILS naming scripts/quality-policy.sh"
 else bad "(y13) undeclared machinery must defeat the docs claim (exit $ST)"; fi
 
+# (y14) list forms: the grammar allows a separator after "(" (deed.abnf's own `list` does), so a compact
+# `:paths ("a.sh")`, a spaced one and a multi-line one are the same declaration to the parser
+for form in 'compact|(tooling (set :paths ("tools/*.sh") :check "shell"))' \
+            'spaced|(tooling (set :paths ( "tools/*.sh" "tools/*.js" ) :check "shell"))' \
+            'multiline|(tooling
+    (set :paths (
+        "tools/*.sh"
+      )
+      :check "shell"))'; do
+    id="${form%%|*}"; clause="${form#*|}"
+    d=$(new_fixture "y14-$id" docs "  $clause"); mktool "$d"
+    case "$id" in spaced) printf 'const x = 1;\n' > "$d/tools/c.js" ;; esac
+    run_quality "$d"
+    if [ "$id" = spaced ]; then
+        # a .js in a "shell" set is a mismatch: the point here is only that the SPACED form parses (no shape error)
+        if has 'does not fit its set' && ! has 'unexpected deed shape' && ! has 'does not parse'; then ok "(y14) the spaced list form \"( … )\" parses (the .js in a shell set is then an ordinary mismatch)"
+        else bad "(y14) the spaced list form must parse (exit $ST)"; fi
+    elif [ "$ST" -eq 0 ] && has 'tooling: 2 file\(s\) checked, all passed'; then ok "(y14) the $id list form parses and passes"
+    else bad "(y14) the $id list form should parse and pass (exit $ST)"; fi
+done
+
 # --- the default clause generator (scripts/tooling-default.sh) -------------------------------------------
 gen="$REPO/scripts/tooling-default.sh"
 tree="$WORK/z-tree"; mkdir -p "$tree/scripts" "$tree/tests/sub" "$tree/session"
