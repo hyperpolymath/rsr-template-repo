@@ -18,6 +18,13 @@ version is 0.1.0 (`Justfile`, `CITATION.cff`, tag `v0.1.0`, deed
 
 == Milestones
 
+=== 2026-12-08 — root-shape benchmark history follows the workload
+
+The loop increase in #519 landed, but the suite was comparing its 300 checks
+per sample with older samples that ran 20. The current `root_shape_300`
+target collects independent main-branch samples. The original artifact history
+is retained, and the same regression thresholds apply to the new history.
+
 === 2026-12-05 — proven swap: sweep 2 manifest merged, bench loop blocked
 
 * Merged since the last entry: #490, #491, #497 (governance badge test split by responsibility), #520 (sweep 2: `[taxonomy]` census of 18 categories, 2 enforced, 8 N/A with reasons, 8 planned for 2026-12-31). Standards #1635, #1700, #1701 and #1702 are merged.
