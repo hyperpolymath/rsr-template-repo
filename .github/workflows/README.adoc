@@ -294,9 +294,19 @@ exercises the helper and checks this directory's wiring.
 The badge used to be written straight to a generated orphan branch
 (`governance-badges`) through the contents API. The estate's `Branch-Floor`
 repository ruleset applies to *all* branches and its `code_coverage` rule
-requires a pull request, so that write was refused (HTTP 409) on every push to
-`main`. A Pages deployment is not a branch write, so it satisfies the ruleset
+requires a pull request, so that write was refused on every push to `main`
+(HTTP 409 here; HTTP 422 measured in quintessence: creating or updating the branch
+with `GITHUB_TOKEN` is blocked either way). A Pages deployment is not a branch write, so it satisfies the ruleset
 without any exemption. Nothing here weakens, bypasses or excuses the ruleset.
+
+The badge is published as a workflow artifact (`governance-badge-site`) and
+deployed to GitHub Pages; the README badge URL reads the Pages site, which needs no
+branch. `scripts/governance-badge.js` has no network, token, branch or git code any
+more, and its old `publish` command is retired: it exits 1 and says why. The badge
+bytes are I-JSON (RFC 7493) in JCS (RFC 8785) form, with the keys in the order
+`color`, `label`, `message`, `schemaVersion`, so `scripts/check-ijson-jcs.sh --enforce`
+accepts them. `tests/workflows/governance_badge_test.sh` checks that the badge job
+runs no git write and that every state's staged file passes that checker.
 
 === How it flows
 

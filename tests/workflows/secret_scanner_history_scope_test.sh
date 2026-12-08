@@ -54,9 +54,12 @@ if [[ -n "${GITLEAKS_BIN:-}" ]]; then
 elif command -v gitleaks >/dev/null 2>&1; then
   cp "$(command -v gitleaks)" "$RUNNER_TEMP/gitleaks"
 else
-  ver="$(yq -e '.jobs.gitleaks.env.GITLEAKS_VERSION' "$WF")" &&
-    sum="$(yq -e '.jobs.gitleaks.env.GITLEAKS_SHA256' "$WF")" || {
-      echo "::error::could not read the gitleaks pin from the workflow" >&2; exit 2; }
+  if ver="$(yq -e '.jobs.gitleaks.env.GITLEAKS_VERSION' "$WF")" &&
+    sum="$(yq -e '.jobs.gitleaks.env.GITLEAKS_SHA256' "$WF")"; then
+    :
+  else
+      echo "::error::could not read the gitleaks pin from the workflow" >&2; exit 2
+  fi
   tb="gitleaks_${ver}_linux_x64.tar.gz"
   if ! { curl -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
            -o "$RUNNER_TEMP/$tb" \

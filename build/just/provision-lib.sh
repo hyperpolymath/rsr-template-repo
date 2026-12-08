@@ -165,9 +165,9 @@ ARCHETYPE="$(deed archetype "")"
 # excluding .git, node_modules and root target contents; no match prints nothing.
 # Declared sub-workspace paths are excluded: the root does not claim their code.
 first() {
-  local x=() w
+  local x=() w  # x is empty when no workspace is declared: expand it as ${x[@]+"${x[@]}"}, never bare (bash 3.2 + set -u)
   while IFS=$'\t' read -r w _; do [ -n "$w" ] && x+=(-not -path "./${w%/}/*"); done <<< "$WS_EXCLUDE"
-  find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' "${x[@]}" -name "$1" -print -quit 2>/dev/null
+  find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' ${x[@]+"${x[@]}"} -name "$1" -print -quit 2>/dev/null
 }
 # Print detected languages, one per line; use docs when no language marker exists.
 detect_langs() {

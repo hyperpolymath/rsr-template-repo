@@ -37,10 +37,13 @@ echo 'PASS: without --date the quarantine is named by today (UTC)'
 
 Cdir="$work/c"; fixture "$Cdir"
 rc=0; (cd "$Cdir" && bash "$repo/scripts/migrate-wellknown-to-www.sh" --date 2001-2-3) > "$work/c.log" 2>&1 || rc=$?
-[ "$rc" -eq 2 ] && grep -q -- '--date must be YYYY-MM-DD' "$work/c.log" && [ -f "$Cdir/.well-known/security.txt" ] \
-    || { cat "$work/c.log" >&2; fail "a malformed --date was not refused before writing (exit $rc)"; }
+if [ "$rc" -eq 2 ] && grep -q -- '--date must be YYYY-MM-DD' "$work/c.log" && [ -f "$Cdir/.well-known/security.txt" ]; then
+    :
+else
+    { cat "$work/c.log" >&2; fail "a malformed --date was not refused before writing (exit $rc)"; }
+fi
 echo 'PASS: (-) a malformed --date is refused before anything moves'
 
-grep -q 'migrate-wellknown-to-www.sh --date "\$CURRENT_DATE"' "$repo/build/just/repo-init.just" \
+grep -q "migrate-wellknown-to-www.sh --date \"\\\$CURRENT_DATE\"" "$repo/build/just/repo-init.just" \
     || fail 'repo-init does not pass its mint date to the migration'
 echo 'PASS: repo-init passes its mint date'

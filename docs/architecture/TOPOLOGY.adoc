@@ -14,23 +14,23 @@ RSR (Rhodium Standard Repository) template provides the canonical scaffold for a
 | Component | Language | Purpose
 
 | dogfood-gate workflow | YAML | Quality checks (CRG, security, linting)
-| eclexiaiser-validate job | YAML | Resource cost awareness scoring
+| eclexiaiser-validate job | YAML | Structural check of the eclexiaiser manifest (`.machine_readable/configs/eclexiaiser.toml`): a `[project]` section, a non-empty name, at least one `[[functions]]` entry. It fails when the manifest is absent, unless the repo deed declares it removed
 | Groove discovery | JSON | Service endpoint registration
 |===
 
 == Data Flow
 
 ----
-[Code Push] → [GitHub Actions] → [hypatia scan] → [eclexiaiser validate] → [Results]
+[Code Push] → [GitHub Actions] → [hypatia scan] → [eclexiaiser manifest check] → [Results]
 ----
 
 == Integration Points
 
-* *Upstream*: Hypatia (neurosymbolic CI/CD), eclexiaiser (resource scoring)
+* *Upstream*: Hypatia (neurosymbolic CI/CD), eclexiaiser (energy/carbon budgets; this repo checks its manifest, it does not run the tool)
 * *Downstream*: All RSR-based repositories (500+ instances)
 
 == Deployment
 
 * Container: Stapeln Six ecosystem
-* CI/CD: GitHub Actions → Hypatia scan → eclexiaiser-validate (6 scorecard dimensions) → Mirror
+* CI/CD: GitHub Actions → Hypatia scan → eclexiaiser-validate (manifest structure: project, name, at least one function; fails closed) → Mirror
 * Service Discovery: Groove protocol (www/.well-known/groove/manifest.json)

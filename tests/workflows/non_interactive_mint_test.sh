@@ -66,8 +66,11 @@ date_mint() {
         timeout 120 just repo-init </dev/null 2>&1
 }
 for d in 2024-02-29 2026-12-31 2000-02-29; do
-    out=$(date_mint "$d") && grep -q '^Aborted\.$' <<<"$out" \
-        || { echo "$out" >&2; echo "FAIL: the real date $d was refused" >&2; exit 1; }
+    if out=$(date_mint "$d") && grep -q '^Aborted\.$' <<<"$out"; then
+        :
+    else
+        { echo "$out" >&2; echo "FAIL: the real date $d was refused" >&2; exit 1; }
+    fi
 done
 for d in 2025-02-29 2026-04-31 2026-13-01 2026-00-10 1900-02-29 26-01-01; do
     if out=$(date_mint "$d"); then echo "FAIL: the impossible date $d was accepted" >&2; exit 1; fi

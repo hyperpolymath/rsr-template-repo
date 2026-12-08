@@ -171,7 +171,7 @@ repo_files() {
     if git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         git -C "$REPO_ROOT" ls-files -z --cached --others --exclude-standard \
             | while IFS= read -r -d '' rel; do
-                [ -f "$REPO_ROOT/$rel" ] && [ ! -L "$REPO_ROOT/$rel" ] || continue
+                if [ -f "$REPO_ROOT/$rel" ] && [ ! -L "$REPO_ROOT/$rel" ]; then :; else continue; fi
                 grep -qIE '\{\{[A-Z][A-Z0-9_]*\}\}' "$REPO_ROOT/$rel" 2>/dev/null \
                     && printf '%s\n' "$REPO_ROOT/$rel"
             done

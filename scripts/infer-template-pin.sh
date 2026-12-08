@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
         *) echo "infer-template-pin: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
-[ -n "$TDIR" ] && [ -d "$TDIR" ] || { echo "infer-template-pin: --template DIR is required" >&2; exit 2; }
+if [ -n "$TDIR" ] && [ -d "$TDIR" ]; then :; else { echo "infer-template-pin: --template DIR is required" >&2; exit 2; }; fi
 [ "$(git -C "$TDIR" rev-parse --is-shallow-repository)" = false ] || { echo "infer-template-pin: $TDIR is shallow" >&2; exit 1; }
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 git -C "$CDIR" ls-tree -r -z HEAD \

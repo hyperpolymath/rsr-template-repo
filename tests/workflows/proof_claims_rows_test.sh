@@ -18,9 +18,9 @@ check() {
     local label="$1" want="$2" file="$3" has="${4:-}" hasnt="${5:-}" rc=0 out
     out="$(bash "$GATE" "$file" 2>&1)" || rc=$?
     CHECKS=$((CHECKS + 1))
-    if [ "$rc" -ne "$want" ]; then FAILED=$((FAILED + 1)); echo "  FAIL  $label (want rc=$want, got rc=$rc)"; sed 's/^/        /' <<<"$out"
-    elif [ -n "$has" ] && ! grep -qF -- "$has" <<<"$out"; then FAILED=$((FAILED + 1)); echo "  FAIL  $label (output lacks: $has)"; sed 's/^/        /' <<<"$out"
-    elif [ -n "$hasnt" ] && grep -qF -- "$hasnt" <<<"$out"; then FAILED=$((FAILED + 1)); echo "  FAIL  $label (output has: $hasnt)"; sed 's/^/        /' <<<"$out"
+    if [ "$rc" -ne "$want" ]; then FAILED=$((FAILED + 1)); echo "  FAIL  $label (want rc=$want, got rc=$rc)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }"
+    elif [ -n "$has" ] && ! grep -qF -- "$has" <<<"$out"; then FAILED=$((FAILED + 1)); echo "  FAIL  $label (output lacks: $has)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }"
+    elif [ -n "$hasnt" ] && grep -qF -- "$hasnt" <<<"$out"; then FAILED=$((FAILED + 1)); echo "  FAIL  $label (output has: $hasnt)"; printf '%s\n' "        ${out//$'\n'/$'\n'        }"
     else echo "  PASS  $label"; fi
 }
 

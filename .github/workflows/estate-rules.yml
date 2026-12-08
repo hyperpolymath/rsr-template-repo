@@ -73,6 +73,12 @@ jobs:
         run: bash tests/workflows/check_no_md_in_docs_test.sh
       - name: proof-status claims reader (positive and negative controls)
         run: bash tests/workflows/proof_claims_rows_test.sh
+      - name: Proof-record rows retired for modules the mint removed (positive and negative controls)
+        run: bash tests/workflows/retire_removed_proof_rows_test.sh
+      - name: Seam claims dropped by a mint that prunes the seam (every site matches; fail-closed)
+        run: bash tests/workflows/drop_pruned_seam_claims_test.sh
+      - name: Dangling eclexiaiser functions pruned, an emptied manifest removed (positive and negative controls)
+        run: bash tests/workflows/prune_eclexiaiser_sources_test.sh
       # The rule above checks the file EXTENSION only, so a Markdown body
       # renamed to .adoc passes it. This one checks the file actually parses.
       # asciidoctor's --failure-level defaults to FATAL, so a document emitting
@@ -290,6 +296,11 @@ jobs:
       # records.
       - name: Governance replaces the runtime gate for every pull request
         run: bash tests/workflows/governance_policy_test.sh
+      # The standards owner is named once (.machine_readable/standards-repo.txt). Every workflow
+      # uses:/repository: and every URL that names standards must agree with it; the former owner is
+      # reported as moved and a forged one as forged (a call to the old owner starts no jobs).
+      - name: Every place naming the standards owner agrees with the one source
+        run: bash tests/workflows/standards_owner_test.sh
       # The action-pinning gate is copied into every minted repository, so a hole
       # in it is a hole everywhere. Each hole it once had has a mutant that must
       # fail and a control that must pass; runs under the Bun installed above.
@@ -446,6 +457,46 @@ jobs:
       # hypatia-scan, main-estate-audit, rust-ci and secret-scanner.
       - name: Inline workflow gap fixes (behaviour + negative controls)
         run: bash tests/workflows/workflow_gap_fixes_test.sh
+      # Self-tests that existed with no step to run them (owner ruling 2026-12-08: an unwired test is
+      # not done). Each passed on main when it was wired; each is one fast bash script.
+      #
+      # check_eclexiaiser_manifest_test.sh runs every case under BOTH gawk and mawk (the manifest check
+      # reads the deed through scripts/deed-field.sh, which uses awk) and fails if either is missing.
+      # mawk is the runner's default awk; gawk is installed when absent and its major version is
+      # asserted, so a different awk cannot stand in for it. (An exact apt version is not pinned: the
+      # security pocket replaces it, and a pin that stops resolving would turn this step red for a
+      # reason that is not the test's.)
+      - name: Install gawk (the eclexiaiser manifest test runs under both awks)
+        run: |
+          set -euo pipefail
+          command -v mawk >/dev/null || { echo "mawk is expected as the runner's default awk" >&2; exit 1; }
+          command -v gawk >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q gawk; }
+          gawk --version | head -n 1 | grep -q '^GNU Awk 5\.'
+      - name: Eclexiaiser manifest check fails closed (gawk and mawk)
+        run: bash tests/workflows/check_eclexiaiser_manifest_test.sh
+      - name: TEST-NEEDS is an empty, child-owned stub at mint (static)
+        run: bash tests/workflows/test_needs_stub_test.sh
+      - name: TEST-NEEDS is minted, not carried verbatim
+        run: bash tests/workflows/test_needs_minted_test.sh
+      - name: Container engine selection
+        run: bash tests/workflows/container_engine_test.sh
+      - name: Dependabot auto-merge policy
+        run: bash tests/workflows/dependabot_automerge_test.sh
+      - name: Devcontainer
+        run: bash tests/workflows/devcontainer_test.sh
+      - name: Julia library archetype
+        run: bash tests/workflows/julia_library_test.sh
+      # Needs a yq that can write KYAML: the verified yq 4.53.3 installed above. Not observed passing
+      # outside CI (the yq in the sandbox it was written in is 4.44.3, which has no KYAML encoder, and the
+      # test then exits 1 saying so); this step is where it is first run against the pinned yq.
+      - name: KYAML formatter controls
+        run: bash tests/workflows/kyaml_format_test.sh
+      - name: README badge prose
+        run: bash tests/workflows/readme_badge_prose_test.sh
+      - name: Workflow validation (every workflow file)
+        run: bash tests/workflows/validate_workflows_test.sh .github/workflows
+      - name: Workflow evidence
+        run: bash tests/workflows/workflow_evidence_test.sh
   # The three end-to-end mints: a Use-this-template child, a minted repo minted
   # again, and the old-to-new template upgrade. They need the same tools as the
   # steps above (installed here by the same commands, pinned and checksum-verified).
@@ -518,6 +569,16 @@ jobs:
       # Needs the template's history between the old commit and this one.
       - name: Template upgrade (old mint to new, three-way) end to end
         run: bash tests/e2e/upgrade_test.sh
+      # `just repo-init docs` (owner ruling 2026-12-07, prune at mint): the seam and the sample ABI
+      # proofs are removed and declared, the proof records retire their rows, the machinery code that
+      # stays is a declared workspace wired to real checks (rustfmt, clippy, builds and behaviour
+      # checks of scripts/*.rs), and a plain mint is the control that nothing else is pruned.
+      # The Coaptation proof leg needs idris2, which proofs.yml installs in its own pinned image:
+      # here it reports NOT RUN, loudly, and the fail-closed control for its absence still runs.
+      - name: Docs archetype mint (prune at mint) end to end
+        run: bash tests/e2e/docs_mint_test.sh
+      - name: Pruned mints make no seam claim, per archetype (docs, rust-cli, julia-library; plain as control)
+        run: bash tests/e2e/pruned_seam_claims_test.sh
   # The context the CI gate and the rulesets require. It passes only if BOTH
   # halves passed, and it runs when either failed, so a failure is reported
   # under this name as it was when this was one job. `!cancelled()`, not

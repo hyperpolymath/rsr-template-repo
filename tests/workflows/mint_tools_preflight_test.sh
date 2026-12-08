@@ -41,10 +41,10 @@ done
 fake() { # fake DIR NAME BODY
     mkdir -p "$1"; printf '#!/bin/sh\n%s\n' "$3" > "$1/$2"; chmod +x "$1/$2"
 }
-fake "$work/good" yq 'case "$1" in --version) echo "yq (https://github.com/mikefarah/yq/) version v4.53.3"; exit 0 ;; esac; cat >/dev/null; exit 0'   # models mikefarah yq
+fake "$work/good" yq "case \"\$1\" in --version) echo \"yq (https://github.com/mikefarah/yq/) version v4.53.3\"; exit 0 ;; esac; cat >/dev/null; exit 0"   # models mikefarah yq
 fake "$work/good" nickel 'exit 0'
 fake "$work/oldyq" yq 'exit 1'          # a yq that cannot write KYAML
-fake "$work/foreignyq" yq 'case "$1" in --version) echo "yq 3.4.1"; exit 0 ;; esac; cat >/dev/null; exit 0'   # writes KYAML but is not mikefarah yq
+fake "$work/foreignyq" yq "case \"\$1\" in --version) echo \"yq 3.4.1\"; exit 0 ;; esac; cat >/dev/null; exit 0"   # writes KYAML but is not mikefarah yq
 fake "$work/justok" just 'echo "just 1.42.0"'            # exactly the floor (read from build\/just\/provision.just)
 fake "$work/justnew" just 'echo "just 1.49.3"'           # newer, and a 2-digit minor beats a string compare
 fake "$work/just140" just 'echo "just 1.40.0"'           # measured: fails to parse the Justfile at line 102

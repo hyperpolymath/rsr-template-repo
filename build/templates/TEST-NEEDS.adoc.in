@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= {{PROJECT_NAME}} TEST-NEEDS
+
+This file is yours. The template that {{PROJECT_NAME}} was made from keeps a test
+inventory of its own; none of it describes this repository, so none of it is carried
+over. It claims nothing: no grade, no module list, no test counts.
+
+Record here what {{PROJECT_NAME}} still needs tested, once it has something to test.
+
+== Needs
+
+_None recorded yet._

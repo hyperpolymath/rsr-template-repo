@@ -270,7 +270,7 @@ known_version() {
 # path, that line only. Prints one PROMOTED line per change.
 promote_manifest() {
     local mf="$1"; shift
-    local rel line root mod st note out changed=0 tmpf
+    local rel line root mod st note out tmpf
     [ -f "$mf" ] || return 0
     tmpf="$(mktemp)"; cp "$mf" "$tmpf"
     for rel in "$@"; do

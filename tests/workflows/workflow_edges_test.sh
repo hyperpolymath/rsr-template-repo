@@ -320,8 +320,8 @@ says "the conflicting call pin is identified" "conflicting literal pins"
 unset EDGES_REUSABLE_DIR
 
 echo "=== 12. Hypatia checkout refs participate in the one-tool pin contract ==="
-readonly PIN_REF='${{ env.PIN }}'
-readonly HYPATIA_REF_EXPR='${{ env.HYPATIA_SHA }}'
+readonly PIN_REF="\${{ env.PIN }}"
+readonly HYPATIA_REF_EXPR="\${{ env.HYPATIA_SHA }}"
 readonly WRONG_CONTAINER_PIN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 checkout_fixture() {
     local ref="$1" binding="${2:-}"
@@ -433,14 +433,14 @@ expect_rc 0 "a chomped block scalar supplies the exact HYPATIA_SHA"
 sed -i 's/HYPATIA_SHA: |-/HYPATIA_SHA: |/' "$WORK/repo/.github/workflows/oracle-pin-control.yml"
 expect_rc 1 "a block scalar trailing newline is refused before shell substitution"
 says "the decoded whitespace rejection is explicit" "pin must not contain whitespace"
-fresh >/dev/null; checkout_fixture "$HSHA" 'env:
-  HYPATIA_SHA: "${{ inputs.sha }}"'
+fresh >/dev/null; checkout_fixture "$HSHA" "env:
+  HYPATIA_SHA: \"\${{ inputs.sha }}\""
 expect_rc 0 "a floating env expression with spaces does not clash with a literal checkout"
 sed -i "s/ref: $HSHA/ref: $HYPATIA_REF_EXPR/" "$WORK/repo/.github/workflows/oracle-pin-control.yml"
 expect_rc 1 "an actual checkout cannot resolve a dynamic env expression as a full SHA"
-fresh >/dev/null; checkout_fixture "$HSHA" 'env:
+fresh >/dev/null; checkout_fixture "$HSHA" "env:
   HYPATIA_SHA: |
-    ${{ inputs.sha }}'
+    \${{ inputs.sha }}"
 expect_rc 1 "a floating expression cannot bypass decoded trailing-newline rejection"
 fresh >/dev/null; checkout_fixture "$HYPATIA_REF_EXPR"
 sed -i "/    runs-on:/i\    env:\n      HYPATIA_SHA: $HSHA" "$WORK/repo/.github/workflows/oracle-pin-control.yml"
@@ -533,7 +533,7 @@ printf '        with:\n          repository: hyperpolymath/hypatia\n          re
 expect_rc 1 "duplicate checkout with maps are refused"
 fresh >/dev/null; checkout_fixture main
 expect_rc 1 "a floating Hypatia checkout ref is refused"
-fresh >/dev/null; checkout_fixture '${{ inputs.hypatia-ref }}'
+fresh >/dev/null; checkout_fixture "\${{ inputs.hypatia-ref }}"
 expect_rc 1 "an unresolved checkout expression is refused"
 fresh >/dev/null; checkout_fixture "$HSHA"
 sed -i 's|repository: hyperpolymath/hypatia|repository: \&repo hyperpolymath/hypatia|' "$WORK/repo/.github/workflows/oracle-pin-control.yml"

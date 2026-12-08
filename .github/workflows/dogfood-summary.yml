@@ -72,12 +72,14 @@ jobs:
           fi
 
           # eclexiaiser energy tracking?
-          if [ -f "eclexiaiser.toml" ]; then
-            SCORE=$((SCORE + 1))
-            ECLEX_STATUS=":white_check_mark:"
-          else
-            ECLEX_STATUS=":ballot_box_with_check:"
-          fi
+          # Scored from the one shared check (scripts/check-eclexiaiser-manifest.sh): a valid manifest
+          # scores; a manifest the deed declares removed is not applicable (and out of the maximum),
+          # never a pass; anything else is a failure.
+          case "$(bash scripts/check-eclexiaiser-manifest.sh --status . 2>/dev/null)" in
+            valid)            SCORE=$((SCORE + 1)); ECLEX_STATUS=":white_check_mark:" ;;
+            declared-removed) MAX=$((MAX - 1)); ECLEX_STATUS=":ballot_box_with_check: not applicable (declared removed)" ;;
+            *)                ECLEX_STATUS=":x:" ;;
+          esac
 
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
           ## Dogfooding Scorecard

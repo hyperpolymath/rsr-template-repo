@@ -37,7 +37,7 @@ K9!
     },
     {
       path = "tests/workflows/governance_badge_test.js",
-      purpose = "Feeds malformed lane artifacts, malformed existing badge files, 401/403/429/5xx responses, a dead API and 409 sha conflicts into scripts/governance-badge.js against a mock GitHub API, and runs the workflow-wiring checks against a mutated workflow, to prove the publisher never publishes a false green and never dedupes a changed badge.",
+      purpose = "Feeds malformed lane artifacts and every lane state into scripts/governance-badge.js stage (no network, no git ref), checks each staged badge with check-ijson-jcs.sh --enforce, and runs the workflow-wiring checks against a mutated workflow, to prove the publisher never stages a false green and always writes I-JSON/JCS bytes.",
     },
     {
       path = "www/tests/controls",
