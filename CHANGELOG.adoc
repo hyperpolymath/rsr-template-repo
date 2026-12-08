@@ -10,6 +10,15 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **A mint replaces `docs/status/TEST-NEEDS.adoc` with an empty, child-owned stub (owner ruling 2026-12-08).** The template's TEST-NEEDS is an
+  inventory of the template's own modules with a CRG grade; a child inherited it (retitled by the self-name pass) and so carried a grade and a module
+  list that describe the template. `just repo-init` now installs `build/templates/TEST-NEEDS.adoc.in` instead, as it does for `ROADMAP.adoc`: a title,
+  the SPDX header line the template's file carries (no licence changes), a note that the file is the child's, and an empty "Needs" section. No grade, no
+  module list, no counts. It is declared in the minted deed's `(variant (paths :diverged))` and owned like the roadmap (`_owned`), and `chain-mint.sh`
+  treats it as an identity file like ROADMAP (a grandchild gets a fresh stub, not its parent's). The template keeps its own inventory, unchanged.
+  Tests: `tests/workflows/test_needs_stub_test.sh` (static, 11 checks with controls) and section 8 of `tests/e2e/docs_mint_test.sh` (real plain, docs,
+  rust-cli and julia-library mints: the stub lands, is declared, `check-mint-drift` and `just validate` pass; a child's edit passes drift only while
+  the declaration stands).
 * **Shell is tooling, not product: a declared `(tooling …)` clause, a tooling gate, and a larger docs-only code set (owner rulings 2026-12-07).**
   The docs-only whole-tree scan now treats `*.cjs`, `*.py` and `*.sh` as code. Scripts a repository carries to build, test and check itself are
   declared in `provisioning_praxis.deed`: `(tooling (set :paths ("glob" …) :check "shell"|"js") …)`, read through the same pinned deed

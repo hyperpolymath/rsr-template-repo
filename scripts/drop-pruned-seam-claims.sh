@@ -23,8 +23,9 @@
 # Machinery that tests for the seam (scripts/validate-template.sh, check-proofs.sh, the
 # build/just recipes, the capability gates) is NOT touched: it is code that is correct in both
 # states, not a claim. Deliberately untouched: the governance audits (historical records of the
-# template as it was), one historical sentence in docs/RSR_OUTLINE.adoc, and docs/status/TEST-NEEDS.adoc
-# (a test inventory of the template itself: a decision for the owner, see the PR).
+# template as it was) and one historical sentence in docs/RSR_OUTLINE.adoc. docs/status/TEST-NEEDS.adoc
+# (a test inventory of the template itself) is not trimmed here: the mint replaces it with an empty,
+# child-owned stub (build/templates/TEST-NEEDS.adoc.in).
 #
 # Site format, one per line, fields separated by TAB:
 #   FILE  MODE  COUNT  START_ERE  END_ERE  REPLACEMENT
