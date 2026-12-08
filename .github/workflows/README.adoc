@@ -76,6 +76,13 @@ https://github.com/github/gh-actions-lock[gh-actions-lock]. After a dependency
 update, use its frozen `--verify --no-interactive` check on the merged lock,
 alongside `scripts/check-lock-sync.sh` for estate coverage.
 
+Routine GitHub Actions version bumps go through a maintainer PR until a
+same-PR Dependabot relock is available (#205). Review the proposed refs, run
+`just lock-sync-fix` from that PR's checkout, and commit the workflow changes
+and the refreshed lock together. Dependabot security updates remain enabled.
+When a security PR changes a workflow ref, review and relock that change before
+it merges so GitHub can start the workflows against the new lock.
+
 == SAST tools are complementary, not redundant
 
 * CodeQL — the template carries an advanced setup workflow for continuous coverage. Children using GitHub default setup may remove it and synchronise their actions lock.
