@@ -216,14 +216,14 @@ tooling_ok() { # DIR — the deed declares exactly the clause the generator deri
     grep -Fxq -- "${last})" "$praxis"
 }
 no_uncovered() { [ -z "$(cd "$1" && bash scripts/tooling-default.sh --uncovered .)" ]; }
-shellcheck_all() { # DIR — bash -n and shellcheck (the tooling gate's checkers) on every shell file of the mint
+shellcheck_all() { # DIR — bash -n and shellcheck (the tooling gate's checkers) on every shell file ON DISK in the mint (a mint's git index still lists the files it pruned, so git ls-files would name files that are gone)
     local dir="$1" f n=0
     command -v shellcheck >/dev/null 2>&1 || { echo "FAIL: shellcheck is required" >&2; return 1; }
     while IFS= read -r f; do
         n=$((n + 1))
         bash -n "$dir/$f" || { echo "bash -n: $f" >&2; return 1; }
         (cd "$dir" && shellcheck "$f") >/dev/null 2>&1 || { echo "shellcheck: $f" >&2; (cd "$dir" && shellcheck "$f" >&2); return 1; }
-    done < <(cd "$dir" && git ls-files '*.sh')
+    done < <(cd "$dir" && find . \( -name .git -o -name node_modules -o -name target \) -prune -o -type f -name '*.sh' -print | sed 's#^\./##' | sort)
     [ "$n" -gt 0 ]
 }
 yes "docs mint: the deed declares exactly the clause the generator derives from the pruned tree (nothing stale, nothing missing)" tooling_ok "$D"
