@@ -4,7 +4,9 @@
 
 version: 2
 updates:
-  # GitHub Actions - always include
+  # GitHub Actions security updates stay enabled. Routine Dependabot updates
+  # can change workflow refs without updating actions.lock (#205). Until a
+  # same-PR relock exists, maintainers update refs and the lock together.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -13,7 +15,7 @@ updates:
       actions:
         patterns:
           - "*"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     ignore:
       # HOLD: github/codeql-action at v4.38.0 (SHA-pinned). v4.38.1 fails
       # GitHub workflow-startup validation estate-wide (nexia-list#100;
