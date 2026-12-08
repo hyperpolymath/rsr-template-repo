@@ -102,6 +102,12 @@ artefact_hash() {
 
 HEX='[0-9a-f]{64}'
 SEMVER='[0-9]+\.[0-9]+\.[0-9]+'
+# BOTH owners are accepted here ON PURPOSE (owner ruling 2026-12-08): the canon moved from
+# hyperpolymath/standards to metadatastician/standards, and a :proposed-by written before the move names
+# the old owner. Such a pin is historical (a spent proposal is kept for the record) and a PR reference on the
+# old owner still resolves through GitHub's redirect. This is a PR reference, not a workflow call: the
+# owner of workflow `uses:` / `repository:` lines is held to the one source,
+# .machine_readable/standards-repo.txt (tests/workflows/standards_owner_test.sh), and the old owner fails there.
 PR_REF='(hyperpolymath|metadatastician)/standards#[1-9][0-9]*'
 
 # compare <deed> <lock> <label>: print the table; set SAME=1 when all three

@@ -38,7 +38,9 @@ FORMER=hyperpolymath
 #   tests/workflows/uuid_v8_test.sh                        the old birth path, an INPUT to a UUID derivation: it must not change
 #   tests/workflows/standards_owner_test.sh                this test
 #   tests/workflows/governance_policy_test.sh              names the move in a comment (and tests the former owner with a constant)
-FORMER_OK='^(CHANGELOG\.adoc|docs/governance/TEMPLATE-LINEAGE-AUDIT\.adoc|\.machine_readable/template-capability-gates\.toml|tests/workflows/canon_pin_check_test\.sh|tests/workflows/uuid_v8_test\.sh|tests/workflows/standards_owner_test\.sh|tests/workflows/governance_policy_test\.sh)$'
+#   .machine_readable/standards-repo.txt                   the source itself records the move in its header
+#   scripts/canon-pin-check.sh                             :proposed-by on the former owner is accepted on purpose (historical pins), see the comment there
+FORMER_OK='^(CHANGELOG\.adoc|docs/governance/TEMPLATE-LINEAGE-AUDIT\.adoc|\.machine_readable/template-capability-gates\.toml|tests/workflows/canon_pin_check_test\.sh|tests/workflows/uuid_v8_test\.sh|tests/workflows/standards_owner_test\.sh|tests/workflows/governance_policy_test\.sh|\.machine_readable/standards-repo\.txt|scripts/canon-pin-check\.sh)$'
 
 files() { # DIR — the tree's files, one per line (tracked, else every regular file)
     if git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -n "$(git -C "$1" ls-files | head -1)" ]]; then git -C "$1" ls-files
