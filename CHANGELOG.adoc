@@ -10,6 +10,21 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **Shell is tooling, not product: a declared `(tooling …)` clause, a tooling gate, and a larger docs-only code set (owner rulings 2026-12-07).**
+  The docs-only whole-tree scan now treats `*.cjs`, `*.py` and `*.sh` as code. Scripts a repository carries to build, test and check itself are
+  declared in `provisioning_praxis.deed`: `(tooling (set :paths ("glob" …) :check "shell"|"js") …)`, read through the same pinned deed
+  parser (a commented-out clause declares nothing). The scan excludes declared workspace paths and the files tooling matches, and nothing
+  else. `scripts/quality-policy.sh` gains a tooling gate that never skips: `shell` = `bash -n` + `shellcheck`, `js` = a bun syntax check, on
+  every matched file, for every archetype; a failing check, a stale path, an extension that does not fit the set's `:check`, an unknown
+  `:check` (shape error) or a missing `shellcheck` fails `quality`. `scripts/tooling-default.sh` prints the default clause for the shipped
+  scripts (only paths that match a file now) and `--uncovered` lists scripts it does not cover. `just repo-init` writes the clause (`--into` the minted
+  `provisioning_praxis.deed`, after the archetype prune and the overlay, so it names only what is on disk; an existing `(tooling …)` is kept) and
+  lists anything it does not cover: every shipped shell file passes plain `shellcheck` since #544. The default now also covers `.claude/hooks/`,
+  `benches/`, `features/`, `session/` and the template-tree-only `archetypes/` scripts (all tooling: a session hook, the bench harness, the ssg
+  bootstrap helper and the session dispatch/hook scripts; none is product). The mint ships `.shellcheckrc`. Globs follow shell semantics, as in plasma's rule.
+  Tests: 93 checks in `tests/quality-gate-test.sh` (the default clause on the template's own 226 shell files, shellcheck logged per file, with controls) and
+  section 7 of `tests/e2e/docs_mint_test.sh` (a real docs and a real plain mint declare exactly the generated clause, leave nothing uncovered, and pass bash -n + shellcheck). Planned: the scan calls plasma's
+  `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
 * **A mint that prunes the ABI/FFI seam no longer claims it has one (owner ruling 2026-12-07, every archetype).** `docs`, `rust-cli` and
   `julia-library` mints removed `src/interface/` but kept the prose saying it exists: the README's "Typed ABI/FFI seam" bullet and intro
   phrase, the agent instructions (`.github/copilot-instructions.md`, `.clinerules`), the PR-template checkbox, the e2e workflow template's path
@@ -35,7 +50,7 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
   only `src/interface/`. A library mint (plain, `rust-cli`, `julia-library`) is unchanged: verified by a byte-for-byte comparison of the
   three mints against the previous template commit (only the template-commit pins and the machinery files changed here differ).
   Test: `tests/e2e/docs_mint_test.sh` (44 checks, a control beside each). Open: shell outside `scripts/` is still code to the whole-tree scan until the
-  `(tooling …)` clause of #542 lands and the mint emits it.
+  The mint now emits the `(tooling …)` clause (see the shell-is-tooling entry above).
 * **Docs-only code set gains `*.cjs`, `*.py` and `*.sh` (owner ruling 2026-12-07).** `scripts/quality-policy.sh`'s whole-tree scan now treats
   shell, Python and CommonJS as code, so a repository declaring `:archetype "docs"` that carries scripts must declare them as a workspace
   (or remove them). The engine has no shell language: a `scripts` workspace is wired by its own praxis deed's `:fmt-check`/`:lint`/`:test`

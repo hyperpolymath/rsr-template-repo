@@ -1850,6 +1850,32 @@ repo-init archetype="":
         }
     fi
 
+    # ── Shell is tooling, not product: declare it (owner ruling 2026-12-07) ──
+    # The scripts a repository carries to build, test and check itself are DECLARED in
+    # provisioning_praxis.deed as a (tooling ...) clause, and `just quality` runs bash -n and
+    # shellcheck (js: a bun syntax check) on every one of them, for every archetype, never
+    # skipped. The declaration is also what keeps a `:archetype "docs"` repository docs-only
+    # while it carries shell: the whole-tree scan excludes exactly the files tooling matches.
+    #
+    # Written HERE, after the archetype prune and the overlay (a declared path that matches no
+    # file is stale and fails quality, so the clause names only what is on disk now), and before
+    # the variant declaration below, which then covers the write. A deed that already declares
+    # (tooling ...) is kept as the owner wrote it. scripts/tooling-default.sh --uncovered lists
+    # any shell/js the clause does not cover.
+    if [ -f scripts/tooling-default.sh ] && [ -f .machine_readable/descriptiles/provisioning_praxis.deed ]; then
+        echo ""
+        echo "── Tooling ──────────────────────────────────────"
+        bash scripts/tooling-default.sh --into .machine_readable/descriptiles/provisioning_praxis.deed . || {
+            echo "ERROR: the (tooling ...) clause could not be written to provisioning_praxis.deed."
+            exit 1
+        }
+        _uncovered="$(bash scripts/tooling-default.sh --uncovered .)"
+        if [ -n "$_uncovered" ]; then
+            echo "  NOTE: shell/js outside the declared tooling paths (declare it, or it counts as product code):"
+            printf '%s\n' "$_uncovered" | sed 's/^/        /'
+        fi
+    fi
+
     # ── What this work tree held before the mint ────────────────────────────
     # Declared here, after every step that moves or deletes files, as exactly
     # what this tree now differs by from the replay taken before the first write
