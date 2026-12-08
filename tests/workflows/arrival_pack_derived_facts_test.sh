@@ -303,6 +303,29 @@ else
     fail "verify.sh reports drift once the legacy file is gone (regenerate)" "rc=$rc" "$VOUT"
 fi
 
+echo "== identity: a header or an anchor without the identity is insufficient"
+T="$(mk_tree required-identity)"
+cp "$T/fixture_chora.deed" "$WORK/identity.deed"
+if ( cd "$T" && bash .machine_readable/arrival-pack/generate.sh >/dev/null 2>&1 ); then
+    pass "generate produces an arrival pack from a complete child deed"
+else
+    fail "generate produces an arrival pack from a complete child deed"
+fi
+cp "$T/CLAUDE.md" "$WORK/identity.md"
+sed -i '/^  :repo-uuid /d' "$T/fixture_chora.deed"
+rc=0; VOUT="$(cd "$T" && bash .machine_readable/arrival-pack/generate.sh 2>&1)" || rc=$?
+equal "generate refuses a deed with no repo UUID" "$rc" 2
+contains "generate identifies the missing UUID" "$VOUT" 'has no :repo-uuid'
+if cmp -s "$WORK/identity.md" "$T/CLAUDE.md"; then pass "a refused generation preserves CLAUDE.md"
+else fail "a refused generation preserves CLAUDE.md"; fi
+printf '(repo-deed :schema-version "1.0.0" :canonical-name "Fixture.jl")\n' > "$T/fixture_chora.deed"
+rc=0; VOUT="$(cd "$T" && bash .machine_readable/arrival-pack/verify.sh 2>&1)" || rc=$?
+equal "verify refuses a header-only child deed" "$rc" 2
+contains "verify names the missing golden path" "$VOUT" 'has no (anchor (golden-path)) clause'
+cp "$WORK/identity.deed" "$T/fixture_chora.deed"
+rc=0; (cd "$T" && bash .machine_readable/arrival-pack/verify.sh >/dev/null 2>&1) || rc=$?
+equal "verify accepts the restored, complete child deed" "$rc" 0
+
 echo "== whole-file parse: content outside the one (repo-deed …) form is refused (deed_lint.js does)"
 T="$(mk_tree strict with-clauses)"
 extract_rc() { bash "$AP/extract.sh" "$T" >/dev/null 2>"$WORK/err"; echo $?; }

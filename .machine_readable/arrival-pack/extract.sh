@@ -108,15 +108,13 @@ hash12() { sha256sum | cut -c1-12; }
 # rejects in every minted repo. The typed literal says what the identifier is,
 # as ADR-008 asks.
 uuid_name="$(field '' repo-uuid)"
-uuid=""
-if [[ -n "$uuid_name" ]]; then
-  # --typed keeps the tag and quotes, and reads the literal wherever the layout puts it
-  rc=0
-  uuid="$(bash "$READ" --typed "$DEED" '' repo-uuid)" || rc=$?
-  [[ "$rc" -le 1 ]] || exit "$rc"
-  [[ "$uuid" =~ ^#u(uid|[0-9]+)\"[^\"]*\"$ ]] || uuid=""
-fi
-[ -z "$uuid_name" ] || [ -n "$uuid" ] \
+[ -n "$uuid_name" ] \
+  || { echo "extract.sh: $(basename "$DEED") has no :repo-uuid" >&2; exit 2; }
+# --typed keeps the tag and quotes, and reads the literal wherever the layout puts it.
+rc=0
+uuid="$(bash "$READ" --typed "$DEED" '' repo-uuid)" || rc=$?
+[[ "$rc" -le 1 ]] || exit "$rc"
+[[ "$uuid" =~ ^#u(uid|[0-9]+)\"[^\"]*\"$ ]] \
   || { echo "extract.sh: $(basename "$DEED") :repo-uuid is not a typed #uuid\"...\" or #u<n>\"...\" literal" >&2; exit 2; }
 # A version 5 identity is reported, not refused, here: this is the arrival-pack
 # reader, not the gate. Standards A1 v0.4.5 C10 and T30 (ruling Q2) make
