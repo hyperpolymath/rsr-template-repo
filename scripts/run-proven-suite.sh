@@ -234,10 +234,11 @@ if [ ! -d src/interface/ffi ]; then
   mark_not_applicable "Zig FFI ABI layout & memory-leak unit tests" \
     "not applicable: src/interface/ffi absent (pruned by archetype)"
 elif command -v zig >/dev/null 2>&1; then
-  printf '==> [proven-suite] %s\n' "Zig FFI ABI layout & memory-leak unit tests"
-  zig_rc=0
-  run_zig_ffi_tests || zig_rc=$?
-  record_lane "Zig FFI ABI layout & memory-leak unit tests" "$zig_rc"
+  if bash scripts/interface-import-only.sh .; then
+    run_lane "Zig FFI package tests" bash -c 'cd src/interface/ffi && zig build test'
+  else
+    run_lane "Zig FFI ABI layout & memory-leak unit tests" run_zig_ffi_tests
+  fi
 elif [ "$REQUIRE_ZIG" -eq 1 ]; then
   printf '    INERT/SETUP (2): zig compiler required (--require-zig) but missing on PATH\n' >&2
   setup_failures=$((setup_failures + 1))

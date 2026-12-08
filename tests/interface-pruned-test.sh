@@ -2,15 +2,11 @@
 # SPDX-License-Identifier: MPL-2.0
 # SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
 #
-# interface-pruned-test.sh — both directions of the FFI-test gate in proven_suite_test.sh.
+# interface-pruned-test.sh — applicability controls for the template FFI tests.
 #
-# A repository may skip the FFI string tests ONLY when its deed DECLARES the scaffold
-# removed: (variant (paths :removed ("src/interface/"))). scripts/interface-pruned.sh is that
-# predicate. A scaffold missing WITHOUT the declaration must not be skipped (the test then
-# fails on the missing module). Gating on the `ffi` capability of template-capability-gates.toml
-# would be weaker: that capability is derived from the files present, so it cannot tell a
-# declared removal from an accidental deletion.
-#
+# A removed interface has no FFI tests. An explicitly import-only interface
+# carries its own Zig tests in place of the template export scaffold tests.
+# Undeclared removals and explicit ABI exporters still require the scaffold.
 # Usage: bash tests/interface-pruned-test.sh      Exit: 0 all hold | 1 a case failed
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -56,6 +52,23 @@ fi
 a=$(pruned "$WORK/declared-absent"); b=$(pruned "$WORK/undeclared-absent")
 if [[ "$a" != "$b" ]]; then ok "control: the predicate distinguishes the two cases ($a vs $b)"; else bad "control: predicate gave the same answer for both"; fi
 
+imports_only() { bash "$REPO/scripts/interface-import-only.sh" "$1" >/dev/null 2>&1; echo $?; }
+d="$(fixture imports '' yes)"
+printf '(repo-deed (rsr-profile :capabilities ("zig" "ffi")))\n' > "$d/fixture_chora.deed"
+expect "$(imports_only "$d")" 0 "explicit FFI-only child uses its own tests"
+mkdir "$d/archetypes"
+expect "$(imports_only "$d")" 1 "template always checks its export scaffold"
+rmdir "$d/archetypes"
+printf '(repo-deed (rsr-profile :capabilities ("ffi" "abi")))\n' > "$d/fixture_chora.deed"
+expect "$(imports_only "$d")" 1 "an ABI exporter still checks the scaffold"
+printf '(repo-deed (rsr-profile :capabilities ("ffi") :add ("abi")))\n' > "$d/fixture_chora.deed"
+expect "$(imports_only "$d")" 1 "adding ABI explicitly still checks the scaffold"
+printf '(repo-deed (rsr-profile :capabilities ("ffi") :remove ("ffi")))\n' > "$d/fixture_chora.deed"
+expect "$(imports_only "$d")" 1 "removing FFI cannot establish import-only FFI"
+printf '(repo-deed (rsr-profile :preset "rust-ffi-lib" :capabilities ("ffi")))\n' > "$d/fixture_chora.deed"
+expect "$(imports_only "$d")" 1 "a preset with ABI keeps the scaffold checks"
+printf '(repo-deed (rsr-profile :capabilities ("zig")))\n' > "$d/fixture_chora.deed"
+expect "$(imports_only "$d")" 1 "a child without an FFI declaration cannot skip the scaffold"
 echo ""
 if [[ "$fails" -eq 0 ]]; then echo "interface-pruned-test: $n checks passed"; exit 0; fi
 echo "interface-pruned-test: $fails of $n checks FAILED" >&2; exit 1

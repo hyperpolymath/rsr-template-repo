@@ -453,6 +453,8 @@ assert_rc 0 'actions.lock guards on POSIX mawk' bash "$REPO_ROOT/tests/workflows
 assert_rc 0 'lock-sync-fix repairs Dependabot lock drift' bash "$REPO_ROOT/tests/workflows/lock_sync_fix_test.sh"
 if bash "$REPO_ROOT/scripts/interface-pruned.sh" "$REPO_ROOT"; then
   echo '  N/A: the child deed records removal of the template FFI scaffold'
+elif bash "$REPO_ROOT/scripts/interface-import-only.sh" "$REPO_ROOT"; then
+  echo '  N/A: the child imports a C ABI. Its Zig build manifest defines its FFI tests.'
 elif command -v zig >/dev/null 2>&1; then
   assert_rc 0 'FFI string ownership and sentinel regressions' bash "$REPO_ROOT/tests/ffi_strings_test.sh"
 else
@@ -460,7 +462,7 @@ else
   # SHOULD have run. CI installs zig; a machine without it must say what it did not check.
   echo '  SKIP: zig is not installed; FFI string ownership and sentinel regressions were NOT run'
 fi
-assert_rc 0 'the FFI-test gate skips only a declared removal (both directions)' bash "$REPO_ROOT/tests/interface-pruned-test.sh"
+assert_rc 0 'FFI-test applicability follows the deed' bash "$REPO_ROOT/tests/interface-pruned-test.sh"
 
 echo "proven_suite_test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

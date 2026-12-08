@@ -3,6 +3,12 @@
 = ABI/FFI Standards
 {{~ Aditionally delete this line and fill out the template below ~}}
 
+A child that imports a C ABI can declare `ffi` in its explicit capability list
+without declaring `abi`. Keep `src/interface/ffi/build.zig` and define a
+`test` step there. The template validator and Proven suite run that step
+using the package's actual source and test paths. Repositories exporting an
+ABI retain the template scaffold checks.
+
 == {{PROJECT}} ABI/FFI Documentation
 
 === Overview
