@@ -281,6 +281,30 @@ else yes "control: drift FAILS naming TEST-NEEDS once its declaration is removed
 cp "$work/chora8.bak" "$dd8"; cp "$work/tn8.bak" "$D/$tn"
 yes "control: restored, drift passes again" drift_in "$D"
 
+echo "── 9. the eclexiaiser check fails closed, and a mint that pruned the manifest declares it (owner ruling 2026-12-08) ──"
+# scripts/check-eclexiaiser-manifest.sh validates .machine_readable/configs/eclexiaiser.toml. A mint that pruned
+# the Zig FFI seam also prunes the manifest (scripts/prune-eclexiaiser-sources.sh) and declares it in
+# (variant (paths :removed)); the check then reports an explicit SKIP. A mint that kept the manifest passes on it.
+ecl_status() { (cd "$1" && bash scripts/check-eclexiaiser-manifest.sh --status .); }
+ecl_rc() { (cd "$1" && bash scripts/check-eclexiaiser-manifest.sh . >"$work/ecl.out" 2>&1); }
+for m in plain docs rust julia; do
+    dir="$work/$m"
+    if [ -f "$dir/.machine_readable/configs/eclexiaiser.toml" ]; then want=valid; else want=declared-removed; fi
+    got="$(ecl_status "$dir")"
+    if [ "$got" = "$want" ]; then ok "$m mint: eclexiaiser status is $got (manifest $([ "$want" = valid ] && echo present || echo pruned and declared removed))"
+    else bad "$m mint: eclexiaiser status is '$got', wanted $want"; fi
+    if ecl_rc "$dir"; then ok "$m mint: the eclexiaiser check exits 0"; else bad "$m mint: the eclexiaiser check failed"; cat "$work/ecl.out" >&2; fi
+done
+yes "control: the plain mint (seam kept) keeps the manifest and passes on the real file" test "$(ecl_status "$work/plain")" = valid
+yes "docs mint: the explicit SKIP names the declaration and says it is not a pass" bash -c "cd '$D' && bash scripts/check-eclexiaiser-manifest.sh . 2>&1 | grep -Eq '^SKIP: .*declares it removed.*NOT a pass'"
+# control: take away the declaration (and the file stays gone): the same repo now FAILS, never a vacuous pass
+cp "$D/mintcheck_chora.deed" "$work/chora9.bak"
+sed -i 's#"\.machine_readable/configs/eclexiaiser\.toml" ##; s# "\.machine_readable/configs/eclexiaiser\.toml"##' "$D/mintcheck_chora.deed"
+if ecl_rc "$D"; then bad "control: the check passed with the manifest absent and undeclared"
+else yes "control: absent and undeclared FAILS (status absent)" test "$(ecl_status "$D")" = absent; fi
+cp "$work/chora9.bak" "$D/mintcheck_chora.deed"
+yes "control: restored, the declared SKIP returns" test "$(ecl_status "$D")" = declared-removed
+
 echo
 echo "docs_mint_test: $pass checks passed, $failed failed"
 [ "$failed" -eq 0 ]

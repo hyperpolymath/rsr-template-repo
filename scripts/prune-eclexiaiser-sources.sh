@@ -9,9 +9,12 @@
 # two functions, both sourced from the Zig FFI (src/interface/ffi/build.zig and
 # src/interface/ffi/src/main.zig). A mint that prunes the seam removes those files, and the
 # manifest then names sources that do not exist (the owner's ruling 2026-12-07 asked whether
-# that breaks anything: see the PR). The estate's own validator (dogfood-gate.yml,
-# eclexiaiser-validate.yml) requires at least one [[functions]] entry, so a manifest with no
-# entry left is invalid, not merely empty: it is removed, not kept hollow.
+# that breaks anything: see the PR). The estate's own validator (scripts/check-eclexiaiser-manifest.sh,
+# run by eclexiaiser-validate.yml and dogfood-gate.yml on .machine_readable/configs/eclexiaiser.toml)
+# requires at least one [[functions]] entry, so a manifest with no entry left is invalid, not merely
+# empty: it is removed, not kept hollow. A removed manifest is declared in (variant (paths :removed)),
+# and that declaration is what lets the validator report "not applicable" instead of failing on an
+# absent manifest.
 #
 # A function whose source exists is untouched; a manifest whose sources all exist is not
 # rewritten (a mint that keeps the seam is byte-identical). Paths are relative to the
