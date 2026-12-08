@@ -176,17 +176,23 @@ check_file_either "AUDIT.adoc" "docs/AUDIT.adoc" "Release audit gate"
 # A Julia or Rust child can explicitly prune the entire template seam. An
 # absent directory by itself is never evidence that the scaffold was retired.
 check_interface=true
+check_export_scaffold=true
 if bash "$SCRIPT_DIR/interface-pruned.sh" "$REPO_ROOT"; then
     check_interface=false
     log_info "The deed records removal of the template interface scaffold"
+elif bash "$SCRIPT_DIR/interface-import-only.sh" "$REPO_ROOT"; then
+    check_export_scaffold=false
+    log_info "The deed declares FFI without an exported ABI. The Zig build manifest supplies the test layout."
 fi
 # Directories
 check_dir_either ".machine_readable" "machine-readable" "Machine-readable metadata"
 check_dir_exists ".github" "GitHub community metadata"
 if "$check_interface"; then
-    check_abi_dir_exists "Idris2 ABI definitions"
     check_dir_exists "src/interface/ffi" "Zig FFI implementation"
-    check_dir_exists "src/interface/generated/abi" "Generated C headers"
+    if "$check_export_scaffold"; then
+        check_abi_dir_exists "Idris2 ABI definitions"
+        check_dir_exists "src/interface/generated/abi" "Generated C headers"
+    fi
 fi
 check_dir_exists "docs" "Documentation"
 
@@ -312,15 +318,14 @@ log_info "Phase 4: Idris2 ABI and Zig FFI source files"
 echo ""
 
 if "$check_interface"; then
-    # Idris2 ABI files
-    check_abi_file_exists "Types.idr" "Core type definitions"
-    check_abi_file_exists "Layout.idr" "Memory layout specifications"
-    check_abi_file_exists "Foreign.idr" "FFI foreign declarations"
-
-    # Zig FFI files
     check_file_exists "src/interface/ffi/build.zig" "Zig build configuration"
-    check_file_exists "src/interface/ffi/src/main.zig" "Zig implementation"
-    check_file_exists "src/interface/ffi/test/integration_test.zig" "Integration tests"
+    if "$check_export_scaffold"; then
+        check_abi_file_exists "Types.idr" "Core type definitions"
+        check_abi_file_exists "Layout.idr" "Memory layout specifications"
+        check_abi_file_exists "Foreign.idr" "FFI foreign declarations"
+        check_file_exists "src/interface/ffi/src/main.zig" "Zig implementation"
+        check_file_exists "src/interface/ffi/test/integration_test.zig" "Integration tests"
+    fi
 fi
 
 #==============================================================================
@@ -388,13 +393,13 @@ if ! "$check_interface"; then
     log_info "Template Zig build is inapplicable"
 elif [ -f "$REPO_ROOT/src/interface/ffi/build.zig" ]; then
     if command -v zig &> /dev/null; then
-        cd "$REPO_ROOT/src/interface/ffi"
-        if zig build 2>&1 | grep -q "error"; then
-            log_error "Zig build failed"
+        zig_args=(build)
+        if ! "$check_export_scaffold"; then zig_args+=(test); fi
+        if (cd "$REPO_ROOT/src/interface/ffi" && zig "${zig_args[@]}"); then
+            log_pass "Zig ${zig_args[*]} successful"
         else
-            log_pass "Zig build successful"
+            log_error "Zig ${zig_args[*]} failed"
         fi
-        cd - > /dev/null
     else
         log_warning "Zig compiler not found - skipping Zig build check"
     fi
@@ -406,8 +411,9 @@ fi
 # sourcedir so the `module Abi.*` namespace resolves); this catches namespace /
 # path / import breakage that a bare per-file `idris2 --check` masks as a
 # tolerated "module name does not match file name" warning.
-if ! "$check_interface"; then
-    log_info "Template Idris2 package is inapplicable"
+if ! "$check_interface" ||
+    { ! "$check_export_scaffold" && [ ! -f "$REPO_ROOT/src/interface/abi.ipkg" ]; }; then
+    log_info "No Idris2 interface package to check"
 elif command -v idris2 &> /dev/null; then
     if [ -f "$REPO_ROOT/src/interface/abi.ipkg" ]; then
         if (cd "$REPO_ROOT" && idris2 --typecheck src/interface/abi.ipkg) > /dev/null 2>&1; then
