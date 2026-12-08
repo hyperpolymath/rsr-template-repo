@@ -296,6 +296,11 @@ jobs:
       # records.
       - name: Governance replaces the runtime gate for every pull request
         run: bash tests/workflows/governance_policy_test.sh
+      # The standards owner is named once (.machine_readable/standards-repo.txt). Every workflow
+      # uses:/repository: and every URL that names standards must agree with it; the former owner is
+      # reported as moved and a forged one as forged (a call to the old owner starts no jobs).
+      - name: Every place naming the standards owner agrees with the one source
+        run: bash tests/workflows/standards_owner_test.sh
       # The action-pinning gate is copied into every minted repository, so a hole
       # in it is a hole everywhere. Each hole it once had has a mutant that must
       # fail and a control that must pass; runs under the Bun installed above.
