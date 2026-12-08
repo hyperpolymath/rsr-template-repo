@@ -32,12 +32,21 @@ mk src/a/gone.zig src/b/gone.zig none.toml
 got="$(run none.toml)"
 if [ "$got" = removed ] && [ ! -e none.toml ]; then ok "no source left: the manifest is removed"; else bad "none case: '$got'"; fi
 
-# The spine's own manifest: removed when the seam is absent, kept when it is there.
-cp "$repo/.machine_readable/configs/eclexiaiser.toml" spine.toml
+# Use the spine's own manifest where present. A minted repo that declares the
+# manifest pruned still runs both seam controls with the same source paths.
+manifest="$repo/.machine_readable/configs/eclexiaiser.toml"
+if [ -f "$manifest" ]; then
+    cp "$manifest" spine.toml || exit 1
+elif [ "$(bash "$repo/scripts/check-eclexiaiser-manifest.sh" --status "$repo")" = declared-removed ]; then
+    mk src/interface/ffi/build.zig src/interface/ffi/src/main.zig spine.toml || exit 1
+else
+    bad "eclexiaiser manifest is missing without a removal declaration"
+    exit 1
+fi
+cp spine.toml spine2.toml && cp spine2.toml spine2.before || exit 1
 got="$(run spine.toml)"
 if [ "$got" = removed ]; then ok "the spine manifest names only seam sources, which are absent here: removed"; else bad "spine (no seam): '$got'"; fi
 mkdir -p src/interface/ffi/src && : > src/interface/ffi/build.zig && : > src/interface/ffi/src/main.zig
-cp "$repo/.machine_readable/configs/eclexiaiser.toml" spine2.toml; cp spine2.toml spine2.before
 got="$(run spine2.toml)"
 if [ "$got" = kept ] && cmp -s spine2.toml spine2.before; then ok "control: with the seam present the spine manifest is kept, byte-identical"; else bad "spine (seam): '$got'"; fi
 
