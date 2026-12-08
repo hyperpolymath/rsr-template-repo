@@ -1,0 +1,15 @@
+# The ONE source for the repository this template names as the estate's canon ("standards").
+#
+# Everything that must agree on that owner is checked against this line, never against itself:
+#   * tests/workflows/governance_policy_test.sh   the governance call/checkout and its actions.lock record
+#   * tests/workflows/standards_owner_test.sh      every `uses:` and `repository:` in .github/workflows,
+#                                                  and every place a script or doc spells the owner
+# A workflow's `uses:` / `repository:` cannot read a file, so those lines are literals; the tests above
+# fail when any of them differs from this line. The owner is NEVER derived from the call under test: a
+# call and its lock record that both name a forged owner would then agree with each other and pass.
+#
+# History: the canon moved from hyperpolymath/standards to metadatastician/standards. A call to the old
+# owner now starts no jobs, so it is refused here, with a message saying the owner moved.
+#
+# Format: one OWNER/REPO line; '#' starts a comment; exactly one value (scripts/standards-repo.sh).
+metadatastician/standards

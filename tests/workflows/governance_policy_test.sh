@@ -20,6 +20,9 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 command -v bun >/dev/null 2>&1 || { echo 'FAIL: Bun is required' >&2; exit 1; }
 
+STANDARDS_REPO="$(bash "$REPO_DIR/scripts/standards-repo.sh" "$REPO_DIR")" || { echo 'FAIL: the standards owner source is missing or malformed' >&2; exit 1; }
+export STANDARDS_REPO
+
 bun run - "$REPO_DIR" <<'JS'
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -63,34 +66,87 @@ console.log("PASS: unrestricted pull requests coexist with filtered pushes and m
 //     form children such as secret-types use).
 // Anything else fails: a missing pin, a tag or branch ref, or a lock record
 // that does not match.
+//
+// The standards repository is NAMED ONCE, in .machine_readable/standards-repo.txt, and the wrapper passes
+// it in as STANDARDS_REPO (scripts/standards-repo.sh). It is never derived from the call under test: a call
+// and a lock record that consistently name a forged owner would otherwise agree with each other and pass.
+// The canon moved from hyperpolymath/standards to metadatastician/standards, and a call to the old owner now
+// starts no jobs, so it is refused with a message that says so.
+const STANDARDS = process.env.STANDARDS_REPO ?? "";
+assert.match(STANDARDS, /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/,
+  "STANDARDS_REPO must come from scripts/standards-repo.sh (the one source of the standards owner)");
+const FORMER_OWNER = "hyperpolymath";
+const [STANDARDS_OWNER, STANDARDS_NAME] = STANDARDS.split("/");
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ownerProblem = (owner, where) =>
+  owner === STANDARDS_OWNER ? null
+  : owner === FORMER_OWNER
+    ? `${where} names ${owner}/${STANDARDS_NAME}: the standards owner moved to ${STANDARDS_OWNER}; a call to the old owner starts no jobs`
+    : `${where} names ${owner}/${STANDARDS_NAME}, not the canonical ${STANDARDS}`;
+const CALLER_ANY = new RegExp(`^([^/@\\s]+)/${escapeRe(STANDARDS_NAME)}/\\.github/workflows/governance-reusable\\.yml@([a-f0-9]{40})$`);
+
+// governanceProblem(job, lock, lockRecord): the first thing wrong with how governance runs standards, or null.
+function governanceProblem(job, lock, lockRecord) {
+  if (job.uses !== undefined) {
+    const caller = String(job.uses).match(CALLER_ANY);
+    if (!caller) return "a governance caller must call standards' governance-reusable.yml at a full 40-hex commit SHA";
+    const wrong = ownerProblem(caller[1], "the governance call");
+    if (wrong) return wrong;
+    const callerUse = `${STANDARDS}@${caller[2]}`;   // from the constant, never from the call
+    if (!lockRecord.includes(callerUse)) return `governance's lock record must hold ${callerUse} (the reusable workflow it calls)`;
+    if (!lock.dependencies?.[callerUse]?.commit) return "governance's reusable workflow must have a corresponding locked dependency commit";
+    return null;
+  }
+  const steps = job.steps ?? [];
+  const standardsCheckout = steps.find((s) => s.with && new RegExp(`^[^/\\s]+/${escapeRe(STANDARDS_NAME)}$`).test(String(s.with.repository ?? "")));
+  if (!standardsCheckout) return "governance must check out standards policy scripts";
+  const wrong = ownerProblem(String(standardsCheckout.with.repository).split("/")[0], "the governance checkout");
+  if (wrong) return wrong;
+  if (!/^[a-f0-9]{40}$/.test(String(standardsCheckout.with.ref ?? ""))) return "governance must pin standards at a full 40-hex commit SHA";
+  const checkoutUse = String(standardsCheckout.uses ?? "");
+  if (!lockRecord.includes(checkoutUse)) return "governance's lock record must match its checkout action";
+  if (!lock.dependencies?.[checkoutUse]?.commit) return "governance's checkout action must have a corresponding locked dependency commit";
+  return null;
+}
+
+// The check against the real tree.
 const job = governance.jobs.governance;
 const lockRecord = lock.workflows[".github/workflows/governance.yml"] ?? [];
-const caller = String(job.uses ?? "").match(
-  /^(metadatastician|hyperpolymath)\/standards\/\.github\/workflows\/governance-reusable\.yml@([a-f0-9]{40})$/
-);
-if (job.uses !== undefined) {
-  assert.ok(caller,
-    "a governance caller must call standards' governance-reusable.yml at a full 40-hex commit SHA");
-  const callerUse = `${caller[1]}/standards@${caller[2]}`;
-  assert.ok(lockRecord.includes(callerUse),
-    "governance's lock record must match the reusable workflow it calls");
-  assert.ok(lock.dependencies[callerUse]?.commit,
-    "governance's reusable workflow must have a corresponding locked dependency commit");
-  console.log("PASS: governance calls the pinned standards policy, and the call is locked");
-} else {
-  const steps = job.steps ?? [];
-  const standardsCheckout = steps.find(
-    (s) => s.with && /^(metadatastician|hyperpolymath)\/standards$/.test(String(s.with.repository ?? ""))
-  );
-  assert.ok(standardsCheckout, "governance must check out standards policy scripts");
-  assert.match(String(standardsCheckout.with.ref ?? ""), /^[a-f0-9]{40}$/,
-    "governance must pin standards at a full 40-hex commit SHA");
-  const checkoutUse = String(standardsCheckout.uses ?? "");
-  assert.ok(lockRecord.includes(checkoutUse),
-    "governance's lock record must match its checkout action");
-  assert.ok(lock.dependencies[checkoutUse]?.commit,
-    "governance's checkout action must have a corresponding locked dependency commit");
-  console.log("PASS: governance executes the pinned standards policy with locked actions");
+const problem = governanceProblem(job, lock, lockRecord);
+assert.equal(problem, null, problem ?? "");
+console.log(job.uses !== undefined
+  ? "PASS: governance calls the pinned standards policy, and the call is locked"
+  : "PASS: governance executes the pinned standards policy with locked actions");
+
+// The same check against synthetic governance jobs: the canonical owner passes; the former owner fails with a
+// message saying it moved; a forged owner fails EVEN WHEN the call and its lock record agree with each other.
+{
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const callerFor = (slug) => {
+    const use = `${slug}@${sha}`;
+    return [{ uses: `${slug}/.github/workflows/governance-reusable.yml@${sha}` }, { workflows: {}, dependencies: { [use]: { commit: sha } } }, [use]];
+  };
+  const [okJob, okLock, okRec] = callerFor(STANDARDS);
+  assert.equal(governanceProblem(okJob, okLock, okRec), null, "control: the canonical caller must pass");
+  const [oldJob, oldLock, oldRec] = callerFor(`${FORMER_OWNER}/${STANDARDS_NAME}`);
+  assert.match(governanceProblem(oldJob, oldLock, oldRec) ?? "", /owner moved to .*starts no jobs/,
+    "the former owner, call and lock agreeing, must fail saying the owner moved");
+  const [forgedJob, forgedLock, forgedRec] = callerFor(`someone-else/${STANDARDS_NAME}`);
+  assert.match(governanceProblem(forgedJob, forgedLock, forgedRec) ?? "", /not the canonical /,
+    "a forged owner, call and lock consistently agreeing, must fail");
+  // the lock must hold the CANONICAL record: the right call with a lock naming another owner fails
+  assert.match(governanceProblem(okJob, okLock, [`someone-else/${STANDARDS_NAME}@${sha}`]) ?? "", /lock record must hold /,
+    "a lock record that names another owner must fail");
+  assert.match(governanceProblem({ uses: `${STANDARDS}/.github/workflows/governance-reusable.yml@main` }, okLock, okRec) ?? "", /full 40-hex/,
+    "a branch ref must fail");
+  const checkoutJob = (repo) => ({ steps: [{ uses: "actions/checkout@abc", with: { repository: repo, ref: sha } }] });
+  const coLock = { workflows: {}, dependencies: { "actions/checkout@abc": { commit: sha } } };
+  assert.equal(governanceProblem(checkoutJob(STANDARDS), coLock, ["actions/checkout@abc"]), null, "control: the canonical checkout must pass");
+  assert.match(governanceProblem(checkoutJob(`${FORMER_OWNER}/${STANDARDS_NAME}`), coLock, ["actions/checkout@abc"]) ?? "", /owner moved/,
+    "a checkout of the former owner must fail saying the owner moved");
+  assert.match(governanceProblem(checkoutJob(`someone-else/${STANDARDS_NAME}`), coLock, ["actions/checkout@abc"]) ?? "", /not the canonical /,
+    "a checkout of a forged owner must fail");
+  console.log("PASS: the standards owner is the one in standards-repo.txt (canonical passes; the former owner fails saying it moved; a consistently forged owner fails)");
 }
 
 const root = process.argv[2];

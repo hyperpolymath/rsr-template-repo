@@ -10,6 +10,15 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **The standards owner is named once, and every place that names it is checked against that one source (owner ruling 2026-12-08).** The canon moved
+  from `hyperpolymath/standards` to `metadatastician/standards`, and a workflow call to the old owner now starts no jobs. `.machine_readable/standards-repo.txt`
+  holds the one `OWNER/REPO` (`scripts/standards-repo.sh` reads it, failing closed on a missing, malformed or doubled value). `governance_policy_test.sh`
+  checked the governance call and its `actions.lock` record against an owner taken from the call itself (so a call and a lock that consistently named a forged
+  owner agreed with each other, and the test accepted either the old or the new owner); it now takes the owner from the one source: the canonical owner
+  passes, the former owner fails with a message saying the owner moved, a consistently forged owner fails. New `tests/workflows/standards_owner_test.sh` scans
+  every `uses:` and `repository:` in the workflows, every github.com/raw/api URL, and every spelling of `hyperpolymath/standards`, and fails on any owner but
+  the canonical one (the former owner is allowed only in dated history and data, each listed with its reason). Workflow `uses:` lines stay literals (a workflow
+  cannot read a file); the test is what makes the single source binding.
 * **The eclexiaiser manifest check validates the real file and fails closed (owner ruling 2026-12-08).** `eclexiaiser-validate.yml` and job 5 of
   `dogfood-gate.yml` tested a ROOT `eclexiaiser.toml`; the manifest moved to `.machine_readable/configs/` and both passed vacuously (`exit 0`, nothing
   checked), as did the scorecards in `dogfood-gate.yml` and `dogfood-summary.yml`. All four now call one script, `scripts/check-eclexiaiser-manifest.sh`:
