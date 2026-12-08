@@ -102,6 +102,12 @@ artefact_hash() {
 
 HEX='[0-9a-f]{64}'
 SEMVER='[0-9]+\.[0-9]+\.[0-9]+'
+# BOTH owners are accepted here ON PURPOSE (owner ruling 2026-12-08): the canon moved from
+# hyperpolymath/standards to metadatastician/standards, and a :proposed-by written before the move names
+# the old owner. Such a pin is historical (a spent proposal is kept for the record) and a PR reference on the
+# old owner still resolves through GitHub's redirect. This is a PR reference, not a workflow call: the
+# owner of workflow `uses:` / `repository:` lines is held to the one source,
+# .machine_readable/standards-repo.txt (tests/workflows/standards_owner_test.sh), and the old owner fails there.
 PR_REF='(hyperpolymath|metadatastician)/standards#[1-9][0-9]*'
 
 # compare <deed> <lock> <label>: print the table; set SAME=1 when all three
@@ -126,7 +132,7 @@ compare() {
       echo "::error::deed :${k} is not well-formed (got '${got}')" >&2; exit 2
     fi
     if [ "$want" = "$got" ]; then mark=":white_check_mark:"; else mark=":x:"; SAME=0; fi
-    printf '| `%s` | `%s` | `%s` | %s |\n' "$k" "${want:0:16}" "${got:0:16}" "$mark"
+    printf "| \`%s\` | \`%s\` | \`%s\` | %s |\\n" "$k" "${want:0:16}" "${got:0:16}" "$mark"
   done
 }
 
@@ -185,7 +191,7 @@ case "$MODE" in
     exit 1
     ;;
   pending)
-    [ "$#" -ge 4 ] && [ "$#" -le 5 ] || usage
+    if [ "$#" -ge 4 ] && [ "$#" -le 5 ]; then :; else usage; fi
     RELEASED_NOW="${5:-}"
     STATE="$4"
     [ -n "$PROPOSED" ] || { echo "::error::pending mode needs a :proposed-by in the clause" >&2; exit 2; }

@@ -3,53 +3,64 @@
 // Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
 //
 // Hermetic tests for scripts/governance-badge.js: the state -> badge table, the
-// byte-equality no-op, the publication decisions, and the API-error
-// classification. Nothing here talks to github.com.
+// "no false green" evidence rules, the staging step the Pages deployment is
+// built from, and the proof that the helper no longer touches git or the
+// network (owner ruling 2026-12-08: badges are published as a workflow
+// artifact deployed to GitHub Pages, never written to a branch).
 //
-// The GitHub REST API is replaced by an in-process mock (node:http) whose state
-// is a branch name, an optional file, and a per-route script of injected HTTP
-// statuses, explicit responses, or stalls. The helper runs as a child process against
-// `--api-url`, exactly as it does in the workflow, so tests exercise the real
-// fetch/status paths rather than a stubbed function.
+// There is deliberately NO mock GitHub API any more: the helper has no network
+// code, and the suite runs it with no token and no API URL to show it needs
+// neither. Every staged badge is also fed to scripts/check-ijson-jcs.sh
+// --enforce, the estate's I-JSON (RFC 7493) / JCS (RFC 8785) gate.
 //
 // Runtime-agnostic on purpose: an ES module using node: builtins only, so it runs
 // under the estate's first-choice runtime (Bun) and under Node >= 22.7, which is
 // what makes the suite runnable outside CI. Spawn as: bun <this file> | node <this file>.
 
-import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import http from "node:http";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HELPER = join(REPO_DIR, "scripts", "governance-badge.js");
+const IJSON_CHECK = join(REPO_DIR, "scripts", "check-ijson-jcs.sh");
 const RUNTIME = process.execPath;
 const LABEL = "K9";
-const BRANCH = "governance-badges";
 const DEST = "badges/k9.json";
-const SOURCE_SHA = "0123456789abcdef0123456789abcdef01234567";
 
-const SUCCESS_BADGE = '{"schemaVersion":1,"label":"K9","message":"success","color":"brightgreen"}\n';
-const FAILURE_BADGE = '{"schemaVersion":1,"label":"K9","message":"failure","color":"red"}\n';
-const SKIPPED_BADGE = '{"schemaVersion":1,"label":"K9","message":"skipped","color":"lightgrey"}\n';
-const GREY_BADGE = '{"schemaVersion":1,"label":"K9","message":"unavailable","color":"lightgrey"}\n';
+// Canonical bytes: JCS key order (color, label, message, schemaVersion), no
+// whitespace, one trailing newline. Written out by hand, not rendered, so the
+// expectation is independent of the helper.
+const SUCCESS_BADGE = '{"color":"brightgreen","label":"K9","message":"success","schemaVersion":1}\n';
+const FAILURE_BADGE = '{"color":"red","label":"K9","message":"failure","schemaVersion":1}\n';
+const SKIPPED_BADGE = '{"color":"lightgrey","label":"K9","message":"skipped","schemaVersion":1}\n';
+const GREY_BADGE = '{"color":"lightgrey","label":"K9","message":"unavailable","schemaVersion":1}\n';
+// What the helper wrote before the JCS change (and what the old inline jq wrote).
+const LEGACY_ORDER_SUCCESS = '{"schemaVersion":1,"label":"K9","message":"success","color":"brightgreen"}\n';
 
-// Structural failures are invalid both as lane evidence and as existing
-// output. Keep the expected policy independent of the helper's validator.
+// Structural failures: none of these may be accepted as lane evidence.
 const INVALID_BADGES = [
     ["JSON null", "null\n"],
     ["JSON string", '"success"\n'],
-    ["string schemaVersion", '{"schemaVersion":"1","label":"K9","message":"success","color":"brightgreen"}\n'],
-    ["unsupported schemaVersion", '{"schemaVersion":2,"label":"K9","message":"success","color":"brightgreen"}\n'],
-    ["another lane's label", '{"schemaVersion":1,"label":"OTHER","message":"success","color":"brightgreen"}\n'],
-    ["missing label", '{"schemaVersion":1,"message":"success","color":"brightgreen"}\n'],
-    ["empty message", '{"schemaVersion":1,"label":"K9","message":"","color":"brightgreen"}\n'],
-    ["numeric message", '{"schemaVersion":1,"label":"K9","message":1,"color":"brightgreen"}\n'],
-    ["missing color", '{"schemaVersion":1,"label":"K9","message":"success"}\n'],
-    ["empty color", '{"schemaVersion":1,"label":"K9","message":"success","color":""}\n'],
-    ["numeric color", '{"schemaVersion":1,"label":"K9","message":"success","color":1}\n'],
+    ["not JSON", "success\n"],
+    ["empty file", ""],
+    ["string schemaVersion", '{"color":"brightgreen","label":"K9","message":"success","schemaVersion":"1"}\n'],
+    ["unsupported schemaVersion", '{"color":"brightgreen","label":"K9","message":"success","schemaVersion":2}\n'],
+    ["another lane's label", '{"color":"brightgreen","label":"OTHER","message":"success","schemaVersion":1}\n'],
+    ["missing label", '{"color":"brightgreen","message":"success","schemaVersion":1}\n'],
+    ["empty message", '{"color":"brightgreen","label":"K9","message":"","schemaVersion":1}\n'],
+    ["numeric message", '{"color":"brightgreen","label":"K9","message":1,"schemaVersion":1}\n'],
+    ["missing color", '{"label":"K9","message":"success","schemaVersion":1}\n'],
+    ["empty color", '{"color":"","label":"K9","message":"success","schemaVersion":1}\n'],
+    ["numeric color", '{"color":1,"label":"K9","message":"success","schemaVersion":1}\n'],
+    ["success painted red", '{"color":"red","label":"K9","message":"success","schemaVersion":1}\n'],
+    ["failure painted green", '{"color":"brightgreen","label":"K9","message":"failure","schemaVersion":1}\n'],
+    ["a message outside the table", '{"color":"brightgreen","label":"K9","message":"passing","schemaVersion":1}\n'],
+    ["the pre-JCS key order", LEGACY_ORDER_SUCCESS],
+    ["no trailing newline", SUCCESS_BADGE.trimEnd()],
+    ["extra whitespace", SUCCESS_BADGE.replace(",", ", ")],
 ];
 
 // ---------------------------------------------------------------------------
@@ -68,14 +79,9 @@ async function test(name, fn) {
     } catch (err) {
         failed += 1;
         failures.push({ name, err });
-        const detail = String(err?.message ? err.message : err)
-            .replace(/[\r\n]+/g, " ")
-            .slice(0, 400);
+        const detail = String(err?.message ? err.message : err).replace(/[\r\n]+/g, " ").slice(0, 400);
         console.log(`  FAIL: ${name}`);
         console.log(`        ${String(err?.message ? err.message : err).replaceAll("\n", "\n        ")}`);
-        // Surface the failing check through the run's annotations: the log
-        // itself can be awkward to reach, and a bare "exit code 1" is not a
-        // report.
         // Workflow commands are only interpreted on stdout.  // NOSONAR
         console.log(`::error::governance-badge test failed: ${name} - ${detail}`);
     }
@@ -89,9 +95,6 @@ function check(condition, message) {
     if (!condition) throw new Error(message);
 }
 
-// parseJson - JSON.parse that names what it was parsing. A malformed document
-// becomes a failure of the test that read it, with the offending text, rather
-// than an uncaught SyntaxError.
 function parseJson(text, what) {
     try {
         return JSON.parse(text);
@@ -100,15 +103,6 @@ function parseJson(text, what) {
     }
 }
 
-// NODE_STACK_FRAME - a Node-internal frame of a stack trace: a line break, a
-// non-empty run of whitespace, "at", then frame text on the same line up to a
-// "(node:" location. It accepts exactly the strings that
-// /\n\s+at .*\(node:/ accepts, without that expression's backtracking. Taking
-// the last line break that is not the run's final character as the opening one,
-// the rest of the run is either indent (optionally ending in a line break) or a
-// lone line break; no two alternatives can match the same text.
-const NODE_STACK_FRAME = /\n(?:[^\S\n]+\n?|\n)at [^\r\n\u2028\u2029]*\(node:/;
-
 function equal(actual, expected, message) {
     if (actual !== expected) {
         throw new Error(`${message}\n  wanted: ${JSON.stringify(expected)}\n  got:    ${JSON.stringify(actual)}`);
@@ -116,341 +110,31 @@ function equal(actual, expected, message) {
 }
 
 // ---------------------------------------------------------------------------
-// Mock GitHub REST API
-// ---------------------------------------------------------------------------
-
-function wrapBase64(buffer) {
-    // GitHub wraps base64 payloads at 60 characters with newlines; decoding must
-    // tolerate that, so the mock reproduces it.
-    const encoded = buffer.toString("base64");
-    const lines = [];
-    for (let i = 0; i < encoded.length; i += 60) lines.push(encoded.slice(i, i + 60));
-    return lines.join("\n");
-}
-
-function nextSha(state, prefix) {
-    state.counter += 1;
-    return `${prefix}-${state.counter}`;
-}
-
-// The POST routes of the git data API, told apart by the end of the path.
-const GIT_POST_ROUTES = [
-    ["/git/refs", "refs-post"],
-    ["/git/blobs", "blobs-post"],
-    ["/git/trees", "trees-post"],
-    ["/git/commits", "commits-post"],
-];
-
-function routeOf(state, method, pathname) {
-    if (pathname === `/repos/${state.repo}`) return "repo";
-    if (pathname.includes("/contents/")) return method === "PUT" ? "contents-put" : "contents-get";
-    if (pathname === `/repos/${state.repo}/git/ref/heads/${state.defaultBranch}`) return "source-ref-get";
-    if (pathname.includes("/git/ref/heads/")) return "ref-get";
-    const post = GIT_POST_ROUTES.find(([suffix]) => pathname.endsWith(suffix));
-    return post ? post[1] : "unknown";
-}
-
-function send(res, status, payload) {
-    const body = JSON.stringify(payload);
-    res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
-    res.end(body);
-}
-
-function bytesForTree(state, treeSha) {
-    const blobSha = state.trees.get(treeSha);
-    return blobSha === undefined ? null : state.blobs.get(blobSha);
-}
-
-async function readRequestBody(req) {
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    return Buffer.concat(chunks).toString("utf8");
-}
-
-// A body that is not JSON is kept as the raw text; the mock never rejects it.
-function parseRequestBody(raw) {
-    if (!raw) return null;
-    try {
-        return JSON.parse(raw);
-    } catch {
-        return raw;
-    }
-}
-
-// replyFromScript - answer from the next injected response for this route.
-// Return true when the request has been answered (or deliberately left
-// hanging), false when the mock should answer normally.
-function replyFromScript(state, route, res) {
-    const scripted = state.script.get(route);
-    if (!scripted?.length) return false;
-    const response = scripted.shift();
-    if (response === "stall-headers") return true;
-    if (response === "stall-body") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.write('{"incomplete":');
-        return true;
-    }
-    if (typeof response === "object") {
-        res.writeHead(response.status, { "Content-Type": "application/json" });
-        res.end(response.text === undefined ? JSON.stringify(response.body) : response.text);
-        return true;
-    }
-    if (response >= 400) {
-        send(res, response, { message: `injected ${response}` });
-        return true;
-    }
-    return false;
-}
-
-function replyContentsGet({ state, res }) {
-    if (!state.branchExists || !state.file) return send(res, 404, { message: "Not Found" });
-    return send(res, 200, {
-        name: DEST.split("/").pop(),
-        path: DEST,
-        sha: state.file.sha,
-        size: state.file.bytes.length,
-        encoding: "base64",
-        content: wrapBase64(state.file.bytes),
-    });
-}
-
-function replyRefGet({ state, res }) {
-    if (!state.branchExists) return send(res, 404, { message: "Not Found" });
-    return send(res, 200, {
-        ref: `refs/heads/${BRANCH}`,
-        object: { sha: state.file ? state.file.sha : "ref-only", type: "commit" },
-    });
-}
-
-function replyContentsPut({ state, body, res }) {
-    if (!state.branchExists) return send(res, 404, { message: "Not Found" });
-    if (state.file && !body.sha) return send(res, 422, { message: "sha wasn't supplied" });
-    if (state.file && body.sha !== state.file.sha) return send(res, 409, { message: "sha does not match" });
-    const created = !state.file;
-    state.file = { sha: nextSha(state, "sha"), bytes: Buffer.from(body.content, "base64") };
-    return send(res, created ? 201 : 200, {
-        content: { sha: state.file.sha },
-        commit: { sha: nextSha(state, "commit") },
-    });
-}
-
-function replyBlobsPost({ state, body, res }) {
-    const sha = nextSha(state, "blob");
-    state.blobs.set(sha, Buffer.from(body.content, "base64"));
-    return send(res, 201, { sha });
-}
-
-function replyTreesPost({ state, body, res }) {
-    const sha = nextSha(state, "tree");
-    state.trees.set(sha, body.tree[0].sha);
-    return send(res, 201, { sha, tree: body.tree });
-}
-
-function replyCommitsPost({ state, body, res }) {
-    const sha = nextSha(state, "commit");
-    state.commits.set(sha, body.tree);
-    const parents = state.commitParents === null ? body.parents : state.commitParents;
-    return send(res, 201, { sha, tree: { sha: body.tree }, parents });
-}
-
-function replyRefsPost({ state, body, res }) {
-    if (body.ref !== `refs/heads/${BRANCH}`) return send(res, 422, { message: `unexpected ref ${body.ref}` });
-    if (state.branchExists) return send(res, 422, { message: "Reference already exists" });
-    const bytes = bytesForTree(state, state.commits.get(body.sha));
-    state.branchExists = true;
-    state.file = { sha: nextSha(state, "sha"), bytes: bytes || Buffer.alloc(0) };
-    return send(res, 201, { ref: body.ref, object: { sha: body.sha } });
-}
-
-const ROUTE_REPLIES = new Map([
-    ["repo", ({ state, res }) => send(res, 200, { full_name: state.repo, default_branch: state.defaultBranch })],
-    ["contents-get", replyContentsGet],
-    ["source-ref-get", ({ state, res }) => send(res, 200, {
-        ref: `refs/heads/${state.defaultBranch}`,
-        object: { sha: state.sourceHead, type: "commit" },
-    })],
-    ["ref-get", replyRefGet],
-    ["contents-put", replyContentsPut],
-    ["blobs-post", replyBlobsPost],
-    ["trees-post", replyTreesPost],
-    ["commits-post", replyCommitsPost],
-    ["refs-post", replyRefsPost],
-]);
-
-async function handleRequest(state, req, res) {
-    const raw = await readRequestBody(req);
-    const url = new URL(req.url, "http://127.0.0.1");
-    const route = routeOf(state, req.method, url.pathname);
-    const body = parseRequestBody(raw);
-    const entry = { method: req.method, route, path: url.pathname, query: url.search, body };
-    state.requests.push(entry);
-
-    if (state.hook) state.hook(entry, state);
-    if (replyFromScript(state, route, res)) return;
-
-    const reply = ROUTE_REPLIES.get(route);
-    if (!reply) return send(res, 500, { message: `unmapped route for ${req.method} ${url.pathname}` });
-    return reply({ state, body, res });
-}
-
-function createApi(options = {}) {
-    const state = {
-        repo: options.repo || "example/template",
-        defaultBranch: options.defaultBranch || "main",
-        sourceHead: options.sourceHead || SOURCE_SHA,
-        branchExists: Boolean(options.branchExists),
-        file: options.fileBytes === undefined
-            ? null
-            : { sha: "sha-initial", bytes: Buffer.from(options.fileBytes, "utf8") },
-        requests: [],
-        script: new Map(),
-        commitParents: options.commitParents || null,
-        blobs: new Map(),
-        trees: new Map(),
-        commits: new Map(),
-        counter: 0,
-        hook: options.hook || null,
-    };
-
-    const server = http.createServer((req, res) => {
-        handleRequest(state, req, res).catch((err) => send(res, 500, { message: String(err?.message) }));
-    });
-
-    return {
-        state,
-        listen: () => new Promise((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${server.address().port}`))),
-        close: () => new Promise((r) => server.close(() => r())),
-        server,
-        writes: () => state.requests.filter((r) => r.method !== "GET"),
-        posts: () => state.requests.filter((r) => r.method === "POST"),
-        puts: () => state.requests.filter((r) => r.route === "contents-put"),
-    };
-}
-
-// ---------------------------------------------------------------------------
 // Running the helper
 // ---------------------------------------------------------------------------
 
+// The helper must need no credential and no endpoint: none is inherited, and
+// none is supplied. (The previous publisher needed GITHUB_TOKEN and an API URL.)
 function baseEnv(extra = {}) {
-    const env = {
-        ...process.env,
-        NO_COLOR: "1",
-        GOVERNANCE_BADGE_RETRY_DELAY_MS: "0",
-        GOVERNANCE_BADGE_REQUEST_TIMEOUT_MS: "30000",
-    };
-    // Never inherit a real credential or API endpoint. The suite passed on a
-    // developer machine that had GH_TOKEN exported and failed in CI, where it
-    // does not: tests must not depend on, or be able to use, either.
-    delete env.GITHUB_API_URL;
-    delete env.GITHUB_TOKEN;
-    delete env.GH_TOKEN;
-    // Test children must not append to the surrounding Actions job's files.
-    delete env.GITHUB_OUTPUT;
-    delete env.GITHUB_STEP_SUMMARY;
-    Object.assign(env, extra);
-    if (!("GITHUB_TOKEN" in env) && !("GH_TOKEN" in env)) {
-        env.GITHUB_TOKEN = "governance-badge-test-token";
+    const env = { ...process.env, NO_COLOR: "1" };
+    for (const name of ["GITHUB_API_URL", "GITHUB_TOKEN", "GH_TOKEN", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "GITHUB_REPOSITORY"]) {
+        delete env[name];
     }
-    return env;
+    return Object.assign(env, extra);
 }
 
 function runSync(args, extraEnv = {}) {
-    const result = spawnSync(RUNTIME, [HELPER, ...args], {
-        env: baseEnv(extraEnv),
-        encoding: "utf8",
-        timeout: 60000,
-    });
+    const result = spawnSync(RUNTIME, [HELPER, ...args], { env: baseEnv(extraEnv), encoding: "utf8", timeout: 60000 });
     return { code: result.status, stdout: result.stdout || "", stderr: result.stderr || "" };
 }
 
-function runAsync(args, extraEnv = {}, timeoutMs = 60000) {
-    return new Promise((resolvePromise) => {
-        const child = spawn(RUNTIME, [HELPER, ...args], { env: baseEnv(extraEnv) });
-        let stdout = "";
-        let stderr = "";
-        // A hung helper must fail the test, not hang CI.
-        const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
-        child.stdout.on("data", (d) => (stdout += d.toString()));
-        child.stderr.on("data", (d) => (stderr += d.toString()));
-        child.on("close", (code) => {
-            clearTimeout(timer);
-            resolvePromise({ code, stdout, stderr });
-        });
-    });
-}
-
-function publishArgs(apiUrl, artifact, extra = []) {
-    return [
-        "publish",
-        "--label", LABEL,
-        "--lane-result", "success",
-        "--artifact", artifact,
-        "--branch", BRANCH,
-        "--path", DEST,
-        "--repo", "example/template",
-        "--api-url", apiUrl,
-        "--source-sha", SOURCE_SHA,
-        ...extra,
-    ];
-}
-
-// Keep new cases isolated, including when an assertion or child process fails.
-async function testWithApi(name, options, fn) {
-    await test(name, async () => {
-        const api = createApi(options);
-        const url = await api.listen();
-        try {
-            await fn(api, url);
-        } finally {
-            await api.close();
-        }
-    });
-}
-
-// ---------------------------------------------------------------------------
-// Case registry
-// ---------------------------------------------------------------------------
-// Each case starts and stops its own in-process mock GitHub API and touches
-// shared fixtures, so cases must run one after another. Defining them first
-// and running them through one runner keeps that order explicit: the runner
-// chains each case onto the previous one, so no case starts before the one
-// before it has finished and cleaned up.
-
 const suite = [];
-
-function defineSection(title) {
-    suite.push(() => section(title));
-}
-
-function defineTest(name, fn) {
-    suite.push(() => test(name, fn));
-}
-
-function defineApiTest(name, options, fn) {
-    suite.push(() => testWithApi(name, options, fn));
-}
-
-function runSuite() {
-    return suite.reduce((previous, step) => previous.then(step), Promise.resolve());
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+const defineSection = (title) => suite.push(() => section(title));
+const defineTest = (name, fn) => suite.push(() => test(name, fn));
+const runSuite = () => suite.reduce((previous, step) => previous.then(step), Promise.resolve());
 
 function defineRenderingCases({ work }) {
-    // ---------------------------------------------------------------- 1
     defineSection("1. State -> badge rendering is deterministic and total");
-
-    defineTest("the Node stack-frame detector matches frames and nothing else", () => {
-        check(NODE_STACK_FRAME.test("boom\n    at run (node:internal/main:1:1)"), "an indented Node frame matches");
-        check(NODE_STACK_FRAME.test("boom\n\n\t at run (node:internal/main:1:1)"), "a blank line before the frame still matches");
-        check(NODE_STACK_FRAME.test("boom\n\nat run (node:internal/main:1:1)"), "a lone blank line counts as the separator, as before");
-        check(!NODE_STACK_FRAME.test("boom\n    at run (file:///repo/a.js:1:1)"), "a non-Node frame does not match");
-        check(!NODE_STACK_FRAME.test("at run (node:internal/main:1:1)"), "a frame needs a preceding line break");
-        check(!NODE_STACK_FRAME.test("boom\nat run (node:internal/main:1:1)"), "a frame needs an indent");
-        check(!NODE_STACK_FRAME.test("boom\n    at run\n(node:internal/main:1:1)"), "the location must be on the frame's own line");
-    });
 
     defineTest("success renders brightgreen with the canonical bytes", () => {
         const out = runSync(["render", "--label", LABEL, "--state", "success"]);
@@ -526,1166 +210,220 @@ function defineRenderingCases({ work }) {
     }
 }
 
-function defineUnchangedCases({ work, missingArtifact, goodArtifact }) {
-    // ---------------------------------------------------------------- 2
-    defineSection("2. Identical bytes publish nothing");
+// ---------------------------------------------------------------------------
+// stage: the Pages route
+// ---------------------------------------------------------------------------
 
-    for (const [state, color] of [
-        ["failure", "red"], ["skipped", "lightgrey"], ["cancelled", "lightgrey"],
-        ["unavailable", "lightgrey"], ["unknown", "lightgrey"],
+// stageArgs - the arguments the workflow passes, with the out dir and artifact
+// of one test.
+function stageArgs(laneResult, artifact, outDir, extra = []) {
+    return ["stage", "--label", LABEL, "--lane-result", laneResult, "--artifact", artifact, "--out-dir", outDir, "--path", DEST, ...extra];
+}
+
+function ijsonCheck(dir) {
+    const r = spawnSync("bash", [IJSON_CHECK, "--enforce", dir], { encoding: "utf8", timeout: 60000 });
+    return { code: r.status, out: `${r.stdout || ""}${r.stderr || ""}` };
+}
+
+function defineStageCases({ work, artifact, missingArtifact, goodArtifact, failureArtifact }) {
+    let n = 0;
+    const fresh = () => join(work, `site-${(n += 1)}`);
+    const staged = (outDir) => readFileSync(join(outDir, DEST), "utf8");
+
+    defineSection("2. stage writes the badge a Pages artifact is built from");
+
+    for (const [state, expected] of [["failure", FAILURE_BADGE], ["skipped", SKIPPED_BADGE]]) {
+        defineTest(`a ${state} lane stages the ${state} badge without reading any artifact`, () => {
+            const out = fresh();
+            const r = runSync(stageArgs(state, missingArtifact, out));
+            equal(r.code, 0, r.stderr);
+            equal(staged(out), expected, `${state} badge bytes`);
+        });
+    }
+
+    for (const state of ["cancelled", "unavailable", "timed_out", "neutral", "", "__proto__"]) {
+        defineTest(`lane result ${JSON.stringify(state)} stages a lightgrey badge`, () => {
+            const out = fresh();
+            const r = runSync(stageArgs(state, missingArtifact, out));
+            equal(r.code, 0, r.stderr);
+            const badge = parseJson(staged(out), "staged badge");
+            equal(badge.color, "lightgrey", "never green or red for a lane that did not report");
+            check(badge.message !== "success", "never success");
+        });
+    }
+
+    defineTest("a success lane with the canonical success artifact stages brightgreen", () => {
+        const out = fresh();
+        const r = runSync(stageArgs("success", goodArtifact, out));
+        equal(r.code, 0, r.stderr);
+        equal(staged(out), SUCCESS_BADGE, "success badge bytes");
+    });
+
+    defineTest("a success lane with a missing artifact stages grey, annotates, and exits 3", () => {
+        const out = fresh();
+        const r = runSync(stageArgs("success", missingArtifact, out));
+        equal(r.code, 3, "unusable evidence is exit 3");
+        equal(staged(out), GREY_BADGE, "the honest grey badge is still staged");
+        check(r.stdout.includes("::error::"), "the fault is annotated");
+    });
+
+    defineTest("a success lane whose artifact is a directory stages grey and exits 3", () => {
+        const out = fresh();
+        const dir = join(work, "artifact-is-a-dir");
+        mkdirSync(dir, { recursive: true });
+        const r = runSync(stageArgs("success", dir, out));
+        equal(r.code, 3, "a directory is not evidence");
+        equal(staged(out), GREY_BADGE, "grey badge");
+    });
+
+    for (const [name, text] of INVALID_BADGES) {
+        defineTest(`a success lane with an invalid artifact (${name}) stages grey, never green`, () => {
+            const out = fresh();
+            const r = runSync(stageArgs("success", artifact(`invalid-${n}.json`, text), out));
+            equal(r.code, 3, "exit 3");
+            equal(staged(out), GREY_BADGE, "grey badge");
+        });
+    }
+
+    defineTest("a success lane whose artifact records failure stages grey, not green", () => {
+        const out = fresh();
+        const r = runSync(stageArgs("success", failureArtifact, out));
+        equal(r.code, 3, "the contradiction is a fault");
+        equal(staged(out), GREY_BADGE, "grey badge");
+    });
+
+    defineTest("a failed lane cannot be turned green by a success artifact", () => {
+        const out = fresh();
+        const r = runSync(stageArgs("failure", goodArtifact, out));
+        equal(r.code, 0, r.stderr);
+        equal(staged(out), FAILURE_BADGE, "red");
+    });
+
+    defineTest("staging overwrites a previous badge, so a skipped lane never leaves green behind", () => {
+        const out = fresh();
+        equal(runSync(stageArgs("success", goodArtifact, out)).code, 0, "first stage");
+        equal(runSync(stageArgs("skipped", missingArtifact, out)).code, 0, "second stage");
+        equal(staged(out), SKIPPED_BADGE, "the second badge replaced the first");
+    });
+
+    defineTest("stage reports state and colour in $GITHUB_OUTPUT", () => {
+        const out = fresh();
+        const outputFile = join(work, `output-${n}.txt`);
+        const r = runSync(stageArgs("failure", missingArtifact, out), { GITHUB_OUTPUT: outputFile });
+        equal(r.code, 0, r.stderr);
+        equal(readFileSync(outputFile, "utf8"), "state=failure\ncolour=red\n", "outputs");
+    });
+
+    for (const [name, args] of [
+        ["no --out-dir", ["stage", "--label", LABEL, "--lane-result", "success", "--artifact", "x", "--path", DEST]],
+        ["no --lane-result", ["stage", "--label", LABEL, "--artifact", "x", "--out-dir", "o", "--path", DEST]],
+        ["no --artifact", ["stage", "--label", LABEL, "--lane-result", "success", "--out-dir", "o", "--path", DEST]],
+        ["a path outside badges/", ["stage", "--label", LABEL, "--lane-result", "failure", "--artifact", "x", "--out-dir", "o", "--path", "../k9.json"]],
+        ["a path with a subdirectory", ["stage", "--label", LABEL, "--lane-result", "failure", "--artifact", "x", "--out-dir", "o", "--path", "badges/a/k9.json"]],
+        ["an unsafe label", ["stage", "--label", "K9\n::error::x", "--lane-result", "failure", "--artifact", "x", "--out-dir", "o", "--path", DEST]],
     ]) {
-        const bytes = `{"schemaVersion":1,"label":"K9","message":"${state}","color":"${color}"}\n`;
-        defineApiTest(`unchanged ${state} needs no success artifact or commit`, {
-            branchExists: true, fileBytes: bytes,
-        }, async (api, url) => {
-            const out = await runAsync(publishArgs(url, missingArtifact, ["--lane-result", state]));
-            equal(out.code, 0, out.stderr);
-            equal(api.writes().length, 0, "unchanged non-success states never write");
-            equal(api.state.file.bytes.toString(), bytes, "the existing bytes are preserved");
-            check(out.stdout.includes("unchanged"), "the no-op decision is reported");
-            check(!out.stdout.includes("::error::"), "non-success states need no witness");
+        defineTest(`stage with ${name} is a usage error and writes nothing`, () => {
+            const r = runSync(args);
+            equal(r.code, 2, "usage error");
+            check(!existsSync("o"), "nothing is written for a usage error");
         });
     }
 
-    defineApiTest("byte-identical badge makes no commit", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        const summary = join(work, "summary-noop.md");
-        writeFileSync(summary, "");
-        const out = await runAsync(publishArgs(url, goodArtifact), { GITHUB_STEP_SUMMARY: summary });
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        check(/unchanged/i.test(out.stdout), `stdout must say unchanged: ${out.stdout}`);
-        equal(api.writes().length, 0, "no write request may be made");
-        equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "the file must be untouched");
-        const text = readFileSync(summary, "utf8");
-        check(text.includes("### Governance badge"), "step summary must record the decision");
-        check(text.includes("unchanged"), "step summary must say unchanged");
-    });
+    defineSection("3. Every staged badge is I-JSON / JCS (scripts/check-ijson-jcs.sh --enforce)");
 
-    defineApiTest("unusable evidence still fails when unavailable is already published", {
-        branchExists: true, fileBytes: GREY_BADGE,
-    }, async (api, url) => {
-        const output = join(work, "grey-noop-output");
-        const out = await runAsync(publishArgs(url, missingArtifact), { GITHUB_OUTPUT: output });
-        equal(out.code, 3, `an unchanged grey badge must retain the evidence fault: ${out.stderr}`);
-        equal(api.writes().length, 0, "a grey fault must not create a no-op commit");
-        check(out.stdout.includes("::error::"), "the evidence fault remains visible");
-        equal(readFileSync(output, "utf8"), "state=unavailable\naction=unchanged\ncolour=lightgrey\nlabel=K9\n", "Actions outputs describe the no-op honestly");
-    });
-}
-
-function defineChangedCases({ goodArtifact, failureArtifact }) {
-    // ---------------------------------------------------------------- 3
-    defineSection("3. Changed bytes publish exactly once");
-
-    defineApiTest("a failure replaces a green badge with a red one", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        const out = await runAsync([
-            "publish",
-            "--label", LABEL,
-            "--lane-result", "failure",
-            "--artifact", failureArtifact,
-            "--branch", BRANCH,
-            "--path", DEST,
-            "--repo", "example/template",
-            "--api-url", url,
-        ]);
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        const puts = api.puts();
-        equal(puts.length, 1, "exactly one contents PUT");
-        equal(puts[0].body.sha, "sha-initial", "the PUT carries the sha it compared against");
-        equal(puts[0].body.branch, BRANCH, "the PUT targets the orphan branch");
-        equal(Buffer.from(puts[0].body.content, "base64").toString(), FAILURE_BADGE, "the published bytes are the red badge");
-        equal(api.state.file.bytes.toString(), FAILURE_BADGE, "the branch now carries the red badge");
-        check(/published/.test(out.stdout), "stdout must report publication");
-        check(/commit=commit-/.test(out.stdout), "stdout must report the commit");
-    });
-
-    // Same JSON semantics, different key order: a byte comparison must
-    // see a difference, because "do not canonicalise JSON to compare".
-    defineApiTest("a reordered but semantically equal file is REPLACED, not treated as a no-op", {
-        branchExists: true,
-        fileBytes: '{"label":"K9","schemaVersion":1,"message":"success","color":"brightgreen"}\n',
-    }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        equal(api.puts().length, 1, "byte differences must publish even when the JSON means the same");
-    });
-
-    for (const [name, bytes, laneResult, expected] of [
-        ["pretty-printed JSON", JSON.stringify(parseJson(SUCCESS_BADGE, "SUCCESS_BADGE"), null, 2) + "\n", "success", SUCCESS_BADGE],
-        ["missing final newline", SUCCESS_BADGE.trimEnd(), "success", SUCCESS_BADGE],
-        ["legacy red skipped badge", '{"schemaVersion":1,"label":"K9","message":"skipped","color":"red"}\n', "skipped", SKIPPED_BADGE],
-        ["legacy unrecognised message", '{"schemaVersion":1,"label":"K9","message":"pending","color":"blue"}\n', "success", SUCCESS_BADGE],
-        ["legacy K9 label (k9-deed L0\u2013L2), as published by the earlier renderer", '{"schemaVersion":1,"label":"k9-deed L0\u2013L2","message":"passing","color":"brightgreen"}\n', "success", SUCCESS_BADGE],
-        ["legacy K9 label (K9 L0\u2013L2) with message conformant, as published by the later renderer", '{"color":"brightgreen","label":"K9 L0\u2013L2","message":"conformant","schemaVersion":1}\n', "success", SUCCESS_BADGE],
-    ]) {
-        defineApiTest(`existing ${name} is updated to canonical bytes`, {
-            branchExists: true, fileBytes: bytes,
-        }, async (api, url) => {
-            const out = await runAsync(publishArgs(url, goodArtifact, ["--lane-result", laneResult]));
-            equal(out.code, 0, out.stderr);
-            equal(api.puts().length, 1, "different but valid bytes require exactly one update");
-            equal(api.puts()[0].body.sha, "sha-initial", "the update is sha-checked");
-            equal(api.state.file.bytes.toString(), expected, "the updated file is canonical");
-        });
-    }
-}
-
-function defineOrphanCases({ goodArtifact }) {
-    // ---------------------------------------------------------------- 4
-    defineSection("4. A missing branch is created as an orphan");
-
-    defineApiTest("first publication creates the branch with no parents", { branchExists: false }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        const posts = api.posts();
-        equal(posts.map((p) => p.route).join(","), "blobs-post,trees-post,commits-post,refs-post", "blob -> tree -> commit -> ref");
-        const commit = posts.find((p) => p.route === "commits-post");
-        check(Array.isArray(commit.body.parents), "the commit body must carry a parents array");
-        equal(commit.body.parents.length, 0, "the orphan commit must have NO parents (no main ancestry)");
-        const ref = posts.find((p) => p.route === "refs-post");
-        equal(ref.body.ref, `refs/heads/${BRANCH}`, "the ref is the badge branch, never main");
-        const tree = posts.find((p) => p.route === "trees-post");
-        check(!("base_tree" in tree.body), "the tree must not be based on another tree");
-        equal(tree.body.tree[0].path, DEST, "the tree carries the badge file");
-        equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "the new branch carries the green badge");
-        check(/created-orphan-branch/.test(out.stdout), "stdout must name the orphan creation");
-    });
-
-    defineApiTest("a branch without the file gets the file, not a new branch", { branchExists: true, fileBytes: undefined }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        equal(api.posts().length, 0, "no blob/tree/commit/ref may be created");
-        const puts = api.puts();
-        equal(puts.length, 1, "one contents PUT creates the file");
-        check(!puts[0].body.sha, "a create carries no sha");
-        equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "the file exists after the run");
-    });
-}
-
-function defineGreyCases({ artifactDir, artifact, missingArtifact, goodArtifact }) {
-    // ---------------------------------------------------------------- 5
-    defineSection("5. Grey states for untrustworthy lanes");
-
-    defineApiTest("a missing lane artifact publishes grey and fails the step", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, missingArtifact));
-        equal(out.code, 3, `expected exit 3 (grey published, lane evidence unusable), got ${out.code}: ${out.stderr}`);
-        equal(api.puts().length, 1, "the grey badge must still be published");
-        equal(api.state.file.bytes.toString(), GREY_BADGE, "a green badge must never survive a missing artifact");
-        check(/::error::/.test(out.stdout), "the fault must be annotated");
-    });
-
-    defineApiTest("a malformed artifact publishes grey and fails the step", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        const broken = artifact("broken.json", '{"schemaVersion":1,"label":"K9",');
-        const out = await runAsync(publishArgs(url, broken));
-        equal(out.code, 3, `expected exit 3, got ${out.code}: ${out.stderr}`);
-        equal(api.state.file.bytes.toString(), GREY_BADGE, "malformed evidence cannot become green");
-    });
-
-    defineApiTest("an artifact whose colour contradicts its message publishes grey", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        const tampered = artifact(
-            "tampered.json",
-            '{"schemaVersion":1,"label":"K9","message":"success","color":"red"}\n',
-        );
-        const out = await runAsync(publishArgs(url, tampered));
-        equal(out.code, 3, `expected exit 3, got ${out.code}: ${out.stderr}`);
-        equal(api.state.file.bytes.toString(), GREY_BADGE, "a contradictory artifact cannot become green");
-    });
-
-    defineApiTest("a success job whose artifact records another state publishes grey", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, artifact("skipped.json", SKIPPED_BADGE)));
-        equal(out.code, 3, `expected exit 3, got ${out.code}: ${out.stderr}`);
-        equal(api.state.file.bytes.toString(), GREY_BADGE, "inconsistent evidence cannot become green");
-    });
-
-    for (const [name, bytes] of [
-        ...INVALID_BADGES,
-        ["reordered keys", '{"label":"K9","schemaVersion":1,"message":"success","color":"brightgreen"}\n'],
-        ["pretty-printed JSON", JSON.stringify(parseJson(SUCCESS_BADGE, "SUCCESS_BADGE"), null, 2) + "\n"],
-        ["missing final newline", SUCCESS_BADGE.trimEnd()],
-        ["CRLF newline", SUCCESS_BADGE.replace(/\n$/, "\r\n")],
-        ["UTF-8 byte order mark", "\uFEFF" + SUCCESS_BADGE],
-        ["extra field", SUCCESS_BADGE.replace('"schemaVersion":1,', '"schemaVersion":1,"extra":true,')],
-        ["duplicate key", SUCCESS_BADGE.replace('"message":"success"', '"message":"failure","message":"success"')],
-        ["unknown state", '{"schemaVersion":1,"label":"K9","message":"pending","color":"brightgreen"}\n'],
-    ]) {
-        defineApiTest(`success with ${name} evidence publishes unavailable`, {
-            branchExists: true, fileBytes: SUCCESS_BADGE,
-        }, async (api, url) => {
-            const out = await runAsync(publishArgs(url, artifact("invalid.json", bytes)));
-            equal(out.code, 3, `untrustworthy evidence must fail visibly: ${out.stderr}`);
-            equal(api.puts().length, 1, "the stale green must be replaced");
-            equal(api.state.file.bytes.toString(), GREY_BADGE, "invalid evidence never publishes green");
-            check(out.stdout.includes("::error::"), "the evidence fault is annotated");
-        });
-    }
-
-    defineApiTest("a directory is not accepted as success evidence", {
-        branchExists: true, fileBytes: SUCCESS_BADGE,
-    }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, artifactDir));
-        equal(out.code, 3, out.stderr);
-        equal(api.state.file.bytes.toString(), GREY_BADGE, "a non-file artifact produces unavailable");
-    });
-
-    // A present, regular, unreadable artifact is evidence that cannot be
-    // checked: grey and exit 3, not an uncaught EACCES with a stack trace.
-    // chmod 000 does not deny root, and a supervisor that runs CI as root
-    // would turn this assertion into a false failure, so the case is
-    // reported as skipped with the reason rather than silently passing.
-    if (typeof process.getuid === "function" && process.getuid() === 0) {
-        console.log("  SKIP: an unreadable artifact is grey (running as root, chmod cannot deny)");
-    } else {
-        defineApiTest("an unreadable artifact is grey, not a crash", {
-            branchExists: true, fileBytes: SUCCESS_BADGE,
-        }, async (api, url) => {
-            const file = artifact("unreadable.json", SUCCESS_BADGE);
-            chmodSync(file, 0o000);
-            try {
-                const out = await runAsync(publishArgs(url, file));
-                equal(out.code, 3, out.stderr);
-                check(!NODE_STACK_FRAME.test(`${out.stdout}${out.stderr}`), "an unreadable artifact must not produce a stack trace");
-                check(/could not be read \(EACCES\)/.test(out.stdout), `the errno is named: ${out.stdout}`);
-                equal(api.state.file.bytes.toString(), GREY_BADGE, "unreadable evidence never publishes green");
-            } finally {
-                chmodSync(file, 0o600);
-            }
-        });
-    }
-
-    for (const [laneResult, message, color] of [
-        ["failure", "failure", "red"],
-        ["skipped", "skipped", "lightgrey"],
-        ["cancelled", "cancelled", "lightgrey"],
-        ["timed_out", "unknown", "lightgrey"],
-    ]) {
-        defineApiTest(`a green artifact cannot override lane result ${laneResult}`, {
-            branchExists: true, fileBytes: SUCCESS_BADGE,
-        }, async (api, url) => {
-            const out = await runAsync(publishArgs(url, goodArtifact, ["--lane-result", laneResult]));
-            equal(out.code, 0, out.stderr);
-            equal(api.puts().length, 1, "the lane result must replace the stale green");
-            const badge = parseJson(api.state.file.bytes.toString(), "the published badge");
-            equal(badge.message, message, "the lane job remains authoritative");
-            equal(badge.color, color, "the artifact cannot make the badge green");
-            check(!out.stdout.includes("::error::"), "a non-success lane needs no success witness");
-        });
-    }
-
-    for (const laneResult of ["skipped", "cancelled", "timed_out", ""]) {
-        defineApiTest(`lane result ${JSON.stringify(laneResult)} replaces a green badge with grey`, { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-            const out = await runAsync(publishArgs(url, missingArtifact, ["--lane-result", laneResult]));
-            equal(out.code, 0, `expected exit 0 (a known non-success state is not a fault), got ${out.code}: ${out.stderr}`);
-            const bytes = api.state.file.bytes.toString();
-            check(bytes.includes('"color":"lightgrey"'), `expected a grey badge, got ${bytes}`);
-            check(!bytes.includes("brightgreen"), "a stale green must never survive");
-        });
-    }
-}
-
-function defineMalformedCases({ failureArtifact }) {
-    // ---------------------------------------------------------------- 6
-    defineSection("6. Malformed existing content is refused, not overwritten");
-
-    for (const [name, text] of [
-        ["not JSON", "this is not json\n"],
-        ["JSON array", "[]\n"],
-        ["missing schemaVersion", '{"label":"K9","message":"failure","color":"red"}\n'],
-        ["null message", '{"schemaVersion":1,"label":"K9","message":null,"color":"red"}\n'],
-        ["a foreign label that is not a K9 predecessor", '{"schemaVersion":1,"label":"coverage","message":"success","color":"brightgreen"}\n'],
-        ["the legacy K9 label with a missing message", '{"schemaVersion":1,"label":"k9-deed L0\u2013L2","color":"red"}\n'],
-        ["the legacy K9 label with the wrong schemaVersion", '{"schemaVersion":2,"label":"k9-deed L0\u2013L2","message":"passing","color":"brightgreen"}\n'],
-        ["the K9 L0\u2013L2 label with the wrong schemaVersion", '{"schemaVersion":2,"label":"K9 L0\u2013L2","message":"conformant","color":"brightgreen"}\n'],
-        ["the K9 L0\u2013L2 label with a missing message", '{"schemaVersion":1,"label":"K9 L0\u2013L2","color":"brightgreen"}\n'],
-        ["a near-miss of the K9 predecessor (hyphen for the en dash)", '{"schemaVersion":1,"label":"K9 L0-L2","message":"conformant","color":"brightgreen"}\n'],
-        ["a near-miss of the K9 predecessor (trailing space)", '{"schemaVersion":1,"label":"K9 L0\u2013L2 ","message":"conformant","color":"brightgreen"}\n'],
-        ...INVALID_BADGES,
-    ]) {
-        defineApiTest(`existing file that is ${name} is rejected`, { branchExists: true, fileBytes: text }, async (api, url) => {
-            const out = await runAsync([
-                "publish",
-                "--label", LABEL,
-                "--lane-result", "failure",
-                "--artifact", failureArtifact,
-                "--branch", BRANCH,
-                "--path", DEST,
-                "--repo", "example/template",
-                "--api-url", url,
-            ]);
-            equal(out.code, 1, `expected exit 1, got ${out.code}: ${out.stderr}`);
-            equal(api.writes().length, 0, "malformed existing content must not be overwritten");
-            check(/refused/i.test(out.stderr), `stderr must say refused: ${out.stderr}`);
-        });
-    }
-
-    // A label inherited from Object.prototype is still a valid label. With an
-    // existing foreign file the legacy lookup must fall back to "no legacy
-    // labels" and refuse cleanly, not throw a TypeError.
-    for (const inherited of ["constructor", "toString", "hasOwnProperty"]) {
-        defineApiTest(`label "${inherited}" over an existing foreign file is refused, not a crash`, { branchExists: true, fileBytes: '{"schemaVersion":1,"label":"coverage","message":"success","color":"brightgreen"}\n' }, async (api, url) => {
-            const out = await runAsync([
-                "publish",
-                "--label", inherited,
-                "--lane-result", "failure",
-                "--artifact", failureArtifact,
-                "--branch", BRANCH,
-                "--path", DEST,
-                "--repo", "example/template",
-                "--api-url", url,
-            ]);
-            equal(out.code, 1, `expected exit 1, got ${out.code}: ${out.stderr}`);
-            check(!/TypeError/.test(out.stderr), `must not crash with a TypeError: ${out.stderr}`);
-            check(/refused/i.test(out.stderr), `stderr must say refused: ${out.stderr}`);
-            equal(api.writes().length, 0, "a foreign file must not be overwritten");
-        });
-    }
-}
-
-function defineMissingVsBrokenCases({ goodArtifact }) {
-    // ---------------------------------------------------------------- 7
-    defineSection("7. Missing is not the same as broken");
-
-    defineApiTest("a 5xx contents read fails the run and creates nothing", { branchExists: false }, async (api, url) => {
-        api.state.script.set("contents-get", [503, 503, 503]);
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, `expected exit 1, got ${out.code}: ${out.stdout}`);
-        equal(api.writes().length, 0, "an outage must never be treated as a missing branch");
-        check(/503/.test(out.stderr), `stderr must name the status: ${out.stderr}`);
-    });
-
-    defineApiTest("a 404 file with an unreadable ref fails the run and creates nothing", { branchExists: false }, async (api, url) => {
-        api.state.script.set("contents-get", [404]);
-        api.state.script.set("ref-get", [500, 500, 500]);
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, `expected exit 1, got ${out.code}: ${out.stdout}`);
-        equal(api.posts().length, 0, "the branch must not be created when existence is unknown");
-        check(/500/.test(out.stderr), `stderr must name the status: ${out.stderr}`);
-    });
-
-    // A transient blip must not be read as "missing": retry, then honour
-    // the definitive 404 that follows.
-    defineApiTest("a transient blip before a 404 is retried, not acted on", { branchExists: false }, async (api, url) => {
-        api.state.script.set("contents-get", [503]);
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        equal(api.state.branchExists, true, "the retry sees the real 404 and creates the orphan branch");
-    });
-
-    defineApiTest("a 403 fails the run without writing", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        api.state.script.set("contents-get", [403]);
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, `expected exit 1, got ${out.code}: ${out.stdout}`);
-        equal(api.writes().length, 0, "an auth failure must not write");
-    });
-
-    defineApiTest("an unreachable API fails the run without writing", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        await api.close(); // nothing is listening on that port any more
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, `expected exit 1, got ${out.code}: ${out.stdout}`);
-        check(/could not be reached|failed:/.test(out.stderr), `stderr must name the network failure: ${out.stderr}`);
-    });
-}
-
-function defineTimeoutCases({ goodArtifact }) {
-    for (const phase of ["headers", "body"]) {
-        for (const route of ["repo", "contents-get", "ref-get", "contents-put", "blobs-post", "trees-post", "commits-post", "refs-post"]) {
-            const isPut = route === "contents-put";
-            defineApiTest(`${route} with stalled ${phase} times out and fails closed`, isPut ? { branchExists: true, fileBytes: FAILURE_BADGE } : {}, async (api, url) => {
-                // PUT transport failures now reconcile against remote state.
-                // Three consecutive timeouts are needed to prove exhaustion.
-                const attempts = 3;
-                api.state.script.set(route, new Array(attempts).fill(`stall-${phase}`));
-                const out = await runAsync(publishArgs(url, goodArtifact), {
-                    GOVERNANCE_BADGE_REQUEST_TIMEOUT_MS: "200",
-                }, 5000);
-                equal(out.code, 1, `expected timeout failure, got ${out.code}: ${out.stderr}`);
-                equal(api.state.requests.filter((r) => r.route === route).length, attempts,
-                    "GET, orphan and PUT transport failures exhaust three bounded attempts");
-                check(/failed:|response body unreadable:/.test(out.stderr),
-                    `stderr must name the transport failure: ${out.stderr}`);
-                if (isPut) {
-                    equal(api.state.file.bytes.toString(), FAILURE_BADGE, "no badge was changed");
-                } else {
-                    equal(api.state.branchExists, false, "no branch was created");
-                }
-                if (route === "repo" || route === "contents-get") {
-                    equal(api.writes().length, 0, "an unreadable remote state must not cause writes");
-                }
-            });
+    defineTest("every state's staged badge is well-formed I-JSON in JCS form", () => {
+        const all = join(work, "all-states");
+        for (const state of ["success", "failure", "skipped", "cancelled", "unavailable", "unknown"]) {
+            const lane = state === "success" ? goodArtifact : missingArtifact;
+            const r = runSync(["stage", "--label", LABEL, "--lane-result", state, "--artifact", lane, "--out-dir", join(all, state), "--path", DEST]);
+            equal(r.code, 0, `${state}: ${r.stderr}`);
         }
+        const verdict = ijsonCheck(all);
+        equal(verdict.code, 0, `check-ijson-jcs --enforce:\n${verdict.out}`);
+        check(/6 file\(s\) checked, 6 canonical, 0 not canonical, 0 invalid/.test(verdict.out), `expected six canonical files:\n${verdict.out}`);
+    });
 
-        for (const route of ["repo", "contents-get"]) {
-            defineApiTest(`${route} recovers after a ${phase} timeout`, { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-                api.state.script.set(route, [`stall-${phase}`]);
-                const out = await runAsync(publishArgs(url, goodArtifact), {
-                    GOVERNANCE_BADGE_REQUEST_TIMEOUT_MS: "200",
-                }, 5000);
-                equal(out.code, 0, `expected successful GET retry, got ${out.code}: ${out.stderr}`);
-                equal(api.state.requests.filter((r) => r.route === route).length, 2, "the GET was retried");
-                equal(api.writes().length, 0, "identical bytes still produce no writes");
-                check(/unchanged/.test(out.stdout), "the retry sees the existing badge");
-            });
-        }
-    }
+    defineTest("the grey fault badge is I-JSON / JCS too", () => {
+        const out = fresh();
+        equal(runSync(stageArgs("success", missingArtifact, out)).code, 3, "grey");
+        const verdict = ijsonCheck(out);
+        equal(verdict.code, 0, `check-ijson-jcs --enforce:\n${verdict.out}`);
+    });
 
-    for (const timeout of ["", "0", "-1", "1.5", "invalid", "2147483648"]) {
-        defineTest(`invalid request timeout ${JSON.stringify(timeout)} is a usage error`, () => {
-            const out = runSync(publishArgs("http://127.0.0.1:1", goodArtifact), {
-                GOVERNANCE_BADGE_REQUEST_TIMEOUT_MS: timeout,
-            });
-            equal(out.code, 2, `expected usage error, got ${out.code}: ${out.stderr}`);
-            check(/GOVERNANCE_BADGE_REQUEST_TIMEOUT_MS/.test(out.stderr), "stderr must name the setting");
-        });
-    }
+    defineTest("the checker rejects the pre-JCS key order (the control: it can fail)", () => {
+        const dir = join(work, "legacy-order");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "k9.json"), LEGACY_ORDER_SUCCESS);
+        check(ijsonCheck(dir).code !== 0, "the old byte order must not pass --enforce");
+    });
 
-    defineApiTest("the maximum supported request timeout permits a no-op publication", {
-        branchExists: true, fileBytes: SUCCESS_BADGE,
-    }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact), {
-            GOVERNANCE_BADGE_REQUEST_TIMEOUT_MS: "2147483647",
-        });
-        equal(out.code, 0, out.stderr);
-        equal(api.state.requests.map((r) => r.route).join(","), "repo,source-ref-get,contents-get", "the upper boundary verifies the current source ref before the ordinary read path");
-        equal(api.writes().length, 0, "the timeout setting cannot cause a no-op write");
-        check(out.stdout.includes("unchanged"), "the unchanged decision is preserved");
+    defineTest("a staged badge parses as a Shields endpoint object", () => {
+        const out = fresh();
+        runSync(stageArgs("failure", missingArtifact, out));
+        const badge = parseJson(staged(out), "staged badge");
+        equal(JSON.stringify(Object.keys(badge)), '["color","label","message","schemaVersion"]', "JCS key order");
+        equal(badge.schemaVersion, 1, "Shields schemaVersion");
     });
 }
 
-function defineRemoteFailureCases({ goodArtifact }) {
-    for (const route of ["repo", "contents-get", "ref-get"]) {
-        for (const status of [401, 403, 429, 502, 400]) {
-            defineApiTest(`${route} HTTP ${status} fails closed with bounded reads`, {
-                branchExists: false,
-            }, async (api, url) => {
-                const transient = status === 429 || status === 502;
-                const attempts = transient ? 3 : 1;
-                // Leave extra failures queued: the test must observe the
-                // limit, rather than accidentally succeed on the mock's default.
-                api.state.script.set(route, new Array(4).fill(status));
-                const out = await runAsync(publishArgs(url, goodArtifact));
-                equal(out.code, 1, `HTTP ${status} must fail: ${out.stderr}`);
-                equal(api.state.requests.filter((r) => r.route === route).length, attempts, "only transient failures are retried, at most three times");
-                equal(api.writes().length, 0, "unknown remote state never permits any writes");
-                equal(api.state.branchExists, false, "API errors cannot create the branch");
-                check(out.stderr.includes(String(status)), "the diagnostic identifies the HTTP status");
-                if (route === "repo") {
-                    equal(api.state.requests.length, attempts, "metadata failure stops before reading contents");
-                } else if (route === "contents-get") {
-                    equal(api.state.requests.filter((r) => r.route === "ref-get").length, 0, "only a definitive file 404 permits a ref lookup");
-                }
-            });
-        }
-    }
+// ---------------------------------------------------------------------------
+// The helper no longer touches git, a branch or the network
+// ---------------------------------------------------------------------------
 
-    for (const route of ["repo", "contents-get", "ref-get"]) {
-        defineApiTest(`${route} recovers on its last allowed transient retry`, {
-            branchExists: false,
-        }, async (api, url) => {
-            api.state.script.set(route, [429, 503]);
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 0, out.stderr);
-            equal(api.state.requests.filter((r) => r.route === route).length, 3, "the third read is authoritative");
-            equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "recovery publishes the intended bytes");
-            equal(api.posts().filter((r) => r.route === "refs-post").length, 1, "only the confirmed absence creates a branch");
-        });
-    }
+function defineNoGitCases({ work, goodArtifact }) {
+    defineSection("4. No git refs, no network, no credential");
 
-    const contentsPayload = {
-        sha: "sha-initial", encoding: "base64", content: Buffer.from(SUCCESS_BADGE).toString("base64"),
-    };
-    for (const { name, response } of [
-        { name: "invalid response JSON", response: { status: 200, text: "{" } },
-        { name: "wrong encoding", response: { status: 200, body: { ...contentsPayload, encoding: "utf-8" } } },
-        { name: "missing sha", response: { status: 200, body: { ...contentsPayload, sha: undefined } } },
-        { name: "missing content", response: { status: 200, body: { ...contentsPayload, content: undefined } } },
-        { name: "non-string content", response: { status: 200, body: { ...contentsPayload, content: [] } } },
-    ]) {
-        defineApiTest(`contents API with ${name} is refused without writing`, {
-            branchExists: true, fileBytes: SUCCESS_BADGE,
-        }, async (api, url) => {
-            api.state.script.set("contents-get", [response]);
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 1, out.stderr);
-            equal(api.writes().length, 0, "an unreadable contents payload cannot authorise writes");
-            equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "existing bytes remain intact");
-            equal(api.state.requests.filter((r) => r.route === "contents-get").length, 1, "malformed successful responses are not transient");
-            equal(api.state.requests.filter((r) => r.route === "ref-get").length, 0, "bad payloads are never interpreted as absence");
-        });
-    }
+    defineTest("the retired `publish` command fails loudly and writes nothing", () => {
+        const before = readdirSync(work).length;
+        const r = runSync(["publish", "--label", LABEL, "--lane-result", "success", "--artifact", goodArtifact, "--branch", "governance-badges", "--path", DEST]);
+        equal(r.code, 1, "publish exits 1");
+        check(/publish. is retired/.test(r.stderr), `says why:\n${r.stderr}`);
+        equal(readdirSync(work).length, before, "no file was created");
+    });
 
-    for (const route of ["blobs-post", "trees-post", "commits-post"]) {
-        for (const { name, response } of [
-            { name: "invalid JSON", response: { status: 201, text: "not JSON" } },
-            { name: "missing sha", response: { status: 201, body: {} } },
-            { name: "non-string sha", response: { status: 201, body: { sha: 123 } } },
+    defineTest("the helper source contains no network, API, branch or git code", () => {
+        const source = readFileSync(HELPER, "utf8");
+        // Comments may name the retired design; code may not use it.
+        const code = source.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
+        for (const [what, pattern] of [
+            ["fetch(", /\bfetch\s*\(/],
+            ["node:http", /node:https?\b/],
+            ["node:net", /node:(net|tls|dns)\b/],
+            ["child_process", /child_process/],
+            ["the REST API host", /api\.github\.com/],
+            ["a refs/ path", /\/git\/refs|refs\/heads/],
+            ["the contents API", /\/contents\//],
+            ["a token", /GITHUB_TOKEN|GH_TOKEN|Authorization/],
         ]) {
-            defineApiTest(`orphan creation stops at ${route} with ${name}`, {
-                branchExists: false,
-            }, async (api, url) => {
-                api.state.script.set(route, [response]);
-                const out = await runAsync(publishArgs(url, goodArtifact));
-                equal(out.code, 1, out.stderr);
-                equal(api.posts().at(-1).route, route, "no later creation step is attempted");
-                equal(api.state.requests.filter((r) => r.route === route).length, 1, "invalid creation responses are not retried");
-                equal(api.state.branchExists, false, "no ref can expose an unverified commit");
-                equal(api.puts().length, 0, "an invalid orphan response cannot fall back to a contents write");
-            });
+            check(!pattern.test(code), `scripts/governance-badge.js code must not use ${what}`);
         }
-    }
-}
-
-function defineConcurrencyCases({ goodArtifact, failureArtifact }) {
-    // ---------------------------------------------------------------- 8
-    defineSection("8. Concurrent publications reconcile instead of overwriting");
-
-    for (const deleted of ["file", "branch"]) {
-        defineApiTest(`an update conflict re-creates a concurrently deleted ${deleted}`, {
-            branchExists: true, fileBytes: FAILURE_BADGE,
-        }, async (api, url) => {
-            let injected = false;
-            api.state.hook = (request, state) => {
-                if (request.route === "contents-put" && !injected) {
-                    injected = true;
-                    state.file = null;
-                    state.branchExists = deleted !== "branch";
-                    state.script.set("contents-put", [409]);
-                }
-            };
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 0, out.stderr);
-            equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "recovery publishes intended bytes");
-            equal(api.puts()[0].body.sha, "sha-initial", "initial update uses the read sha");
-            equal(api.state.requests.filter((r) => r.route === "ref-get").length, 1, "deletion is confirmed by a new ref read");
-            if (deleted === "file") {
-                equal(api.puts().length, 2, "a missing file is created once after the conflict");
-                check(!("sha" in api.puts()[1].body), "recreation cannot reuse the deleted file's sha");
-                equal(api.posts().length, 0, "the existing branch needs no Git objects");
-            } else {
-                equal(api.puts().length, 1, "a missing branch cannot use a contents create");
-                equal(api.posts().map((r) => r.route).join(","), "blobs-post,trees-post,commits-post,refs-post", "only confirmed branch absence permits orphan creation");
-                equal(api.posts().find((r) => r.route === "commits-post").body.parents.length, 0, "recovery still creates an orphan");
-            }
-        });
-    }
-
-    defineApiTest("a lost race that already published the same bytes ends unchanged", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        let injected = false;
-        api.state.hook = (request, state) => {
-            if (request.route === "contents-put" && !injected) {
-                injected = true;
-                // Another run wins the race and writes the same badge we want.
-                state.file = { sha: "sha-other", bytes: Buffer.from(FAILURE_BADGE, "utf8") };
-                state.script.set("contents-put", [409]);
-            }
-        };
-        const out = await runAsync([
-            "publish",
-            "--label", LABEL,
-            "--lane-result", "failure",
-            "--artifact", failureArtifact,
-            "--branch", BRANCH,
-            "--path", DEST,
-            "--repo", "example/template",
-            "--api-url", url,
-        ]);
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        equal(api.puts().length, 1, "the second read shows identical bytes, so no second PUT");
-        check(/unchanged/i.test(out.stdout), `stdout must say unchanged: ${out.stdout}`);
+        check(!/--branch|--api-url|--token/.test(code), "no branch/API/token options remain");
     });
 
-    defineApiTest("a lost race with different bytes re-reads and publishes against the new sha", { branchExists: true, fileBytes: SUCCESS_BADGE }, async (api, url) => {
-        let injected = false;
-        api.state.hook = (request, state) => {
-            if (request.route === "contents-put" && !injected) {
-                injected = true;
-                state.file = { sha: "sha-other", bytes: Buffer.from(SKIPPED_BADGE, "utf8") };
-                state.script.set("contents-put", [409]);
-            }
-        };
-        const out = await runAsync([
-            "publish",
-            "--label", LABEL,
-            "--lane-result", "failure",
-            "--artifact", failureArtifact,
-            "--branch", BRANCH,
-            "--path", DEST,
-            "--repo", "example/template",
-            "--api-url", url,
-        ]);
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        const puts = api.puts();
-        equal(puts.length, 2, "conflict, re-read, publish");
-        equal(puts[1].body.sha, "sha-other", "the retry uses the sha it re-read");
-        equal(api.state.file.bytes.toString(), FAILURE_BADGE, "the final content is this run's badge");
+    defineTest("stage and render run with no token, API URL or network (the environment has none)", () => {
+        const env = baseEnv();
+        check(!("GITHUB_TOKEN" in env) && !("GH_TOKEN" in env) && !("GITHUB_API_URL" in env), "test environment is bare");
+        const out = join(work, "bare");
+        const r = runSync(stageArgs("failure", "unused", out), { HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9" });
+        equal(r.code, 0, `an unreachable proxy cannot matter: ${r.stderr}`);
     });
 
-    defineApiTest("a lost race creating the branch re-reads instead of forcing the ref", { branchExists: false }, async (api, url) => {
-        api.state.hook = (request, state) => {
-            if (request.route === "refs-post" && !state.script.get("refs-post")) {
-                // Another run creates the branch first.
-                state.branchExists = true;
-                state.file = { sha: "sha-other", bytes: Buffer.from(SUCCESS_BADGE, "utf8") };
-                state.script.set("refs-post", [422]);
-            }
-        };
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, `expected exit 0, got ${out.code}: ${out.stderr}`);
-        equal(api.posts().filter((p) => p.route === "refs-post").length, 1, "the ref is attempted once");
-        equal(api.puts().length, 0, "the winner already published our bytes");
-        check(/unchanged/i.test(out.stdout), `stdout must say unchanged: ${out.stdout}`);
-    });
-
-    for (const fileBytes of [undefined, SUCCESS_BADGE]) {
-        for (const status of [409, 422, 429, 503]) {
-            defineApiTest(`HTTP ${status} during ${fileBytes === undefined ? "file creation" : "file update"} exhausts bounded reconciliation`, {
-                branchExists: true, fileBytes,
-            }, async (api, url) => {
-                api.state.script.set("contents-put", new Array(4).fill(status));
-                const out = await runAsync(publishArgs(url, failureArtifact, ["--lane-result", "failure"]));
-                equal(out.code, 1, out.stderr);
-                equal(api.puts().length, 3, "publication stops after three failed writes");
-                equal(api.state.requests.filter((r) => r.route === "contents-get").length, 3, "every write attempt re-reads current contents");
-                equal(api.posts().length, 0, "contents conflicts never create an orphan branch");
-                equal(api.state.file?.bytes.toString() ?? null, fileBytes === undefined ? null : fileBytes, "failed writes preserve the original file state");
-                check(out.stderr.includes("gave up after 3 attempts"), "exhaustion is diagnosed explicitly");
-                for (const put of api.puts()) {
-                    equal(put.body.sha, fileBytes === undefined ? undefined : "sha-initial", "only an existing file supplies a sha");
-                }
-            });
-        }
-    }
-
-    for (const status of [401, 403, 404]) {
-        defineApiTest(`a PUT returning ${status} is fatal without retries or branch creation`, {
-            branchExists: true, fileBytes: SUCCESS_BADGE,
-        }, async (api, url) => {
-            api.state.script.set("contents-put", [status]);
-            const out = await runAsync(publishArgs(url, failureArtifact, ["--lane-result", "failure"]));
-            equal(out.code, 1, out.stderr);
-            equal(api.writes().length, 1, "a fatal write response is not retried");
-            equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "the original bytes are preserved");
-        });
-    }
-
-    defineApiTest("a creation race with different bytes re-reads and updates the winner's sha", {
-        branchExists: true,
-    }, async (api, url) => {
-        let injected = false;
-        api.state.hook = (request, state) => {
-            if (request.route === "contents-put" && !injected) {
-                injected = true;
-                state.file = { sha: "sha-winner", bytes: Buffer.from(SKIPPED_BADGE) };
-                state.script.set("contents-put", [422]);
-            }
-        };
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, out.stderr);
-        equal(api.puts().length, 2, "the creation conflict is followed by one update");
-        check(!("sha" in api.puts()[0].body), "the initial create has no sha");
-        equal(api.puts()[1].body.sha, "sha-winner", "the update uses the competing file's sha");
-        equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "the final content matches this run");
-    });
-
-    defineApiTest("an update conflict cannot overwrite a newly malformed remote file", {
-        branchExists: true, fileBytes: SUCCESS_BADGE,
-    }, async (api, url) => {
-        api.state.hook = (request, state) => {
-            if (request.route === "contents-put") {
-                state.file = { sha: "sha-hand-edit", bytes: Buffer.from("hand edit\n") };
-                state.script.set("contents-put", [409]);
-            }
-        };
-        const out = await runAsync(publishArgs(url, failureArtifact, ["--lane-result", "failure"]));
-        equal(out.code, 1, out.stderr);
-        equal(api.puts().length, 1, "the malformed re-read must prevent a second write");
-        equal(api.state.file.bytes.toString(), "hand edit\n", "the competing hand edit remains intact");
-        check(out.stderr.includes("refusing to overwrite"), "the refusal explains the invalid remote content");
-    });
-
-    for (const route of ["blobs-post", "trees-post", "commits-post", "refs-post"]) {
-        defineApiTest(`a transient ${route} failure restarts orphan creation safely`, {
-            branchExists: false,
-        }, async (api, url) => {
-            api.state.script.set(route, [503]);
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 0, out.stderr);
-            equal(api.state.requests.filter((r) => r.route === "contents-get").length, 2, "retry first verifies remote state again");
-            equal(api.posts().filter((r) => r.route === route).length, 2, "the transient step is retried once");
-            for (const commit of api.posts().filter((r) => r.route === "commits-post")) {
-                equal(JSON.stringify(commit.body.parents), "[]", "each attempted commit remains an orphan");
-            }
-            equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "recovery publishes canonical bytes");
-        });
-    }
-
-    // A dropped response body after an applied PUT is indeterminate.
-    // Reconciliation must read the new file instead of issuing a second
-    // blind write or leaving a stale green badge behind.
-    for (const fileBytes of [undefined, SUCCESS_BADGE]) {
-        defineApiTest(`a committed ${fileBytes ? "update" : "creation"} with a lost response is not duplicated`, {
-            branchExists: true, fileBytes,
-        }, async (api, url) => {
-            api.state.hook = (request, state) => {
-                if (request.route === "contents-put") {
-                    state.file = { sha: "sha-network-applied", bytes: Buffer.from(FAILURE_BADGE) };
-                    state.script.set("contents-put", ["stall-body"]);
-                }
-            };
-            const out = await runAsync(
-                publishArgs(url, failureArtifact, ["--lane-result", "failure"]),
-                { GOVERNANCE_BADGE_REQUEST_TIMEOUT_MS: "250" },
-            );
-            equal(out.code, 0, `applied PUT with lost response should reconcile: ${out.stderr}`);
-            equal(api.puts().length, 1, "a lost response cannot cause a second commit when bytes already match");
-            equal(api.state.requests.filter((r) => r.route === "contents-get").length, 2, "uncertain write is re-read");
-            equal(api.state.file.bytes.toString(), FAILURE_BADGE, "reconciliation retains the applied badge");
-        });
-    }
-
-    // A write can land before the API returns an error. Reconciliation
-    // must inspect the resulting bytes before attempting another commit.
-    for (const fileBytes of [undefined, SUCCESS_BADGE]) {
-        const operation = fileBytes === undefined ? "creation" : "update";
-        defineApiTest(`a committed file ${operation} followed by HTTP 503 is not written twice`, {
-            branchExists: true, fileBytes,
-        }, async (api, url) => {
-            api.state.hook = (request, state) => {
-                if (request.route === "contents-put") {
-                    state.file = { sha: "sha-applied", bytes: Buffer.from(FAILURE_BADGE) };
-                    state.script.set("contents-put", [503]);
-                }
-            };
-            const out = await runAsync(publishArgs(url, failureArtifact, ["--lane-result", "failure"]));
-            equal(out.code, 0, out.stderr);
-            equal(api.puts().length, 1, "the applied write is never repeated");
-            equal(api.state.requests.filter((r) => r.route === "contents-get").length, 2, "the retry re-reads the applied content");
-            equal(api.posts().length, 0, "reconciliation cannot create another branch");
-            equal(api.state.file.sha, "sha-applied", "the committed file is left untouched");
-            equal(api.state.file.bytes.toString(), FAILURE_BADGE, "the applied bytes match the intended badge");
-            check(out.stdout.includes("unchanged"), "the second read reports no further change");
-        });
-
-        defineApiTest(`file ${operation} recovers after a conflict and a transient error`, {
-            branchExists: true, fileBytes,
-        }, async (api, url) => {
-            api.state.script.set("contents-put", [422, 503]);
-            const out = await runAsync(publishArgs(url, failureArtifact, ["--lane-result", "failure"]));
-            equal(out.code, 0, out.stderr);
-            equal(api.puts().length, 3, "the last allowed attempt succeeds");
-            equal(api.state.requests.filter((r) => r.route === "contents-get").length, 3, "each attempt starts with a fresh contents read");
-            equal(api.posts().length, 0, "file writes never fall back to orphan creation");
-            for (const put of api.puts()) {
-                equal(put.body.sha, fileBytes === undefined ? undefined : "sha-initial", "each write uses the sha from its read, when present");
-            }
-            equal(api.state.file.bytes.toString(), FAILURE_BADGE, "recovery publishes the intended content");
-            check(out.stdout.includes(`action=${fileBytes === undefined ? "created" : "updated"}`), "the final action reflects the successful write");
-        });
-    }
-
-    defineApiTest("an applied orphan ref followed by HTTP 503 is not created twice", {
-        branchExists: false,
-    }, async (api, url) => {
-        api.state.hook = (request, state) => {
-            if (request.route === "refs-post") {
-                state.branchExists = true;
-                state.file = { sha: "sha-applied-ref", bytes: Buffer.from(SUCCESS_BADGE) };
-                state.script.set("refs-post", [503]);
-            }
-        };
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, out.stderr);
-        equal(api.posts().map((r) => r.route).join(","), "blobs-post,trees-post,commits-post,refs-post", "no orphan objects or refs are retried after the ref lands");
-        equal(api.state.requests.filter((r) => r.route === "contents-get").length, 2, "the uncertain ref creation is resolved by reading contents");
-        equal(api.puts().length, 0, "identical content requires no follow-up write");
-        equal(api.state.file.sha, "sha-applied-ref", "the applied ref's file is preserved");
-        check(out.stdout.includes("unchanged"), "the existing applied content is acknowledged");
-    });
-
-    defineApiTest("a branch creation conflict with different bytes updates the winner's file sha", {
-        branchExists: false,
-    }, async (api, url) => {
-        api.state.hook = (request, state) => {
-            if (request.route === "refs-post") {
-                state.branchExists = true;
-                state.file = { sha: "sha-branch-winner", bytes: Buffer.from(SKIPPED_BADGE) };
-                state.script.set("refs-post", [409]);
-            }
-        };
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, out.stderr);
-        equal(api.posts().filter((r) => r.route === "refs-post").length, 1, "the winner's ref is never forced or recreated");
-        equal(api.puts().length, 1, "one contents update replaces the competing badge");
-        equal(api.puts()[0].body.sha, "sha-branch-winner", "the update is checked against the winner's actual blob sha");
-        equal(api.state.file.bytes.toString(), SUCCESS_BADGE, "this run's intended content is published");
+    defineTest("stage leaves a git work tree's refs and index untouched", () => {
+        const repo = join(work, "gitrepo");
+        mkdirSync(repo, { recursive: true });
+        const git = (...a) => spawnSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+        if (git("init", "-q").status !== 0) return; // no git available: the source scan above still holds
+        const snapshot = () => `${git("for-each-ref").stdout}|${git("status", "--porcelain=v1", "--ignored").stdout}|${git("rev-parse", "--verify", "-q", "HEAD").stdout}`;
+        const before = snapshot();
+        const r = spawnSync(RUNTIME, [HELPER, ...stageArgs("failure", "unused", join(tmpdir(), "governance-badge-outside-repo-" + process.pid))], { cwd: repo, env: baseEnv(), encoding: "utf8" });
+        rmSync(join(tmpdir(), "governance-badge-outside-repo-" + process.pid), { recursive: true, force: true });
+        equal(r.status, 0, r.stderr);
+        equal(snapshot(), before, "refs, HEAD and work tree status are unchanged");
     });
 }
 
-function defineOrphanFailureCases({ goodArtifact }) {
-    const orphanRoutes = ["blobs-post", "trees-post", "commits-post", "refs-post"];
-    for (const [index, route] of orphanRoutes.entries()) {
-        for (const status of [401, 403, 503]) {
-            defineApiTest(`orphan ${route} HTTP ${status} cannot continue past the failed stage`, {
-                branchExists: false,
-            }, async (api, url) => {
-                const attempts = status === 503 ? 3 : 1;
-                api.state.script.set(route, new Array(4).fill(status));
-                const out = await runAsync(publishArgs(url, goodArtifact));
-                equal(out.code, 1, out.stderr);
-                const expectedRoutes = new Array(attempts).fill(orphanRoutes.slice(0, index + 1).join(",")).join(",");
-                equal(api.posts().map((r) => r.route).join(","), expectedRoutes, "only transient failures may restart the orphan sequence, at most three times");
-                equal(api.state.requests.filter((r) => r.route === "contents-get").length, attempts, "every restart must establish remote absence again");
-                equal(api.state.requests.filter((r) => r.route === "ref-get").length, attempts, "every restart must confirm branch absence");
-                equal(api.state.branchExists, false, "no failed stage may expose an orphan branch");
-                equal(api.puts().length, 0, "a failed orphan stage cannot fall back to a contents write");
-                check(out.stderr.includes(String(status)), "the failing status is diagnosed");
-                check(!out.stdout.includes("governance-badge: published"), "failed publication is never reported as success");
-            });
-        }
-    }
-}
 
-function defineGuardsCases({ goodArtifact }) {
-    // ---------------------------------------------------------------- 9
-    defineSection("9. Guards: the badge never touches a source branch");
-
-    for (const [name, apiUrl] of [
-        ["a non-loopback http URL", "http://api.example.test"],
-        ["a non-http scheme", "ftp://api.example.test"],
-        ["not a URL at all", "not a url"],
-        ["a URL carrying credentials over http", "http://user:hunter2@api.example.test"],
-    ]) {
-        defineTest(`an API URL that is ${name} is a usage error before any request`, () => {
-            const out = runSync(publishArgs(apiUrl, goodArtifact));
-            equal(out.code, 2, `expected usage error, got ${out.code}: ${out.stderr}`);
-            check(out.stderr.includes("the API URL"), `stderr must name the API URL: ${out.stderr}`);
-            check(!out.stderr.includes("hunter2") && !out.stderr.includes(apiUrl), "the URL must never be echoed, it may carry credentials");
-        });
-    }
-
-    // The API URL is a base that "/repos/..." is appended to: a query or a
-    // fragment would swallow that path, and fetch refuses credentials.
-    for (const [name, apiUrl] of [
-        ["a query string", "https://ghe.example/api/v3?profile=ci"],
-        ["an empty query", "https://ghe.example/api/v3?"],
-        ["a fragment", "https://ghe.example/api/v3#frag"],
-        ["embedded credentials", "https://user:s3cret@ghe.example/api/v3"],
-    ]) {
-        defineTest(`an API URL with ${name} is a usage error`, () => {
-            const out = runSync(publishArgs(apiUrl, goodArtifact));
-            equal(out.code, 2, `expected exit 2, got ${out.code}: ${out.stderr}`);
-            check(/plain base URL/.test(out.stderr), `stderr must explain the refusal: ${out.stderr}`);
-            check(!out.stderr.includes("s3cret"), "the URL must not be echoed back");
-        });
-    }
-
-    for (const [name, defaultBranch] of [
-        ["with a path-climbing part", "a/../b"],
-        ["with a space", "bad branch"],
-        ["with a query character", "main?x=1"],
-        ["ending in .lock", "main.lock"],
-    ]) {
-        defineApiTest(`a default branch ${name} is refused, not placed in a request path`, {
-            branchExists: true, fileBytes: SUCCESS_BADGE, defaultBranch,
-        }, async (api, url) => {
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 1, `expected a refused run, got ${out.code}: ${out.stderr}`);
-            check(out.stderr.includes("not a valid Git ref name"), `stderr must name the reason: ${out.stderr}`);
-            equal(api.state.requests.map((r) => r.route).join(","), "repo", "no request may be built from the bad name");
-            equal(api.writes().length, 0, "nothing is written");
-        });
-    }
-
-    for (const apiUrl of ["https://127.0.0.1:1", "http://localhost:1"]) {
-        defineTest(`an API URL of ${apiUrl} passes validation and fails only at the network`, () => {
-            const out = runSync(publishArgs(apiUrl, goodArtifact));
-            equal(out.code, 1, `expected a refused run, got ${out.code}: ${out.stderr}`);
-            check(/cannot read repository metadata/.test(out.stderr), `stderr must show the request was attempted: ${out.stderr}`);
-        });
-    }
-
-    defineApiTest("superseded source run cannot overwrite the latest badge", {
-        branchExists: true, fileBytes: FAILURE_BADGE,
-        sourceHead: "ffffffffffffffffffffffffffffffffffffffff",
-    }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, `stale source must refuse publication: ${out.stderr}`);
-        check(/superseded source commit/.test(out.stderr), "stale revision is identified");
-        equal(api.writes().length, 0, "stale run never writes badge or source");
-    });
-
-    defineApiTest("head changing after reading badge still refuses a stale PUT", {
-        branchExists: true, fileBytes: FAILURE_BADGE,
-        hook: (entry, state) => {
-            if (entry.route === "contents-get") {
-                state.sourceHead = "ffffffffffffffffffffffffffffffffffffffff";
-            }
-        },
-    }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, `race must refuse publication: ${out.stderr}`);
-        equal(api.puts().length, 0, "freshness is rechecked immediately before PUT");
-    });
-
-
-    for (const sha of [SOURCE_SHA.slice(1), `${SOURCE_SHA}0`, SOURCE_SHA.toUpperCase(), "g".repeat(40), `${SOURCE_SHA}\n`]) {
-        defineApiTest(`invalid source revision ${JSON.stringify(sha)} is refused before contacting the API`, {}, async (api, url) => {
-            const out = await runAsync(publishArgs(url, goodArtifact, ["--source-sha", sha]));
-            equal(out.code, 2, out.stderr);
-            check(out.stderr.includes("complete 40-character Git commit SHA"), "the diagnostic explains the required revision identity");
-            equal(api.state.requests.length, 0, "invalid revision identities cannot authorise remote reads or writes");
-        });
-    }
-
-    defineApiTest("source freshness requires the repository to identify its default branch", {
-        branchExists: true, fileBytes: FAILURE_BADGE,
-    }, async (api, url) => {
-        api.state.script.set("repo", [{ status: 200, body: { full_name: "example/template" } }]);
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, out.stderr);
-        check(out.stderr.includes("cannot establish source freshness"), "missing metadata is diagnosed");
-        equal(api.state.requests.map((r) => r.route).join(","), "repo", "no badge access is allowed without a source branch identity");
-    });
-
-    for (const body of [{}, { object: {} }, { object: { sha: SOURCE_SHA.slice(0, 12) } }]) {
-        defineApiTest(`an incomplete source ref ${JSON.stringify(body)} cannot prove freshness`, {
-            branchExists: true, fileBytes: FAILURE_BADGE,
-        }, async (api, url) => {
-            api.state.script.set("source-ref-get", [{ status: 200, body }]);
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 1, out.stderr);
-            equal(api.state.requests.map((r) => r.route).join(","), "repo,source-ref-get", "a partial ref never permits a badge read or write");
-            check(out.stderr.includes("refusing stale badge publication"), "the unverifiable revision is refused explicitly");
-        });
-    }
-
-    for (const status of [403, 404, 429, 503]) {
-        defineApiTest(`source-head HTTP ${status} cannot authorise badge publication`, {
-            branchExists: true, fileBytes: FAILURE_BADGE,
-        }, async (api, url) => {
-            api.state.script.set("source-ref-get", new Array(4).fill(status));
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 1, out.stderr);
-            equal(api.state.requests.filter((r) => r.route === "source-ref-get").length, status >= 429 ? 3 : 1, "only transient source-ref failures are retried");
-            equal(api.writes().length, 0, "an unavailable source ref never permits writes");
-            equal(api.state.requests.filter((r) => r.route === "contents-get").length, 0, "freshness failure stops before reading badges");
-            check(out.stderr.includes("cannot establish current main head"), "the failing prerequisite is named");
-        });
-    }
-
-    defineApiTest("source freshness can recover on the final allowed read", {
-        branchExists: true, fileBytes: SUCCESS_BADGE,
-    }, async (api, url) => {
-        api.state.script.set("source-ref-get", [429, 503]);
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 0, out.stderr);
-        equal(api.state.requests.filter((r) => r.route === "source-ref-get").length, 3, "the last read confirms the full source revision");
-        equal(api.writes().length, 0, "recovery preserves the byte-identical no-op");
-        check(out.stdout.includes("unchanged"), "a verified source may finish unchanged");
-    });
-
-    for (const branchExists of [true, false]) {
-        defineApiTest(`a source change after confirming ${branchExists ? "file" : "branch"} absence prevents creation`, {
-            branchExists,
-            hook: (entry, state) => {
-                if (entry.route === "ref-get") state.sourceHead = "f".repeat(40);
-            },
-        }, async (api, url) => {
-            const out = await runAsync(publishArgs(url, goodArtifact));
-            equal(out.code, 1, out.stderr);
-            equal(api.state.requests.filter((r) => r.route === "source-ref-get").length, 2, "freshness is checked again after establishing absence");
-            equal(api.writes().length, 0, "a stale run cannot create a file, Git objects or a ref");
-            equal(api.state.branchExists, branchExists, "the generated branch remains as it was");
-            equal(api.state.file, null, "the stale run publishes no file");
-        });
-    }
-
-    defineApiTest("a source change during a PUT conflict stops reconciliation before another write", {
-        branchExists: true, fileBytes: FAILURE_BADGE,
-        hook: (entry, state) => {
-            if (entry.route === "contents-put") {
-                state.sourceHead = "f".repeat(40);
-                state.script.set("contents-put", [409]);
-            }
-        },
-    }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, out.stderr);
-        equal(api.puts().length, 1, "the initial conflict is the only attempted write");
-        equal(api.state.requests.filter((r) => r.route === "contents-get").length, 1, "reconciliation checks source freshness before another badge read");
-        equal(api.state.file.bytes.toString(), FAILURE_BADGE, "the original badge remains intact");
-        check(out.stderr.includes("superseded source commit"), "the newer source revision explains the refusal");
-    });
-
-    defineApiTest("an API error cannot forge workflow commands through its message", {}, async (api, url) => {
-        api.state.script.set("repo", [{ status: 403, body: { message: "denied\r\n::error::forged\u0000\tend" } }]);
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, out.stderr);
-        check(out.stderr.includes("denied  ::error::forged  end"), "control characters are flattened while preserving the error detail");
-        check(!out.stderr.split("\n").some((line) => line.startsWith("::error::")), "remote text cannot start a new workflow command");
-        equal(api.writes().length, 0, "the permission failure never attempts a write");
-    });
-
-    for (const branch of ["main", "master", "HEAD"]) {
-        defineTest(`--branch ${branch} is refused before any API call`, () => {
-            const out = runSync(publishArgs("http://127.0.0.1:1", goodArtifact, ["--branch", branch]));
-            equal(out.code, 2, `expected exit 2, got ${out.code}: ${out.stderr}`);
-            check(/orphan branch/i.test(out.stderr), `stderr must explain why: ${out.stderr}`);
-        });
-    }
-
-    defineTest("--path outside badges/ is refused", () => {
-        const out = runSync(publishArgs("http://127.0.0.1:1", goodArtifact, ["--path", "src/k9.json"]));
-        equal(out.code, 2, `expected exit 2, got ${out.code}: ${out.stderr}`);
-    });
-
-    defineTest("--path with traversal is refused", () => {
-        const out = runSync(publishArgs("http://127.0.0.1:1", goodArtifact, ["--path", "badges/../k9.json"]));
-        equal(out.code, 2, `expected exit 2, got ${out.code}: ${out.stderr}`);
-    });
-
-    defineApiTest("a repository whose default branch is the badge branch is refused", { branchExists: false, defaultBranch: BRANCH }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 2, `expected exit 2, got ${out.code}: ${out.stderr}`);
-        equal(api.writes().length, 0, "nothing may be written to a default branch");
-    });
-
-    defineApiTest("a commit that comes back with a parent is refused", { branchExists: false, commitParents: ["1111111111111111111111111111111111111111"] }, async (api, url) => {
-        const out = await runAsync(publishArgs(url, goodArtifact));
-        equal(out.code, 1, `expected exit 1, got ${out.code}: ${out.stderr}`);
-        equal(api.posts().filter((p) => p.route === "refs-post").length, 0, "no ref may point at a non-orphan commit");
-        check(/parents/i.test(out.stderr), `stderr must explain: ${out.stderr}`);
-    });
-
-    defineTest("publish refuses to run without a token, and writes nothing", () => {
-        const result = spawnSync(RUNTIME, [HELPER, ...publishArgs("http://127.0.0.1:1", goodArtifact)], {
-            env: { PATH: process.env.PATH, GOVERNANCE_BADGE_RETRY_DELAY_MS: "0" },
-            encoding: "utf8",
-            timeout: 60000,
-        });
-        equal(result.status, 2, `expected exit 2, got ${result.status}: ${result.stderr}`);
-        check(/token/i.test(result.stderr), `stderr must name the missing token: ${result.stderr}`);
-    });
-
-    defineTest("a missing --artifact is a usage error, not a silent success", () => {
-        const out = runSync([
-            "publish",
-            "--label", LABEL,
-            "--lane-result", "success",
-            "--branch", BRANCH,
-            "--path", DEST,
-            "--repo", "example/template",
-            "--api-url", "http://127.0.0.1:1",
-        ]);
-        equal(out.code, 2, `expected exit 2, got ${out.code}: ${out.stderr}`);
-    });
-}
-
-function defineReportingCases({ work, artifactDir, missingArtifact, goodArtifact }) {
-    // --------------------------------------------------------------- 10
-    defineSection("10. Actions outputs, summaries and shared rendering");
-
-    for (const [action, options, evidence, state, color, code] of [
-        ["updated", { branchExists: true, fileBytes: FAILURE_BADGE }, goodArtifact, "success", "brightgreen", 0],
-        ["created", { branchExists: true }, goodArtifact, "success", "brightgreen", 0],
-        ["created-orphan-branch", { branchExists: false }, goodArtifact, "success", "brightgreen", 0],
-        ["updated", { branchExists: true, fileBytes: SUCCESS_BADGE }, missingArtifact, "unavailable", "lightgrey", 3],
-        ["created", { branchExists: true }, missingArtifact, "unavailable", "lightgrey", 3],
-        ["created-orphan-branch", { branchExists: false }, missingArtifact, "unavailable", "lightgrey", 3],
-    ]) {
-        defineApiTest(`${action}/${state} appends truthful Actions outputs and a summary`, options, async (api, url) => {
-            const output = join(work, "actions-output");
-            const summary = join(work, "actions-summary");
-            writeFileSync(output, "existing=value\n");
-            writeFileSync(summary, "Earlier step\n");
-            const out = await runAsync(publishArgs(url, evidence), {
-                GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary,
-            });
-            equal(out.code, code, out.stderr);
-            equal(readFileSync(output, "utf8"), `existing=value\nstate=${state}\naction=${action}\ncolour=${color}\nlabel=K9\n`, "outputs append the actual publication decision");
-            const text = readFileSync(summary, "utf8");
-            check(text.startsWith("Earlier step\n"), "summary preserves previous step content");
-            check(text.includes(`| ${state} | ${state} | ${color} | ${action}`), "summary records the actual state, color and action");
-            equal(text.includes("**Lane evidence was unusable:**"), code === 3, "only unusable evidence adds the fault explanation");
-            equal(parseJson(api.state.file.bytes.toString(), "the published badge").message, state, "outputs agree with the published file");
-        });
-    }
-
-    for (const [name, fileBytes, evidence, code] of [
-        ["update", FAILURE_BADGE, goodArtifact, 0],
-        ["no-op", SUCCESS_BADGE, goodArtifact, 0],
-        ["unusable evidence", SUCCESS_BADGE, missingArtifact, 3],
-    ]) {
-        defineApiTest(`Actions reporting errors preserve the ${name} publication result`, {
-            branchExists: true, fileBytes,
-        }, async (api, url) => {
-            // Opening a directory for append fails even when tests run as
-            // root; permission bits alone would not be a reliable fixture.
-            const out = await runAsync(publishArgs(url, evidence), {
-                GITHUB_OUTPUT: artifactDir, GITHUB_STEP_SUMMARY: artifactDir,
-            });
-            equal(out.code, code, "reporting failures cannot change the publication/evidence exit code");
-            equal(api.puts().length, name === "no-op" ? 0 : 1, "reporting cannot cause duplicate writes");
-            equal(api.state.file.bytes.toString(), code === 3 ? GREY_BADGE : SUCCESS_BADGE, "reporting errors preserve the correct remote badge");
-            check(out.stdout.includes("could not write the step summary"), "the summary failure is visible");
-            check(out.stdout.includes("could not write $GITHUB_OUTPUT"), "the output failure is visible");
-        });
-    }
-
-    // stage: the Pages route (no branch write, so the Branch-Floor ruleset is satisfied)
-    const stageDir = join(work, "stage-out");
-    const stageArgs = (laneResult, artifactPath) => [
-        "stage", "--label", LABEL, "--lane-result", laneResult,
-        "--artifact", artifactPath, "--out-dir", stageDir, "--path", DEST,
-    ];
-    for (const [lane, artifactPath, expected, code] of [
-        ["success", goodArtifact, SUCCESS_BADGE, 0],
-        ["failure", goodArtifact, FAILURE_BADGE, 0],
-        ["skipped", missingArtifact, SKIPPED_BADGE, 0],
-        ["success", missingArtifact, GREY_BADGE, 3],
-    ]) {
-        defineTest(`stage writes the ${lane} lane with evidence ${artifactPath === goodArtifact ? "present" : "missing"}`, () => {
-            rmSync(stageDir, { recursive: true, force: true });
-            const out = runSync(stageArgs(lane, artifactPath));
-            equal(out.code, code, out.stderr + out.stdout);
-            equal(readFileSync(join(stageDir, DEST), "utf8"), expected, "staged bytes");
-        });
-    }
-    defineTest("stage cannot be turned green by an artifact on a failed lane", () => {
-        const out = runSync(stageArgs("failure", goodArtifact));
-        equal(readFileSync(join(stageDir, DEST), "utf8"), FAILURE_BADGE, "no false green");
-        check(out.code === 0, "failure is an honest result, not a fault");
-    });
-    defineTest("stage refuses a path outside badges/ and a missing out-dir", () => {
-        equal(runSync(["stage", "--label", LABEL, "--lane-result", "success", "--artifact", goodArtifact, "--out-dir", stageDir, "--path", "../x.json"]).code, 2, "traversal");
-        equal(runSync(["stage", "--label", LABEL, "--lane-result", "success", "--artifact", goodArtifact, "--path", DEST]).code, 2, "no out-dir");
-    });
-
-    defineTest("the workflow's artifact producer would render the same bytes", () => {
-        const out = runSync(["render", "--label", "K9", "--state", "success"]);
-        equal(out.stdout, SUCCESS_BADGE, "artifact bytes and publisher bytes must agree");
-    });
-
-    defineTest("the previous jq renderer's success bytes are reproduced exactly", () => {
-        // The rollout must not create a commit just because the renderer
-        // changed. This is the jq output the workflow used to produce.
-        const legacy = '{"schemaVersion":1,"label":"K9","message":"success","color":"brightgreen"}\n';
-        equal(runSync(["render", "--label", LABEL, "--state", "success"]).stdout, legacy, "legacy green bytes");
-    });
-}
-
-const CASE_DEFINERS = [
-    defineRenderingCases,
-    defineUnchangedCases,
-    defineChangedCases,
-    defineOrphanCases,
-    defineGreyCases,
-    defineMalformedCases,
-    defineMissingVsBrokenCases,
-    defineTimeoutCases,
-    defineRemoteFailureCases,
-    defineConcurrencyCases,
-    defineOrphanFailureCases,
-    defineGuardsCases,
-    defineReportingCases,
-];
+const CASE_DEFINERS = [defineRenderingCases, defineStageCases, defineNoGitCases];
 
 async function main() {
     const runtimeLabel = process.versions.bun ? `bun ${process.versions.bun}` : `node ${process.versions.node}`;

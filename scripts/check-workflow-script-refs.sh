@@ -99,7 +99,7 @@ for f in "${files[@]}"; do
 $hits
 EOF
     done
-  done < "$f"
+  done < <(cat -- "$f")
 done
 
 if [ "$fail" -ne 0 ]; then

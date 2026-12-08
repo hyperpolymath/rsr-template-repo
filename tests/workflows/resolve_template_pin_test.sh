@@ -59,7 +59,7 @@ echo 'PASS: later child commits do not move the template pin'
 # 3. An uncommitted copy resolves by its work tree; a changed copy is refused.
 rm -rf "$work/copy"; mkdir -p "$work/copy"; g -C "$T" archive "$C2" | tar x -C "$work/copy"; g -C "$work/copy" init -q
 out=$(resolve --dir "$work/copy")
-[ "$(field commit "$out")" = "$C2" ] && [ "$(field source "$out")" = work-tree ] || fail "copy resolved to: $out"
+if [ "$(field commit "$out")" = "$C2" ] && [ "$(field source "$out")" = work-tree ]; then :; else fail "copy resolved to: $out"; fi
 [ -z "$(find "$work/copy/.git/objects" -mindepth 1 -maxdepth 1 ! -name info ! -name pack)" ] || fail "resolving wrote objects into the copy's .git"
 printf 'local edit\n' >> "$work/copy/README.adoc"
 if resolve --dir "$work/copy" >/dev/null 2>"$work/err"; then fail 'a tree matching no template commit resolved'; fi
@@ -69,7 +69,7 @@ echo 'PASS: an exact copy resolves; an edited copy fails loudly'
 # 4. A child of a commit only on a side branch names that branch.
 use_template "$work/side" "$C3"
 out=$(resolve --dir "$work/side")
-[ "$(field commit "$out")" = "$C3" ] && [ "$(field branch "$out")" = side ] || fail "side-branch child: $out"
+if [ "$(field commit "$out")" = "$C3" ] && [ "$(field branch "$out")" = side ]; then :; else fail "side-branch child: $out"; fi
 echo 'PASS: a side-branch commit records its branch'
 
 # 5. Inside a checkout of the template itself, local HEAD is the answer
@@ -78,13 +78,16 @@ g clone -q "$T" "$work/tcheck"
 g -C "$work/tcheck" remote set-url origin "https://github.com/$SLUG.git"
 printf 'unpushed\n' > "$work/tcheck/NEW"; g -C "$work/tcheck" add -A; g -C "$work/tcheck" commit -qm unpushed
 out=$(bash "$pin" --slug "$SLUG" --dir "$work/tcheck")
-[ "$(field commit "$out")" = "$(g -C "$work/tcheck" rev-parse HEAD)" ] && [ "$(field source "$out")" = template-checkout ] \
-    || fail "template checkout: $out"
+if [ "$(field commit "$out")" = "$(g -C "$work/tcheck" rev-parse HEAD)" ] && [ "$(field source "$out")" = template-checkout ]; then
+    :
+else
+    fail "template checkout: $out"
+fi
 echo 'PASS: a template checkout records its own HEAD'
 
 # 6. An asserted commit must exist in the template; one that does not is refused.
 out=$(resolve --dir "$work/copy" --commit "$C1" 2>/dev/null)
-[ "$(field commit "$out")" = "$C1" ] && [ "$(field tree "$out")" = "$T1" ] || fail "asserted commit: $out"
+if [ "$(field commit "$out")" = "$C1" ] && [ "$(field tree "$out")" = "$T1" ]; then :; else fail "asserted commit: $out"; fi
 bogus=$(g -C "$work/child" rev-parse HEAD)
 if resolve --dir "$work/child" --commit "$bogus" >/dev/null 2>&1; then fail "asserted the child's own commit"; fi
 echo 'PASS: an asserted commit is verified against the template history'
@@ -146,8 +149,11 @@ amb_child "$work/amb-c2" 1700000400
 if bash "$pin" --slug "$SLUG" --url "$A" --dir "$work/amb-c2" >/dev/null 2>"$work/err"; then
     fail 'an ambiguous tree resolved to one commit silently'
 fi
-grep -q 'ambiguous' "$work/err" && grep -q "$A1" "$work/err" && grep -q "$A2" "$work/err" \
-    || fail 'the ambiguity refusal does not list both commits'
+if grep -q 'ambiguous' "$work/err" && grep -q "$A1" "$work/err" && grep -q "$A2" "$work/err"; then
+    :
+else
+    fail 'the ambiguity refusal does not list both commits'
+fi
 [ "$(field commit "$(bash "$pin" --slug "$SLUG" --url "$A" --dir "$work/amb-c2" --commit "$A1" 2>/dev/null)")" = "$A1" ] \
     || fail 'an asserted commit did not settle the ambiguity'
 #    An uncommitted copy has no creation time: refused too.

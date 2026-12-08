@@ -314,14 +314,14 @@ log_step "Checking for un-deleted template instruction blocks"
 # Over the repository's own files only (git-ignored copies are not this repo's),
 # minus the machinery the mint carries verbatim: the same manifest repo-init's
 # leftover check reads, so the two cannot disagree about what is exempt.
-LEFTOVER=$(cd "$TEST_REPO_PATH" && git ls-files --cached --others --exclude-standard \
+LEFTOVER=$(if cd "$TEST_REPO_PATH"; then git ls-files --cached --others --exclude-standard \
     | grep -vxF -f <(sed -e 's/#.*//' -e 's/[[:space:]]*$//' .machine_readable/mint-verbatim.txt | grep -v '^$') \
     | while IFS= read -r f; do
         [ -f "$f" ] && grep -q 'TEMPLATE INSTRUCTIONS' "$f" && echo "$TEST_REPO_PATH/$f"
-    done || true)
+    done || true; fi)
 if [ -n "$LEFTOVER" ]; then
     log_error "just repo-init left a TEMPLATE INSTRUCTIONS block in:"
-    echo "$LEFTOVER" | sed 's/^/    /' >&2
+    printf '%s\n' "    ${LEFTOVER//$'\n'/$'\n'    }" >&2
     exit 1
 fi
 

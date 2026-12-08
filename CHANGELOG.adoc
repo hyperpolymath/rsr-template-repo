@@ -10,6 +10,76 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **Badges are an artifact deployed to Pages; the branch route is gone (owner ruling 2026-12-08).** The `Branch-Floor` rulesets refuse creating or updating the
+  `governance-badges` branch (HTTP 422, measured in quintessence), so no badge goes to a git ref. The workflow, `pages.yml` and the README badge URL already used
+  the Pages route; this removes the rest: `scripts/governance-badge.js` loses `publish`, the GitHub API client, the orphan-branch code and every
+  `governance-badges` assumption (`publish` now exits 1 saying it is retired), and keeps `render` and `stage`. The badge is now I-JSON/JCS: keys
+  `color,label,message,schemaVersion`, no whitespace, one newline, which `scripts/check-ijson-jcs.sh --enforce` accepts (the old key order did not). A lane
+  artifact in the old order is refused as evidence (grey, exit 3), so the job that renders it and the job that stages it must run the same script version.
+  `tests/workflows/governance_badge_test.js` drops the mock GitHub API (73 checks): every state is staged and run through the I-JSON/JCS checker, evidence
+  faults stay grey, the helper's code has no network/branch/token use and leaves a git work tree's refs untouched; `governance_badge_test.sh` adds wiring
+  checks and two firing controls that the badge job runs no git write and names no `governance-badges`. Minted repos still on the `publish` workflow need the
+  workflow and script updated together and Pages enabled with source "GitHub Actions"; their old `governance-badges` branches are left orphaned.
+* **The eclexiaiser manifest check validates the real file and fails closed (owner ruling 2026-12-08).** `eclexiaiser-validate.yml` and job 5 of
+  `dogfood-gate.yml` tested a ROOT `eclexiaiser.toml`; the manifest moved to `.machine_readable/configs/` and both passed vacuously (`exit 0`, nothing
+  checked), as did the scorecards in `dogfood-gate.yml` and `dogfood-summary.yml`. All four now call one script, `scripts/check-eclexiaiser-manifest.sh`:
+  a present manifest needs `[project]`, a non-empty name and at least one `[[functions]]`; an ABSENT manifest FAILS unless the repo deed declares it
+  removed in `(variant (paths :removed))` (read with `deed-field.sh`, as `interface-pruned.sh` does), as a mint that pruned the Zig seam does through
+  `prune-eclexiaiser-sources.sh`, and then the step prints an explicit `SKIP` and the scorecard shows "not applicable (declared removed)" (out of the
+  maximum, not a pass). A manifest that exists and is also declared removed is a contradiction and fails. `TOPOLOGY.adoc` no longer claims "6 scorecard
+  dimensions" or "resource scoring": it says what the step checks. Tests: `tests/workflows/check_eclexiaiser_manifest_test.sh` (36 checks, every
+  case under both gawk and mawk) and section 9 of `tests/e2e/docs_mint_test.sh` (real plain, docs, rust-cli and julia-library mints). Every repo minted
+  before this carries the old step; see the PR for the estate-drift note.
+* **A mint replaces `docs/status/TEST-NEEDS.adoc` with an empty, child-owned stub (owner ruling 2026-12-08).** The template's TEST-NEEDS is an
+  inventory of the template's own modules with a CRG grade; a child inherited it (retitled by the self-name pass) and so carried a grade and a module
+  list that describe the template. `just repo-init` now installs `build/templates/TEST-NEEDS.adoc.in` instead, as it does for `ROADMAP.adoc`: a title,
+  the SPDX header line the template's file carries (no licence changes), a note that the file is the child's, and an empty "Needs" section. No grade, no
+  module list, no counts. It is declared in the minted deed's `(variant (paths :diverged))` and owned like the roadmap (`_owned`), and `chain-mint.sh`
+  treats it as an identity file like ROADMAP (a grandchild gets a fresh stub, not its parent's). The template keeps its own inventory, unchanged.
+  Tests: `tests/workflows/test_needs_stub_test.sh` (static, 11 checks with controls) and section 8 of `tests/e2e/docs_mint_test.sh` (real plain, docs,
+  rust-cli and julia-library mints: the stub lands, is declared, `check-mint-drift` and `just validate` pass; a child's edit passes drift only while
+  the declaration stands).
+* **Shell is tooling, not product: a declared `(tooling …)` clause, a tooling gate, and a larger docs-only code set (owner rulings 2026-12-07).**
+  The docs-only whole-tree scan now treats `*.cjs`, `*.py` and `*.sh` as code. Scripts a repository carries to build, test and check itself are
+  declared in `provisioning_praxis.deed`: `(tooling (set :paths ("glob" …) :check "shell"|"js") …)`, read through the same pinned deed
+  parser (a commented-out clause declares nothing). The scan excludes declared workspace paths and the files tooling matches, and nothing
+  else. `scripts/quality-policy.sh` gains a tooling gate that never skips: `shell` = `bash -n` + `shellcheck`, `js` = a bun syntax check, on
+  every matched file, for every archetype; a failing check, a stale path, an extension that does not fit the set's `:check`, an unknown
+  `:check` (shape error) or a missing `shellcheck` fails `quality`. `scripts/tooling-default.sh` prints the default clause for the shipped
+  scripts (only paths that match a file now) and `--uncovered` lists scripts it does not cover. `just repo-init` writes the clause (`--into` the minted
+  `provisioning_praxis.deed`, after the archetype prune and the overlay, so it names only what is on disk; an existing `(tooling …)` is kept) and
+  lists anything it does not cover: every shipped shell file passes plain `shellcheck` since #544. The default now also covers `.claude/hooks/`,
+  `benches/`, `features/`, `session/` and the template-tree-only `archetypes/` scripts (all tooling: a session hook, the bench harness, the ssg
+  bootstrap helper and the session dispatch/hook scripts; none is product). The mint ships `.shellcheckrc`. Globs follow shell semantics, as in plasma's rule.
+  Tests: 93 checks in `tests/quality-gate-test.sh` (the default clause on the template's own 226 shell files, shellcheck logged per file, with controls) and
+  section 7 of `tests/e2e/docs_mint_test.sh` (a real docs and a real plain mint declare exactly the generated clause, leave nothing uncovered, and pass bash -n + shellcheck). Planned: the scan calls plasma's
+  `docs-only-no-code` rule (plasma-parser-writer#121) after its coverage follow-up.
+* **A mint that prunes the ABI/FFI seam no longer claims it has one (owner ruling 2026-12-07, every archetype).** `docs`, `rust-cli` and
+  `julia-library` mints removed `src/interface/` but kept the prose saying it exists: the README's "Typed ABI/FFI seam" bullet and intro
+  phrase, the agent instructions (`.github/copilot-instructions.md`, `.clinerules`), the PR-template checkbox, the e2e workflow template's path
+  filters, the proof MANIFEST comment, one `PROOF-NEEDS.adoc` paragraph and three Justfile comments (both Justfiles). `scripts/drop-pruned-seam-claims.sh`
+  removes them at mint by a listed, exact set of sites; a site that no longer matches stops the mint (nothing written). Measured against mints of
+  the previous template commit: the only differences in `rust-cli` and `julia-library` output are those removals plus five reworded lines; a
+  plain mint (which keeps the seam) is unchanged. Tests: `tests/workflows/drop_pruned_seam_claims_test.sh`, `tests/e2e/pruned_seam_claims_test.sh`.
+  The same pass trims pages that only mention the seam (onboarding warm-ups and quick-start tree, `AI-CONVENTIONS`, the `RSR_OUTLINE` table, a
+  `READINESS` example, a `.gitignore` comment, `humans.txt`, the Guix description, the `docs/README` index, an `AFFIRMATION` example row, two
+  aspect-test comments), removes `docs/developer/ABI-FFI-README.adoc`, which exists only to document the seam, and prunes
+  `.machine_readable/configs/eclexiaiser.toml` (`scripts/prune-eclexiaiser-sources.sh`: functions whose `source` is gone are dropped; with none left the
+  manifest is invalid for the estate's validator, so it is removed). Both removals are declared in `(variant (paths :removed))`.
+  `scripts/validate-template.sh` no longer requires the ABI/FFI page of a tree that declared the seam removed. Left as written on purpose: the governance
+  audits (historical records) and one historical sentence in `RSR_OUTLINE`. Not handled: `docs/status/TEST-NEEDS.adoc` (a test inventory of the template itself).
+* **`just repo-init docs`: prune at mint for documentation-only repositories (owner ruling 2026-12-07).** A new `docs` archetype
+  (capability preset `docs-site`) removes at mint the template's Zig/Idris2 interface seam and sample ABI proofs (with their
+  `verification/proofs/idris2/MANIFEST` rows), so the minted `:archetype "docs"` claim does not fail on day one. Each removal is declared in
+  the minted deed's `(variant (paths :removed))`; the proof-record rows of the removed proofs are retired, not deleted
+  (`scripts/retire-removed-proof-rows.sh`; the claims table stays empty: nothing is claimed proven). The machinery code that stays (the four
+  `scripts/*.rs` helpers and the Coaptation proof) is declared as workspaces of the minted `provisioning_praxis.deed` and wired to real checks:
+  `scripts/rust-helpers-check.sh` (rustfmt, clippy, a build as `scripts/rust-tool.sh` builds, a behaviour check of each helper with controls)
+  and `scripts/check-proofs.sh idris2` for Coaptation (fail-closed without idris2). The MANIFEST pruning now covers every removed path, not
+  only `src/interface/`. A library mint (plain, `rust-cli`, `julia-library`) is unchanged: verified by a byte-for-byte comparison of the
+  three mints against the previous template commit (only the template-commit pins and the machinery files changed here differ).
+  Test: `tests/e2e/docs_mint_test.sh` (44 checks, a control beside each). Open: shell outside `scripts/` is still code to the whole-tree scan until the
+  The mint now emits the `(tooling …)` clause (see the shell-is-tooling entry above).
 * **Docs-only code set gains `*.cjs`, `*.py` and `*.sh` (owner ruling 2026-12-07).** `scripts/quality-policy.sh`'s whole-tree scan now treats
   shell, Python and CommonJS as code, so a repository declaring `:archetype "docs"` that carries scripts must declare them as a workspace
   (or remove them). The engine has no shell language: a `scripts` workspace is wired by its own praxis deed's `:fmt-check`/`:lint`/`:test`
@@ -129,6 +199,11 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Fixed
 
+* **`tests/interface-pruned-test.sh` failed in every pruned minted child.** It asserted "this template is not pruned", which is false in a
+  `rust-cli`, `julia-library` or `docs` mint (the scaffold is declared removed there), so `tests/proven_suite_test.sh` failed in each. It now
+  asserts the state of the tree it runs in: scaffold present means never pruned; absent means the deed must declare it.
+* **`scripts/prune-dependabot-ecosystems.rs` is clippy-clean** (`manual_pattern_char_comparison`, 4 sites; char arrays as patterns, no behaviour change), so
+  `clippy -D warnings`, the estate Rust lint, can gate the helpers.
 * The CLAUDE.md arrival pack told every repo that there are no `.a2ml` files
   and that ANCHOR, AGENTIC, ECOSYSTEM, STATE, NEUROSYM and PLAYBOOK are deed
   clauses. That is false in a repo that took the pack while its remaining A2ML

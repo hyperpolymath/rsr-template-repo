@@ -69,4 +69,4 @@ while IFS= read -r -d '' filepath; do
   esac
 done < "$enumeration_file"
 
-exit "$scan_error"
+(exit "$scan_error")

@@ -27,8 +27,11 @@ set -euo pipefail
 ROOT="${1:-.}"
 MAX_KB="${MAX_KB:-1024}"
 [ -d "$ROOT" ] || { echo "ERROR: repository path does not exist: $ROOT" >&2; exit 2; }
-command -v yq >/dev/null 2>&1 && yq --version 2>&1 | grep -q mikefarah \
-  || { echo "ERROR: yq (mikefarah, v4+) is required; refusing to skip (found: $(command -v yq || echo none))" >&2; exit 2; }
+if command -v yq >/dev/null 2>&1 && yq --version 2>&1 | grep -q mikefarah; then
+    :
+else
+    { echo "ERROR: yq (mikefarah, v4+) is required; refusing to skip (found: $(command -v yq || echo none))" >&2; exit 2; }
+fi
 git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
   || { echo "ERROR: $ROOT is not a git work tree" >&2; exit 2; }
 

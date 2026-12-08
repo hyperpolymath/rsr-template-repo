@@ -55,6 +55,8 @@ g() {
 for v in REPO OWNER TEMPLATE_REPO TEMPLATE_OWNER RSR_MINT_DATE; do
     [ -n "${!v:-}" ] || { echo "chain-mint: $v is not set (run through just repo-init)" >&2; exit 2; }
 done
+# These arrive in the environment (the loop above requires them), so they are already exported; saying so keeps that visible.
+export REPO OWNER TEMPLATE_REPO TEMPLATE_OWNER RSR_MINT_DATE
 # A sparse checkout lists paths it has not checked out; read as a tree, their
 # absence is a deletion of most of the repository (Codex review of #277). A
 # chain mint carries and rewrites the whole tree, so it needs all of it.
@@ -178,7 +180,7 @@ tree_of() {
 # with_index NAME CMD… — run git CMD in M against the scratch index NAME.
 with_index() { local i="$WORK/index.$1"; shift; GIT_INDEX_FILE="$i" g --literal-pathspecs -C "$M" "$@"; }
 P_DEED_NAME="$(basename "$PDEED")"
-IDENTITY=("$P_DEED_NAME" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc)
+IDENTITY=("$P_DEED_NAME" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc docs/status/TEST-NEEDS.adoc)
 # The deed's name in the replayed base is held too: a parent that renamed its
 # deed would otherwise carry the old name's deletion, which also removes the
 # fresh mint's deed (it is a rename of that same file) (Codex review of #277).
@@ -264,7 +266,7 @@ g -C "$F" checkout-index -a -f
 # review of #277). The files the new mint owns (the deed, CLAUDE.md, the map,
 # the roadmap) are declared already, and are regenerated below.
 FRESH="$(g -C "$F" rev-parse refs/chain/fresh)"
-OWNED=("${REPO}_chora.deed" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc)
+OWNED=("${REPO}_chora.deed" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc docs/status/TEST-NEEDS.adoc)
 is_owned() { local o; for o in "${OWNED[@]}"; do [ "$1" = "$o" ] && return 0; done; return 1; }
 # inherited — "STATUS\0PATH\0" for every path where F differs from the fresh mint.
 inherited() { g -C "$F" add -A; g -C "$F" diff --cached -z --no-renames --name-status "$FRESH"; }
@@ -280,7 +282,7 @@ TEMPLATE_SLUG="${TEMPLATE_OWNER}/${TEMPLATE_REPO}"
 VERBATIM="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$F/.machine_readable/mint-verbatim.txt" | grep -v '^$' || true)"
 while IFS= read -r -d '' st && IFS= read -r -d '' f; do
     [ "$st" != D ] || continue
-    [ -f "$F/$f" ] && [ ! -L "$F/$f" ] || continue
+    if [ -f "$F/$f" ] && [ ! -L "$F/$f" ]; then :; else continue; fi
     grep -qxF -- "$f" <<< "$VERBATIM" && continue
     if [ "$TEMPLATE_OWNER" != "$OWNER" ] && grep -qIF -- "$TEMPLATE_OWNER" "$F/$f" 2>/dev/null; then
         sed -i -E "$SELF_OWNER_SED" "$F/$f"
@@ -391,8 +393,11 @@ regenerate() {
     # that edits it (an answer, the provenance) would reach the result unseen
     # and corrupt every later replay. It is the one file they must not write
     # (Codex review of #277).
-    [ ! -L "$DEED" ] && cmp -s "$WORK/deed.new" "$DEED" \
-        || die "a carried generator edited $(basename "$DEED") after it was written; the deed belongs to this mint. Nothing was written"
+    if [ ! -L "$DEED" ] && cmp -s "$WORK/deed.new" "$DEED"; then
+        :
+    else
+        die "a carried generator edited $(basename "$DEED") after it was written; the deed belongs to this mint. Nothing was written"
+    fi
 }
 # Declared, written and regenerated until the declaration is stable: a carried
 # generator that writes another file is measured, not missed (Codex review of

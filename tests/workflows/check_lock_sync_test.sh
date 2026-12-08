@@ -576,7 +576,7 @@ expect 1 'refs missing from the lockfile' 'a quoted uses: VALUE in a flow step i
 
 # The advisory gate must check out the PR MERGE commit (github.sha), not the PR head.
 gate="$repo/.github/workflows/lock-sync-gate.yml"
-grep -qF 'SHA: ${{ github.sha }}' "$gate" || fail 'lock-sync-gate.yml must check out github.sha (the PR merge commit)'
+grep -qF "SHA: \${{ github.sha }}" "$gate" || fail 'lock-sync-gate.yml must check out github.sha (the PR merge commit)'
 if grep -qF 'pull_request.head.sha' "$gate"; then fail 'lock-sync-gate.yml still checks out the PR head sha'; fi
 echo "PASS: lock-sync-gate.yml checks out the PR merge commit"
 
@@ -618,7 +618,7 @@ expect 1 'refs missing from the lockfile' 'without the marker the empty entry is
 #     phrase partway through a comment line, never as the whole line. These two lines
 #     are copied verbatim (the warning sign, the backticks and the em dash included).
 tmpl_ci_gate='# ⚠ DE-ONBOARDED from actions.lock, deliberately, like the estate-audit and'
-tmpl_creusot='# Full-SHA pin, DE-ONBOARDED from actions.lock, no `secrets:` — see'
+tmpl_creusot="# Full-SHA pin, DE-ONBOARDED from actions.lock, no \`secrets:\` — see"
 gate_wf "$tmpl_ci_gate"; other_wf; gate_lock empty
 expect 0 'OK' 'real template line (templates/ci-gate-caller.yml:44) is read as the marker'
 gate_wf "$tmpl_creusot"
@@ -744,7 +744,7 @@ got=0; (cd "$work/vend" && BASH_ENV=/dev/null PATH="$work/bin" bash scripts/chec
 if grep -qF "lock-sync-fix" "$work/out"; then fail 'F8 firing: a vendored copy with no helper must not name lock-sync-fix'; else echo 'PASS: F8 firing: no dead lock-sync-fix pointer where the helper is absent'; fi
 touch "$work/vend/scripts/lock-sync-fix.sh"; printf 'lock-sync-fix:\n    true\n' > "$work/vend/Justfile"
 got=0; (cd "$work/vend" && BASH_ENV=/dev/null PATH="$work/bin" bash scripts/check-lock-sync.sh "$work/current") > "$work/out" 2>&1 || got=$?
-grep -qF '`just lock-sync-fix`' "$work/out" && grep -qF 'scripts/lock-sync-fix.sh' "$work/out" || fail 'F8 silence: with helper and recipe the guidance names both'
+if grep -qF "\`just lock-sync-fix\`" "$work/out" && grep -qF 'scripts/lock-sync-fix.sh' "$work/out"; then :; else fail 'F8 silence: with helper and recipe the guidance names both'; fi
 echo 'PASS: F8 silence: helper and recipe present, both named'
 
 if [[ "$census_fails" -gt 0 ]]; then echo "CENSUS: $census_fails fixture(s) failed against $checker" >&2; exit 1; fi

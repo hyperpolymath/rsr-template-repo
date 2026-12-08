@@ -40,8 +40,8 @@ run_shell "export API_TOKEN=\"$TOK\"";           expect "quoted _TOKEN literal b
 run_shell "DB_PASSWORD='hunter2hunter2'";        expect "quoted PASSWORD literal blocks" 1 $?
 run_shell "MY_SECRET=\"$TOK\"";                  expect "quoted _SECRET literal blocks" 1 $?
 run_shell "export X=\"$GH\"";                    expect "provider pattern still blocks" 1 $?
-run_shell 'API_TOKEN="${API_TOKEN}"';            expect "param expansion is not flagged" 0 $?
-run_shell 'API_TOKEN="$(cat /run/secrets/t)"';   expect "command substitution is not flagged" 0 $?
+run_shell "API_TOKEN=\"\${API_TOKEN}\"";            expect "param expansion is not flagged" 0 $?
+run_shell "API_TOKEN=\"\$(cat /run/secrets/t)\"";   expect "command substitution is not flagged" 0 $?
 run_shell 'echo hello';                          expect "clean file passes" 0 $?
 
 echo "== 5 rust-secrets (no leak)"
@@ -54,24 +54,24 @@ run_rust() { # <today> <path> -> rc
   cp "$d/out" "$WORK/last.out"; return $rc; }
 run_rust 2026-11-12 src/main.rs;      expect "./src hit still blocks" 1 $?
 if grep -q "$TOK" "$WORK/last.out"; then bad "blocking output leaks the secret"; else ok "blocking output has no secret text"; fi
-grep -q 'src/main.rs:1' "$WORK/last.out" && ok "file:line still reported" || bad "file:line missing"
+if grep -q 'src/main.rs:1' "$WORK/last.out" && ok "file:line still reported"; then :; else bad "file:line missing"; fi
 run_rust 2026-11-12 crates/a/lib.rs;  expect "outside-src hit blocks after cutoff" 1 $?
 if grep -q "$TOK" "$WORK/last.out"; then bad "wide-scan output leaks the secret"; else ok "wide-scan output has no secret text"; fi
 run_rust 2026-01-01 crates/a/lib.rs;  expect "outside-src hit warns before cutoff" 0 $?
 if grep -q "$TOK" "$WORK/last.out"; then bad "advisory output leaks the secret"; else ok "advisory output has no secret text"; fi
 
 echo "== 2 hypatia CRITICAL count"
-expr="$(grep -m1 -F 'CRITICAL="$(jq' "$WF/hypatia-scan.yml" | sed -E "s/^.*jq '(.*)' hypatia-findings.json.*$/\1/")"
+expr="$(grep -m1 -F "CRITICAL=\"\$(jq" "$WF/hypatia-scan.yml" | sed -E "s/^.*jq '(.*)' hypatia-findings.json.*$/\1/")"
 [ -n "$expr" ] || bad "could not extract CRITICAL jq expression"
 cat > "$WORK/f.json" <<'J'
 [{"severity":"critical","rule_module":"code_scanning_alerts"},
  {"severity":"critical","rule_module":"code_scanning_alerts"},
  {"severity":"high","rule_module":"workflow_audit"}]
 J
-[ "$(jq "$expr" "$WORK/f.json")" = 0 ] && ok "historical alerts do not block" || bad "historical alerts counted"
+if [ "$(jq "$expr" "$WORK/f.json")" = 0 ] && ok "historical alerts do not block"; then :; else bad "historical alerts counted"; fi
 jq '. + [{"severity":"critical","rule_module":"workflow_audit"}]' "$WORK/f.json" > "$WORK/g.json"
-[ "$(jq "$expr" "$WORK/g.json")" = 1 ] && ok "a real critical still blocks" || bad "real critical not counted"
-grep -q 'hypatia-findings.json' "$WF/hypatia-scan.yml" && ok "artifact still carries all findings" || bad "artifact path lost"
+if [ "$(jq "$expr" "$WORK/g.json")" = 1 ] && ok "a real critical still blocks"; then :; else bad "real critical not counted"; fi
+if grep -q 'hypatia-findings.json' "$WF/hypatia-scan.yml" && ok "artifact still carries all findings"; then :; else bad "artifact path lost"; fi
 
 echo "== 1 governance TS verdict"
 if grep -q 'bad_ts' "$WF/governance.yml"; then bad "second inline TS filter still present"; else ok "no inline TS filter"; fi
@@ -81,14 +81,14 @@ if grep -qE '^[[:space:]]*bash \.standards-checkout/scripts/check-ts-allowlist\.
 
 echo "== 3 estate audit gates"
 for g in required-files-check idris2-abi-check; do
-  grep -q "$g" "$WF/main-estate-audit.yml" && ok "$g present" || bad "$g missing"
+  if grep -q "$g" "$WF/main-estate-audit.yml" && ok "$g present"; then :; else bad "$g missing"; fi
 done
-grep -q 'yq -r' "$WF/main-estate-audit.yml" && ok "runs pinned action.yml script" || bad "no pinned-script runner"
+if grep -q 'yq -r' "$WF/main-estate-audit.yml" && ok "runs pinned action.yml script"; then :; else bad "no pinned-script runner"; fi
 
 echo "== 4 rust-ci"
-grep -qF 'cargo fmt --all -- --check' "$WF/rust-ci.yml" && ok "fmt check" || bad "fmt check missing"
-grep -qF 'cargo clippy --locked --all-targets -- -D warnings' "$WF/rust-ci.yml" && ok "clippy -D warnings" || bad "clippy missing"
-grep -qF 'rustup component add rustfmt clippy' "$WF/rust-ci.yml" && ok "components ensured" || bad "components not ensured"
+if grep -qF 'cargo fmt --all -- --check' "$WF/rust-ci.yml" && ok "fmt check"; then :; else bad "fmt check missing"; fi
+if grep -qF 'cargo clippy --locked --all-targets -- -D warnings' "$WF/rust-ci.yml" && ok "clippy -D warnings"; then :; else bad "clippy missing"; fi
+if grep -qF 'rustup component add rustfmt clippy' "$WF/rust-ci.yml" && ok "components ensured"; then :; else bad "components not ensured"; fi
 
 echo; [ "$fail" -eq 0 ] && { echo "PASS: workflow gap fixes ($pass checks)"; exit 0; }
 echo "FAIL: workflow gap fixes ($pass passed, $fail failed)" >&2; exit 1

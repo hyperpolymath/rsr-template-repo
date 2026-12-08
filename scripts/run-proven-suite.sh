@@ -66,6 +66,14 @@ run_lane() {
   shift
   printf '==> [proven-suite] %s\n' "$label"
   "$@" || rc=$?
+  record_lane "$label" "$rc"
+}
+
+# record_lane LABEL RC — account for one finished lane (see run_lane). A lane
+# that is a shell function of this script is run directly, then recorded here,
+# so every call to it is visible to a static reader.
+record_lane() {
+  local label="$1" rc="$2"
   case "$rc" in
     0) printf '    PASS (0): %s\n' "$label"; passed_lanes=$((passed_lanes + 1)) ;;
     2)
@@ -226,7 +234,10 @@ if [ ! -d src/interface/ffi ]; then
   mark_not_applicable "Zig FFI ABI layout & memory-leak unit tests" \
     "not applicable: src/interface/ffi absent (pruned by archetype)"
 elif command -v zig >/dev/null 2>&1; then
-  run_lane "Zig FFI ABI layout & memory-leak unit tests" run_zig_ffi_tests
+  printf '==> [proven-suite] %s\n' "Zig FFI ABI layout & memory-leak unit tests"
+  zig_rc=0
+  run_zig_ffi_tests || zig_rc=$?
+  record_lane "Zig FFI ABI layout & memory-leak unit tests" "$zig_rc"
 elif [ "$REQUIRE_ZIG" -eq 1 ]; then
   printf '    INERT/SETUP (2): zig compiler required (--require-zig) but missing on PATH\n' >&2
   setup_failures=$((setup_failures + 1))
@@ -272,4 +283,4 @@ if [ "$na_lanes" -gt 0 ]; then
 else
   printf 'proven-suite: ALL LANES PASSED\n'
 fi
-exit 0
+(exit 0)

@@ -39,8 +39,11 @@ grep -qP "^160000 commit ${SUB_COMMIT}\tvendor/sub$" "$work/tree" \
     || { cat "$work/tree" >&2; fail 'the submodule did not stay a gitlink at its commit'; }
 if grep -q 'vendor/sub/' "$work/tree"; then fail 'the submodule worktree was vendored as files'; fi
 if grep -q 'becomes-dir' "$work/tree"; then cat "$work/tree" >&2; fail 'the ignored file in a path that became a directory was read'; fi
-grep -qP '\tuntracked.txt$' "$work/tree" && grep -qP '\ta$' "$work/tree" \
-    || { cat "$work/tree" >&2; fail 'the work tree was not read as git add -A would commit it'; }
+if grep -qP '\tuntracked.txt$' "$work/tree" && grep -qP '\ta$' "$work/tree"; then
+    :
+else
+    { cat "$work/tree" >&2; fail 'the work tree was not read as git add -A would commit it'; }
+fi
 # The checkout's own .git was not written: its index still lists becomes-dir.
 g0 -C "$D" ls-files --error-unmatch becomes-dir >/dev/null 2>&1 || fail 'tree_of wrote to the checkout index'
 

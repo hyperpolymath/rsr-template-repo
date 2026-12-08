@@ -7,14 +7,14 @@
 # Two halves:
 #
 #   1. governance_badge_test.js - hermetic behaviour tests for
-#      scripts/governance-badge.js (state -> badge table, byte-equality no-op,
-#      API-error classification, conflict reconciliation, orphan creation,
-#      guards). It runs the helper against an in-process mock of the GitHub
-#      REST API, so nothing here touches github.com or a real branch.
+#      scripts/governance-badge.js (state -> badge table, the no-false-green
+#      evidence rules, `stage`, I-JSON/JCS well-formedness of every staged
+#      badge, and proof the helper touches no git ref and no network). Nothing
+#      here talks to github.com.
 #
 #   2. the wiring checks below - the workflow must actually call that helper,
-#      must publish for skipped lanes too, must serialise publications, must
-#      keep least privilege, and must not regress to inline `gh api` writes.
+#      must stage for skipped lanes too, must keep least privilege, and must not
+#      regress to a branch write (git push/commit, refs API, inline `gh api`).
 #      Each group is also run against a deliberately broken copy of the
 #      workflow, so the checks are proven to be able to fail.
 #
@@ -35,6 +35,11 @@ README="$REPO_DIR/README.adoc"
 HELPER="$REPO_DIR/scripts/governance-badge.js"
 PAGES="$REPO_DIR/.github/workflows/pages.yml"
 JS_SUITE="$REPO_DIR/tests/workflows/governance_badge_test.js"
+# The helper without its comment lines: the header may name the retired design,
+# the code may not use it.
+HELPER_CODE="$(mktemp)"
+trap 'rm -f -- "$HELPER_CODE"' EXIT
+grep -Ev '^[[:space:]]*(//|\*|/\*)' "$HELPER" > "$HELPER_CODE"
 
 fail=0
 
@@ -63,7 +68,7 @@ if [[ "$(basename "$RUNTIME")" == node ]] &&
     exit 2
 fi
 
-echo "=== 1. Behaviour: rendering, publication decisions, API errors ==="
+echo "=== 1. Behaviour: rendering, staging, I-JSON/JCS, no git or network ==="
 echo "runtime: $RUNTIME ($("$RUNTIME" --version 2>&1 | head -1))"
 echo "repo:    $REPO_DIR"
 echo "shell:   $BASH_VERSION (errexit $(case $- in *e*) echo on;; *) echo off;; esac))"
@@ -189,6 +194,13 @@ wiring_checks() {
     hasnt "a publication fault must fail the step" 'continue-on-error: true' "$publish_step"
     has "a missing artifact is not fatal at download time" '^        continue-on-error: true$' "$download_step"
 
+    echo "  --- the badge job no longer touches git refs ---"
+    hasnt "the badges job runs no git write (push, commit, tag, branch, checkout -b, update-ref)" 'git[[:space:]]+(push|commit|tag|branch|checkout[[:space:]]+(-b|--orphan)|update-ref|switch[[:space:]]+-c|worktree)' "$badge_job"
+    hasnt "the badges job names no git ref or governance-badges branch outside comments" '^[^#]*(refs/heads/governance|/git/refs|governance-badges)' "$badge_job"
+    has "the badges job does not persist a git credential" '^          persist-credentials: false$' "$badge_job"
+    hasnt "the badges job has no token in its environment" 'GITHUB_TOKEN|GH_TOKEN|github\.token|secrets\.' "$badge_job"
+    hasnt "the workflow never publishes to a governance-badges branch" '^[^#]*governance-badges' "$workflow"
+
     echo "  --- actions stay pinned ---"
     local unpinned
     unpinned="$(grep -E '^\s+-? ?uses:' "$badge_job" | grep -Ev '@[a-f0-9]{40}( |$)' || true)"
@@ -225,8 +237,9 @@ wiring_checks() {
     has "README reads the stable Pages URL" 'https://(\{\{OWNER\}\}|[A-Za-z0-9_.-]+)\.github\.io/(\{\{REPO\}\}|[A-Za-z0-9_.-]+)/badges/k9\.json' "$README"
     hasnt "README no longer reads the ruleset-blocked branch" 'governance-badges/badges/k9\.json' "$README"
     else echo "  SKIP: README badge URL (not the template tree)"; fi
-    has "the orphan commit is built with no parents" 'parents: \[\]' "$HELPER"
-    hasnt "the helper never names a source branch as a ref" 'refs/heads/(main|master)' "$HELPER"
+    hasnt "the helper has no branch or refs code" 'refs/heads|/git/refs|--branch|orphan' "$HELPER_CODE"
+    hasnt "the helper has no network or token code" 'fetch\(|node:https?|GITHUB_TOKEN|GH_TOKEN|api\.github\.com' "$HELPER_CODE"
+    hasnt "the helper does not assume a governance-badges branch" 'governance-badges' "$HELPER_CODE"
 
     rm -rf "$tmpdir"
     return "$WIRE_FAIL"
@@ -279,6 +292,10 @@ fire_case "giving the badges job a branch-write permission again" \
     "s/^      contents: read\$/      contents: write/"
 fire_case "failing the artifact download instead of publishing grey" \
     "s/^        continue-on-error: true$/        continue-on-error: false/"
+fire_case "adding a git push back to the badges job" \
+    "s/^          bun scripts\/governance-badge\.js stage/          git push origin HEAD:governance-badges\n          bun scripts\/governance-badge.js stage/"
+fire_case "naming the governance-badges branch in the badges job" \
+    "s/^          DEST: badges\/k9\.json/          DEST: badges\/k9.json\n          BRANCH: governance-badges/"
 fire_case "pointing the publisher back at inline gh api" \
     "s/bun scripts\/governance-badge\.js stage/gh api repos\/\$GITHUB_REPOSITORY\/contents\/\$DEST/"
 
@@ -290,7 +307,7 @@ fire_case "pointing the publisher back at inline gh api" \
 # YAML and RUN against a stub `gh`: a stale run must write current=false and a
 # current run current=true, and neither may fail the step.
 pages_freshness_checks() {
-    local pages="$1" tmp block step rc
+    local pages="$1" tmp block rc
     WIRE_FAIL=0
     tmp="$(mktemp -d)"
     block="$tmp/deploy.yml"
