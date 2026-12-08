@@ -10,15 +10,16 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
-* **The standards owner is named once, and every place that names it is checked against that one source (owner ruling 2026-12-08).** The canon moved
-  from `hyperpolymath/standards` to `metadatastician/standards`, and a workflow call to the old owner now starts no jobs. `.machine_readable/standards-repo.txt`
-  holds the one `OWNER/REPO` (`scripts/standards-repo.sh` reads it, failing closed on a missing, malformed or doubled value). `governance_policy_test.sh`
-  checked the governance call and its `actions.lock` record against an owner taken from the call itself (so a call and a lock that consistently named a forged
-  owner agreed with each other, and the test accepted either the old or the new owner); it now takes the owner from the one source: the canonical owner
-  passes, the former owner fails with a message saying the owner moved, a consistently forged owner fails. New `tests/workflows/standards_owner_test.sh` scans
-  every `uses:` and `repository:` in the workflows, every github.com/raw/api URL, and every spelling of `hyperpolymath/standards`, and fails on any owner but
-  the canonical one (the former owner is allowed only in dated history and data, each listed with its reason). Workflow `uses:` lines stay literals (a workflow
-  cannot read a file); the test is what makes the single source binding.
+* **Badges are an artifact deployed to Pages; the branch route is gone (owner ruling 2026-12-08).** The `Branch-Floor` rulesets refuse creating or updating the
+  `governance-badges` branch (HTTP 422, measured in quintessence), so no badge goes to a git ref. The workflow, `pages.yml` and the README badge URL already used
+  the Pages route; this removes the rest: `scripts/governance-badge.js` loses `publish`, the GitHub API client, the orphan-branch code and every
+  `governance-badges` assumption (`publish` now exits 1 saying it is retired), and keeps `render` and `stage`. The badge is now I-JSON/JCS: keys
+  `color,label,message,schemaVersion`, no whitespace, one newline, which `scripts/check-ijson-jcs.sh --enforce` accepts (the old key order did not). A lane
+  artifact in the old order is refused as evidence (grey, exit 3), so the job that renders it and the job that stages it must run the same script version.
+  `tests/workflows/governance_badge_test.js` drops the mock GitHub API (73 checks): every state is staged and run through the I-JSON/JCS checker, evidence
+  faults stay grey, the helper's code has no network/branch/token use and leaves a git work tree's refs untouched; `governance_badge_test.sh` adds wiring
+  checks and two firing controls that the badge job runs no git write and names no `governance-badges`. Minted repos still on the `publish` workflow need the
+  workflow and script updated together and Pages enabled with source "GitHub Actions"; their old `governance-badges` branches are left orphaned.
 * **The eclexiaiser manifest check validates the real file and fails closed (owner ruling 2026-12-08).** `eclexiaiser-validate.yml` and job 5 of
   `dogfood-gate.yml` tested a ROOT `eclexiaiser.toml`; the manifest moved to `.machine_readable/configs/` and both passed vacuously (`exit 0`, nothing
   checked), as did the scorecards in `dogfood-gate.yml` and `dogfood-summary.yml`. All four now call one script, `scripts/check-eclexiaiser-manifest.sh`:

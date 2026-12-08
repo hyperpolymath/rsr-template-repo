@@ -150,7 +150,7 @@ jobs:
   #
   # It is no longer written to a branch. The estate's Branch-Floor ruleset
   # applies to every branch and requires a pull request, so a direct write to
-  # the old `governance-badges` orphan branch was refused (HTTP 409). A Pages
+  # the old `governance-badges` orphan branch was refused (HTTP 409/422). A Pages
   # deployment is not a branch write, so the ruleset is satisfied, not bypassed.
   #
   # Operational contract (the long form is in .github/workflows/README.adoc):

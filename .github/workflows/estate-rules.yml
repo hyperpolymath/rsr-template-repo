@@ -457,6 +457,46 @@ jobs:
       # hypatia-scan, main-estate-audit, rust-ci and secret-scanner.
       - name: Inline workflow gap fixes (behaviour + negative controls)
         run: bash tests/workflows/workflow_gap_fixes_test.sh
+      # Self-tests that existed with no step to run them (owner ruling 2026-12-08: an unwired test is
+      # not done). Each passed on main when it was wired; each is one fast bash script.
+      #
+      # check_eclexiaiser_manifest_test.sh runs every case under BOTH gawk and mawk (the manifest check
+      # reads the deed through scripts/deed-field.sh, which uses awk) and fails if either is missing.
+      # mawk is the runner's default awk; gawk is installed when absent and its major version is
+      # asserted, so a different awk cannot stand in for it. (An exact apt version is not pinned: the
+      # security pocket replaces it, and a pin that stops resolving would turn this step red for a
+      # reason that is not the test's.)
+      - name: Install gawk (the eclexiaiser manifest test runs under both awks)
+        run: |
+          set -euo pipefail
+          command -v mawk >/dev/null || { echo "mawk is expected as the runner's default awk" >&2; exit 1; }
+          command -v gawk >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q gawk; }
+          gawk --version | head -n 1 | grep -q '^GNU Awk 5\.'
+      - name: Eclexiaiser manifest check fails closed (gawk and mawk)
+        run: bash tests/workflows/check_eclexiaiser_manifest_test.sh
+      - name: TEST-NEEDS is an empty, child-owned stub at mint (static)
+        run: bash tests/workflows/test_needs_stub_test.sh
+      - name: TEST-NEEDS is minted, not carried verbatim
+        run: bash tests/workflows/test_needs_minted_test.sh
+      - name: Container engine selection
+        run: bash tests/workflows/container_engine_test.sh
+      - name: Dependabot auto-merge policy
+        run: bash tests/workflows/dependabot_automerge_test.sh
+      - name: Devcontainer
+        run: bash tests/workflows/devcontainer_test.sh
+      - name: Julia library archetype
+        run: bash tests/workflows/julia_library_test.sh
+      # Needs a yq that can write KYAML: the verified yq 4.53.3 installed above. Not observed passing
+      # outside CI (the yq in the sandbox it was written in is 4.44.3, which has no KYAML encoder, and the
+      # test then exits 1 saying so); this step is where it is first run against the pinned yq.
+      - name: KYAML formatter controls
+        run: bash tests/workflows/kyaml_format_test.sh
+      - name: README badge prose
+        run: bash tests/workflows/readme_badge_prose_test.sh
+      - name: Workflow validation (every workflow file)
+        run: bash tests/workflows/validate_workflows_test.sh .github/workflows
+      - name: Workflow evidence
+        run: bash tests/workflows/workflow_evidence_test.sh
   # The three end-to-end mints: a Use-this-template child, a minted repo minted
   # again, and the old-to-new template upgrade. They need the same tools as the
   # steps above (installed here by the same commands, pinned and checksum-verified).
