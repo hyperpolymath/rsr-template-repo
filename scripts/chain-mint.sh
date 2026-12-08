@@ -180,7 +180,7 @@ tree_of() {
 # with_index NAME CMD… — run git CMD in M against the scratch index NAME.
 with_index() { local i="$WORK/index.$1"; shift; GIT_INDEX_FILE="$i" g --literal-pathspecs -C "$M" "$@"; }
 P_DEED_NAME="$(basename "$PDEED")"
-IDENTITY=("$P_DEED_NAME" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc)
+IDENTITY=("$P_DEED_NAME" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc docs/status/TEST-NEEDS.adoc)
 # The deed's name in the replayed base is held too: a parent that renamed its
 # deed would otherwise carry the old name's deletion, which also removes the
 # fresh mint's deed (it is a rename of that same file) (Codex review of #277).
@@ -266,7 +266,7 @@ g -C "$F" checkout-index -a -f
 # review of #277). The files the new mint owns (the deed, CLAUDE.md, the map,
 # the roadmap) are declared already, and are regenerated below.
 FRESH="$(g -C "$F" rev-parse refs/chain/fresh)"
-OWNED=("${REPO}_chora.deed" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc)
+OWNED=("${REPO}_chora.deed" CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc docs/status/ROADMAP.adoc docs/status/TEST-NEEDS.adoc)
 is_owned() { local o; for o in "${OWNED[@]}"; do [ "$1" = "$o" ] && return 0; done; return 1; }
 # inherited — "STATUS\0PATH\0" for every path where F differs from the fresh mint.
 inherited() { g -C "$F" add -A; g -C "$F" diff --cached -z --no-renames --name-status "$FRESH"; }

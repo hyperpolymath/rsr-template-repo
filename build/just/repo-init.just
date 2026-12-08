@@ -1375,6 +1375,10 @@ repo-init archetype="":
         # The template's journal is not the child's: install the stub.
         mkdir -p docs/status
         cp build/templates/ROADMAP.adoc.in docs/status/ROADMAP.adoc
+        # Likewise the template's test inventory: it describes the template's own modules and
+        # claims a CRG grade, none of which is this repository's. Install an empty, child-owned
+        # stub that claims nothing (owner ruling 2026-12-08).
+        cp build/templates/TEST-NEEDS.adoc.in docs/status/TEST-NEEDS.adoc
         rm -rf build/templates          # template-only; not part of your repo
         echo "  uuid:  $REPO_UUID"
         echo "         (the chora id: UUIDv8 of the birth path ${FORGE}/${OWNER}/${REPO},"
@@ -1592,7 +1596,7 @@ repo-init archetype="":
         [ "${DEED_IN#./}" = "${REPO}_chora.deed" ] || _removed+=("${DEED_IN#./}")
         _list added; echo
         _list removed "${_removed[@]}"; echo
-        _list diverged "${REPO}_chora.deed" docs/status/ROADMAP.adoc CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc; echo "))"
+        _list diverged "${REPO}_chora.deed" docs/status/ROADMAP.adoc docs/status/TEST-NEEDS.adoc CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc; echo "))"
     } | put_clause variant
     if [ "$PARENT_PIN" = "UNASSIGNED" ]; then
         echo "  provenance: $DEED_OUT (variant) — parent-pin UNASSIGNED (offline?)"
@@ -1886,7 +1890,7 @@ repo-init archetype="":
     # already. Written into the (variant (paths)) lists by awk, which takes the
     # paths as data and escapes \ and " in deed strings.
     if [ -n "$_REPLAY" ]; then
-        _owned=("${REPO}_chora.deed" docs/status/ROADMAP.adoc CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc)
+        _owned=("${REPO}_chora.deed" docs/status/ROADMAP.adoc docs/status/TEST-NEEDS.adoc CLAUDE.md docs/architecture/REPOSITORY-MAP.adoc)
         _is_owned() { local _o; for _o in "${_owned[@]}"; do [ "$1" = "$_o" ] && return 0; done; return 1; }
         # _files DIR — DIR's own files, one per line (tracked, or untracked and not
         # ignored), as the drift gate lists them. This tree is read under its own

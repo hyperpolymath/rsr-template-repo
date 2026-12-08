@@ -239,6 +239,48 @@ rm -f "$work"/stale-tooling/scripts/rust-helpers-check.sh
 rm -rf "$work"/stale-tooling/session "$work"/stale-tooling/benches
 no "control: with the shell files of a declared path removed, the declaration no longer matches the tree" tooling_ok "$work/stale-tooling"
 
+echo "── 8. TEST-NEEDS is an empty, child-owned stub at mint (owner ruling 2026-12-08) ──"
+# The template keeps a test inventory of ITS OWN modules and a CRG grade in docs/status/TEST-NEEDS.adoc.
+# A child inherits neither: repo-init installs build/templates/TEST-NEEDS.adoc.in instead, as it does for
+# ROADMAP.adoc, and declares the file in (variant (paths :diverged)). Checked on all four mints: plain and
+# docs (minted above) and rust-cli and julia-library (minted here).
+echo "── mint: rust-cli, julia-library ──"
+if mint rust rust-cli; then ok "just repo-init rust-cli completes"; else bad "rust-cli mint failed"; tail -15 "$work/rust.mint.log" >&2; exit 1; fi
+if mint julia julia-library; then ok "just repo-init julia-library completes"; else bad "julia-library mint failed"; tail -15 "$work/julia.mint.log" >&2; exit 1; fi
+tn=docs/status/TEST-NEEDS.adoc
+claim_re='CRG|ACHIEVED|\[x\]|✅|PASSING|^\|[^=]|Source modules|rsr-template-repo'
+yes "control: the claim detector fires on the TEMPLATE's own inventory (it claims a CRG grade and a module list)" grep -Eq "$claim_re" "$repo/$tn"
+yes "the template's TEST-NEEDS is unchanged by the mint work (the snapshot equals this checkout)" cmp -s "$repo/$tn" "$T/$tn"
+stub_ok() { # DIR — an empty, child-owned stub: titled with the child's name, no claim line, not the template's text
+    local dir="$1"
+    [ -f "$dir/$tn" ] || return 1
+    grep -qxF '= MintCheck TEST-NEEDS' "$dir/$tn" || return 1
+    ! grep -Eq "$claim_re" "$dir/$tn" || return 1
+    ! cmp -s "$dir/$tn" "$repo/$tn" || return 1
+    ! grep -qE '\{\{[A-Za-z_]+\}\}' "$dir/$tn"
+}
+declared_diverged() { (cd "$1" && bash scripts/deed-field.sh --list "$1/mintcheck_chora.deed" variant/paths diverged 2>/dev/null) | grep -Fxq "$tn"; }
+drift_in() { (cd "$1" && RSR_MINT_TOOL_CACHE="$work/tools" bash scripts/check-mint-drift.sh "$T") > "$work/drift-$(basename "$1").log" 2>&1; }
+validate_in() { (cd "$1" && just validate) > "$work/validate-$(basename "$1").log" 2>&1; }
+for m in plain docs rust julia; do
+    dir="$work/$m"
+    yes "$m mint: TEST-NEEDS is the empty stub (child's title, no claim line, none of the template's text)" stub_ok "$dir"
+    yes "$m mint: TEST-NEEDS is declared in (variant (paths :diverged))" declared_diverged "$dir"
+    if drift_in "$dir"; then ok "$m mint: check-mint-drift passes"; else bad "$m mint: check-mint-drift failed"; tail -8 "$work/drift-$m.log" >&2; fi
+    if validate_in "$dir"; then ok "$m mint: just validate passes"; else bad "$m mint: just validate failed"; tail -8 "$work/validate-$m.log" >&2; fi
+done
+# controls: the declaration is what makes the file the child's to edit. A child that writes its own
+# needs into TEST-NEEDS passes drift while the file is declared diverged, and fails it (naming the file)
+# once the declaration is gone.
+cp "$D/$tn" "$work/tn8.bak"; dd8="$D/mintcheck_chora.deed"; cp "$dd8" "$work/chora8.bak"
+printf '\n* the child'"'"'s own need: a test for the importer\n' >> "$D/$tn"
+yes "a child's own edit of TEST-NEEDS passes drift while the file is declared diverged" drift_in "$D"
+sed -i 's#"docs/status/TEST-NEEDS.adoc" ##; s# "docs/status/TEST-NEEDS.adoc"##' "$dd8"
+if drift_in "$D"; then bad "control: drift passed with the child's TEST-NEEDS edit and no declaration"
+else yes "control: drift FAILS naming TEST-NEEDS once its declaration is removed" grep -Fq 'TEST-NEEDS' "$work/drift-docs.log"; fi
+cp "$work/chora8.bak" "$dd8"; cp "$work/tn8.bak" "$D/$tn"
+yes "control: restored, drift passes again" drift_in "$D"
+
 echo
 echo "docs_mint_test: $pass checks passed, $failed failed"
 [ "$failed" -eq 0 ]
