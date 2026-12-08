@@ -14,11 +14,11 @@
 # Usage: bash tests/workflows/test_needs_stub_test.sh        Exit: 0 all hold | 1 a check failed
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-STUB="$ROOT/build/templates/TEST-NEEDS.adoc.in"
+TN_IN="$ROOT/build/templates/TEST-NEEDS.adoc.in"
 RECIPE="$ROOT/build/just/repo-init.just"
 CHAIN="$ROOT/scripts/chain-mint.sh"
 TEMPLATE_DOC="$ROOT/docs/status/TEST-NEEDS.adoc"
-if [ ! -f "$STUB" ]; then echo "Self-skipping: $STUB not found (repo is already instantiated)."; exit 0; fi
+if [ ! -f "$TN_IN" ]; then echo "Self-skipping: $TN_IN not found (repo is already instantiated)."; exit 0; fi
 
 FAILS=0; CASES=0
 ok()  { CASES=$((CASES+1)); echo "  PASS  $1"; }
@@ -31,17 +31,17 @@ WORK="$(mktemp -d)"; trap 'rm -rf -- "$WORK"' EXIT
 if grep -Eq "$CLAIM_RE" "$TEMPLATE_DOC"; then ok "control: the claim detector fires on the template's own TEST-NEEDS"
 else bad "control: the claim detector finds nothing in the template's TEST-NEEDS (it would prove nothing)"; fi
 # 2. the stub claims nothing
-if ! grep -Eq "$CLAIM_RE" "$STUB"; then ok "the stub holds no claim line"; else bad "the stub holds a claim line"; grep -En "$CLAIM_RE" "$STUB" >&2; fi
+if ! grep -Eq "$CLAIM_RE" "$TN_IN"; then ok "the stub holds no claim line"; else bad "the stub holds a claim line"; grep -En "$CLAIM_RE" "$TN_IN" >&2; fi
 # 3. a stub with a claim added is refused by the same detector
-{ cat "$STUB"; echo "== CRG Grade: C — ACHIEVED"; } > "$WORK/claiming.adoc"
+{ cat "$TN_IN"; echo "== CRG Grade: C — ACHIEVED"; } > "$WORK/claiming.adoc"
 if grep -Eq "$CLAIM_RE" "$WORK/claiming.adoc"; then ok "control: a stub that claims a CRG grade is caught"; else bad "control: a claiming stub was not caught"; fi
 # 4. it renders: the only brace token is the project name, and it becomes the child's title
-tokens="$(grep -o '{{[A-Za-z_]*}}' "$STUB" | sort -u | tr '\n' ' ')"
+tokens="$(grep -o '{{[A-Za-z_]*}}' "$TN_IN" | sort -u | tr '\n' ' ')"
 if [ "$tokens" = '{{PROJECT_NAME}} ' ]; then ok "the stub uses only {{PROJECT_NAME}}"; else bad "unexpected brace tokens in the stub: $tokens"; fi
-sed 's/{{PROJECT_NAME}}/MintCheck/g' "$STUB" > "$WORK/rendered.adoc"
+sed 's/{{PROJECT_NAME}}/MintCheck/g' "$TN_IN" > "$WORK/rendered.adoc"
 if grep -qxF '= MintCheck TEST-NEEDS' "$WORK/rendered.adoc" && ! grep -q '{{' "$WORK/rendered.adoc"; then ok "rendered, the title is the child's name and no token is left"
 else bad "the rendered stub is wrong"; fi
-if sed -n 1p "$STUB" | grep -q '^// SPDX-License-Identifier: ' && sed -n 1p "$STUB" | cmp -s - <(sed -n 1p "$TEMPLATE_DOC"); then ok "the stub carries the same SPDX header line as the document it replaces (no licence is changed)"
+if sed -n 1p "$TN_IN" | grep -q '^// SPDX-License-Identifier: ' && sed -n 1p "$TN_IN" | cmp -s - <(sed -n 1p "$TEMPLATE_DOC"); then ok "the stub carries the same SPDX header line as the document it replaces (no licence is changed)"
 else bad "the stub's SPDX header differs from the template document's"; fi
 # 5. the recipe installs it where it installs ROADMAP, and declares it as the child's own
 if grep -Fq 'cp build/templates/TEST-NEEDS.adoc.in docs/status/TEST-NEEDS.adoc' "$RECIPE" \
