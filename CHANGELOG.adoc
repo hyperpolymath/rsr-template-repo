@@ -10,6 +10,16 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **The eclexiaiser manifest check validates the real file and fails closed (owner ruling 2026-12-08).** `eclexiaiser-validate.yml` and job 5 of
+  `dogfood-gate.yml` tested a ROOT `eclexiaiser.toml`; the manifest moved to `.machine_readable/configs/` and both passed vacuously (`exit 0`, nothing
+  checked), as did the scorecards in `dogfood-gate.yml` and `dogfood-summary.yml`. All four now call one script, `scripts/check-eclexiaiser-manifest.sh`:
+  a present manifest needs `[project]`, a non-empty name and at least one `[[functions]]`; an ABSENT manifest FAILS unless the repo deed declares it
+  removed in `(variant (paths :removed))` (read with `deed-field.sh`, as `interface-pruned.sh` does), as a mint that pruned the Zig seam does through
+  `prune-eclexiaiser-sources.sh`, and then the step prints an explicit `SKIP` and the scorecard shows "not applicable (declared removed)" (out of the
+  maximum, not a pass). A manifest that exists and is also declared removed is a contradiction and fails. `TOPOLOGY.adoc` no longer claims "6 scorecard
+  dimensions" or "resource scoring": it says what the step checks. Tests: `tests/workflows/check_eclexiaiser_manifest_test.sh` (36 checks, every
+  case under both gawk and mawk) and section 9 of `tests/e2e/docs_mint_test.sh` (real plain, docs, rust-cli and julia-library mints). Every repo minted
+  before this carries the old step; see the PR for the estate-drift note.
 * **A mint replaces `docs/status/TEST-NEEDS.adoc` with an empty, child-owned stub (owner ruling 2026-12-08).** The template's TEST-NEEDS is an
   inventory of the template's own modules with a CRG grade; a child inherited it (retitled by the self-name pass) and so carried a grade and a module
   list that describe the template. `just repo-init` now installs `build/templates/TEST-NEEDS.adoc.in` instead, as it does for `ROADMAP.adoc`: a title,
