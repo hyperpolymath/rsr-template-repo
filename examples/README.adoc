@@ -7,7 +7,7 @@
 The four archived Cargo workspaces and the historical `rhodium-minimal`
 example are available together with their tutorial and original licensing
 context. They predate the current archetypes. For a new project, see
-link:../archetypes/README.adoc[the maintained archetypes].
+https://github.com/hyperpolymath/rsr-template-repo/blob/main/archetypes/README.adoc[the maintained archetypes].
 
 https://github.com/hyperpolymath/rsr-template-repo/tree/4e143ed83ddb425233d0794a4841e8f3f880d170/preserved/rsr-493[Browse the historical collection].
 The five examples, README and tutorial are preserved at their original
