@@ -1,3 +1,25 @@
 // SPDX-License-Identifier: CC-BY-SA-4.0
 // Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
 = examples Pillar
+
+== Historical RSR examples
+
+The four archived Cargo workspaces and the historical `rhodium-minimal`
+example are available together with their tutorial and original licensing
+context. They predate the current archetypes. For a new project, see
+https://github.com/hyperpolymath/rsr-template-repo/blob/main/archetypes/README.adoc[the maintained archetypes].
+
+https://github.com/hyperpolymath/rsr-template-repo/tree/4e143ed83ddb425233d0794a4841e8f3f880d170/preserved/rsr-493[Browse the historical collection].
+The five examples, README and tutorial are preserved at their original
+paths under `examples/`. The source and destination Git trees are both
+`19429c5d8e8c7ba9153bb9fb4b710638fbe5775a` (89 files, 389,740 bytes).
+
+[source,sh]
+----
+git fetch --depth=1 https://github.com/hyperpolymath/rsr-template-repo.git refs/heads/preservation/rsr-examples-493
+git rev-parse '4e143ed83ddb425233d0794a4841e8f3f880d170:preserved/rsr-493/examples'
+git ls-tree -r '4e143ed83ddb425233d0794a4841e8f3f880d170:preserved/rsr-493/examples'
+----
+
+The original archive and its advisory history remain available in
+https://github.com/metadatastician/standards/issues/493[standards #493].
