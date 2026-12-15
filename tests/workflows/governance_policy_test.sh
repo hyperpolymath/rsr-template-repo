@@ -311,15 +311,15 @@ const isTemplateTree = (() => {
   catch { return false; }
 })();
 if (!isTemplateTree) {
-  console.log("SKIP: canon 2.1.5 identity (not the template tree; is-template-tree.sh says no)");
+  console.log("SKIP: canon 2.2.0 identity (not the template tree; is-template-tree.sh says no)");
   process.exit(0);
 }
 const field = (key) => execFileSync("bash", [resolve(root, "scripts/deed-field.sh"),
   resolve(root, "rsr-template-repo_chora.deed"), "canon", key], { encoding: "utf8" }).trim();
 assert.deepEqual([field("version"), field("criteria-sha256"), field("gates-sha256")], [
-  "2.1.5",
+  "2.2.0",
   "6a5aa8857bd0d0d58ef48827938ca17c251b6b854dacf59d306388d61694d82a",
-  "5c510bba025be718deebb12d0333bfe7db2da43c66578b728b1a334df65290b1",
-], "canon 2.1.5 keeps the criteria identity and adopts the gate table 0.3.1 identity");
-console.log("PASS: the deed adopts the complete canon 2.1.5 identity");
+  "96caff54084c3b2de640f39946a2544970f2e45c437659df071d44752129daf8",
+], "canon 2.2.0 keeps the criteria identity and adopts the gate table 0.4.0 identity");
+console.log("PASS: the deed adopts the complete canon 2.2.0 identity");
 JS
