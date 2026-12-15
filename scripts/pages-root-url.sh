@@ -21,7 +21,10 @@ set -euo pipefail
 owner="${1:?usage: pages-root-url.sh OWNER REPO}"
 repo="${2:?usage: pages-root-url.sh OWNER REPO}"
 
-if [ "${repo,,}" = "${owner,,}.github.io" ]; then
+# tr, not the Bash 4 case-conversion expansion: macOS ships Bash 3.2.
+repo_lc=$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')
+owner_lc=$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')
+if [ "$repo_lc" = "$owner_lc.github.io" ]; then
     lb=$(printf '\x7b\x7b'); rb=$(printf '\x7d\x7d')
     printf 's|https://%sOWNER%s\\.github\\.io/%sREPO%s/|https://%sOWNER%s.github.io/|g\n' \
         "$lb" "$rb" "$lb" "$rb" "$lb" "$rb"
