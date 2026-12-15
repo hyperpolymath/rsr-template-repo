@@ -18,6 +18,10 @@ version is 0.1.0 (`Justfile`, `CITATION.cff`, tag `v0.1.0`, deed
 
 == Milestones
 
+=== 2026-12-08 — mint hardening merged; handover written
+
+#537 to #554 merged on 7 and 8 December (quality exemption, tooling gate, docs prune at mint, TEST-NEEDS stub, eclexiaiser check, standards owner pin, wired self-tests, badges via Pages). Main run 48022984896 (head `e400494`): `estate-rules-core` and `estate-rules-e2e` success, `docs_mint_test` 86/86. Receipts, open items and estate drift for minted repos: `docs/handover/2026-12-15.adoc`.
+
 === 2026-12-08 — root-shape benchmark history follows the workload
 
 The loop increase in #519 landed, but the suite was comparing its 300 checks

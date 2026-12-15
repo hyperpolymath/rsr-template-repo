@@ -25,10 +25,12 @@
 # template-only material removed at mint, or a capability-gated module.
 #
 # The allow set is DERIVED, not only listed (standards
-# TEMPLATE-APPLICABILITY-POLICY: baseline ∪ { M : gate(M) ⊆ capabilities }):
-# root-allow.txt is the baseline, and every root-level module that the vendored
-# gate table (.machine_readable/template-capability-gates.toml) gates on a
-# capability the repo profile declares is admitted as optional. With nothing
+# TEMPLATE-APPLICABILITY-POLICY: baseline ∪ { M : gate(M) ⊆ capabilities }
+# ∪ { P : permit(P) ∈ capabilities }): root-allow.txt is the baseline, and
+# every root-level entry that the vendored gate table
+# (.machine_readable/template-capability-gates.toml) gates ([gates]) or permits
+# ([permits]) on a capability the repo profile declares is admitted as
+# optional. With nothing
 # declared the behaviour is exactly the static list. See the "Derived
 # allowlist" block below for what is and is not derived.
 #
@@ -295,12 +297,18 @@ fi
 # Read in-process with the rules gates_section and the old sed applied: the
 # body of the exact line "[gates]" up to the next line that starts with "[",
 # comment and blank lines skipped, then `"key" = "capability"` rows.
+#
+# [permits] rows (gate table 0.4.0, owner ruling 2026-12-15) are read the same
+# way and admit the same way: a permit says a declared capability MAY carry
+# that root entry. It is never required here either. The two sections differ
+# only for check-rsr-profile.sh, where a [gates] row is two-way (MISSING and
+# VESTIGIAL) and a permit is neither.
 GATE_ROWS=""
 if [ -f "$GATES_FILE" ]; then
     in_gates=0
     re_row='^[[:space:]]*"([^"]*)"[[:space:]]*=[[:space:]]*"([^"]*)"'
     while IFS= read -r line || [ -n "$line" ]; do
-        if [ "$line" = "[gates]" ]; then in_gates=1; continue; fi
+        if [[ "$line" == "[gates]" || "$line" == "[permits]" ]]; then in_gates=1; continue; fi
         if [[ "$line" == '['* ]]; then in_gates=0; continue; fi
         [ "$in_gates" -eq 1 ] || continue
         [[ "$line" =~ ^[[:space:]]*# ]] && continue
