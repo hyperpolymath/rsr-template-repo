@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= Handover, 2026-12-15: template work of 7 and 8 December
+
+What this is: a hand-over of the rsr-template-repo work merged on 7 and 8 December 2026, written on 15 December from the merged pull requests and the CI runs named below. It states only what those receipts show. Where a statement rests on someone's report and not on a receipt, it says so.
+
+Written from `main` at `8f27b14` (the owner has merged #565 to #572 since; those are not covered here). It does not touch `LICENSE*`, the owner's `preserved/` changes, or the open pull requests #573, #574 and #575.
+
+== Merged work
+
+Dates are the `merged_at` day (UTC) from the GitHub API; the SHA is the merge commit. All were merged by the owner.
+
+[cols="1,1,1,4", options="header"]
+|===
+| PR | Merged | Merge SHA | What
+
+| #537 | 2026-12-07 | `b01f90907` | `just quality` accepts N/A only for a repository that declares `:archetype "docs"` (typed exemption; contradiction and undeclared cases still fail).
+| #538 | 2026-12-07 | `4e9df4e74` | Follow-up to #537: the policy is repo-owned (`scripts/quality-policy.sh`, `scripts/deed-lint-pin.sh`); the vendored engine gains only generic interfaces (typed `PROVISION-RESULT` line, strict deed readers). Needed a canon patch to `metadatastician/standards` that this session could not push.
+| #539 | 2026-12-07 | `8b089f5cc` | The FFI-test gate never skips silently (loud `SKIP` when `zig` is absent); `tests/interface-pruned-test.sh` tests the gate in both directions.
+| #541 | 2026-12-07 | `b06eba61d` | Shell is tooling, not product: a declared `(tooling …)` clause and a tooling gate (first version).
+| #542 | 2026-12-07 | `c391a3a68` | Follow-up to #541 (merged before the rework landed): the reworked `(tooling …)` clause and gate.
+| #543 | 2026-12-07 | `94315d6d5` | `first()` expands its possibly-empty array in the Bash 3.2-safe form.
+| #544 | 2026-12-07 | `23f0e5f70` | Shellcheck-clean for 51 shell files at default severity (SC2015, SC2016), part 1 of 2.
+| #545 | 2026-12-07 | `6ff865b1b` | `repo-init`: the docs archetype prunes at mint for documentation-only repositories. Added two steps to the gate file `estate-rules.yml`, approved in place by the owner.
+| #546 | 2026-12-07 | `05e63b77f` | Fix for a pipefail/SIGPIPE flake in `rust_cli_root_shape_test`.
+| #547 | 2026-12-07 | `163a49e2d` | A mint that prunes the ABI/FFI seam drops the prose that claims it (`scripts/drop-pruned-seam-claims.sh`, an exact-site list that stops the mint if a site no longer matches).
+| #548 | 2026-12-08 | `6d2c7808b` | `repo-init` declares the default `(tooling …)` clause (`scripts/tooling-default.sh --into`); all shipped shell is covered.
+| #549 | 2026-12-08 | `3f7e0b26c` | `docs_mint_test` section 7 shellchecks files on disk, not the mint's stale index.
+| #550 | 2026-12-08 | `ff7d307ea` | `repo-init` replaces `TEST-NEEDS.adoc` with an empty, child-owned stub (like ROADMAP), declared in `(variant (paths :diverged))`.
+| #551 | 2026-12-08 | `9cceeb6e5` | The eclexiaiser check validates the real manifest (`.machine_readable/configs/eclexiaiser.toml`) and fails closed; an absent manifest passes only when the deed declares it removed.
+| #552 | 2026-12-08 | `e40049412` | The standards owner is named once (`.machine_readable/standards-repo.txt`, `scripts/standards-repo.sh`) and checked everywhere it is named; `canon-pin-check.sh` accepts both owners.
+| #553 | 2026-12-08 | `69ebdea33` | Wires the 11 workflow self-tests that no step ran into `estate-rules-core`, with a gawk install step.
+| #554 | 2026-12-08 | `bbc5b4155` | Badges are staged as a Pages artifact in I-JSON/JCS form; the `publish` command and every `governance-badges` branch assumption are removed.
+|===
+
+== Evidence on main
+
+Estate Rules run 48022984896, head `e400494` (the merge of #552, which contains #553 and #554):
+
+* `estate-rules-core` (job 147328481556): success.
+* `estate-rules-e2e` (job 147328481081): success; `docs_mint_test: 86 checks passed, 0 failed`. Section 8 (TEST-NEEDS stub) passes on plain, docs, rust and julia mints; section 9 (eclexiaiser status) reports `declared-removed` on the rust and julia mints, with the absent-and-undeclared control failing as designed.
+* The three runs before it (48017327714, 48022601168, 48022684542) were cancelled by the next merge to `main` (workflow concurrency), not red. Merging in quick succession can starve the roughly 20-minute `estate-rules-e2e` job.
+* Pull-request CI for #552, #553 and #554 was still running when the owner merged them, so there is no pull-request-level green for those three. The run above is the evidence.
+
+== Open items (not done)
+
+. `mise`/`doctor` do not know the workspace tools.
+. `build/container` ships to docs mints.
+. "Workspaces must be directories" is not enforced.
+. No lint yet for `producer | grep -q` under `pipefail` (the cause fixed in #546).
+. `actions.lock` is stale after the secret-scanner sweep.
+. `proven / bench-root_shape` is red on a stale 0.875 s baseline. The hub reports it fixed upstream and needing a pin bump; this document has no receipt for the upstream fix, and the pin bump is not done.
+
+=== Estate drift for already-minted repos
+
+Nothing below is applied to existing mints; each needs a per-repo rollout.
+
+* Eclexiaiser (#551): every mint made before #551 carries a check that passes vacuously on a root `eclexiaiser.toml`. Repoint to `scripts/check-eclexiaiser-manifest.sh`.
+* Badge route (#554): a mint still on the old `publish` workflow must update the workflow and `scripts/governance-badge.js` together (a lane artifact in the old key order is refused as evidence: grey, exit 3), enable Pages with source "GitHub Actions", and move any README badge off `raw.githubusercontent.com/.../governance-badges/...`. Old `governance-badges` branches are left orphaned.
+* `governance_policy_test` owner pin (#552): older copies name the standards owner in their own way.
+* `(tooling …)` clause (#548): mints made before it have no default clause.
+* TEST-NEEDS stub (#550): mints made before it keep the template's TEST-NEEDS text.
+* Workflow calls to `hyperpolymath/standards`: the hub lists these as drift. The canon owner is `metadatastician/standards` and `canon-pin-check.sh` accepts both during the move; this document did not audit which calls remain on the old name.
+* `docs/canon` sync of the comments in `template-capability-gates.toml`, and the scorecard dimension count, were noted as drift during #551 and are not done.
+
+== Owner actions
+
+. Delete the transport branches `claude/canon-patch-538` and `claude/canon-patch-542-tooling`. They were not deleted by this session.
+. Check whether the canon patch from #538 landed in `metadatastician/standards` (this session could not push there, and has no receipt either way); the template carries the vendored engine meanwhile.
+. Decide the per-repo rollout of the drift items above.
+
+== Not covered
+
+* #565 to #572 (merged 12 and 13 December), including the licence changes, and the open #573, #574 and #575.
+* Ruling B, pruning at mint for docs, beyond what #545 and #547 show: it was another thread's, and this document reads it from the merged pull requests only.
