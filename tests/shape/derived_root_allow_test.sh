@@ -68,14 +68,22 @@ printf '# lock\n' > "$F/Cargo.lock"
 passes "$F" || { cat "$WORK/out" >&2; fail "declared rust: Cargo.toml/Cargo.lock were not admitted"; }
 grep -q 'derived: Cargo.toml Cargo.lock' "$WORK/out" || fail "PASS line did not report the derived entries"
 
-# 4. ...but derivation admits only what the table gates: a planted stray, and a
-#    root crates/ (no gate row names it), are still drift under rust.
+# 4. ...but derivation admits only what the table gates or permits: a planted
+#    stray, and a root vendor/ (no row names it), are still drift under rust.
 printf 'x\n' > "$F/STRAY.adoc"
 fails_naming "$F" "STRAY.adoc" || fail "declared rust: a stray root file was admitted"
 rm "$F/STRAY.adoc"
+mkdir -p "$F/vendor/x"; : > "$F/vendor/x/Cargo.toml"
+fails_naming "$F" "vendor/" || fail "declared rust: an unlisted root vendor/ was admitted"
+rm -rf "$F/vendor"
+
+# 4b. [permits] (gate table 0.4.0, owner ruling 2026-12-15): rust MAY carry a
+#     root crates/ (a cargo workspace), admitted as derived and optional.
 mkdir -p "$F/crates/core"; : > "$F/crates/core/Cargo.toml"
-fails_naming "$F" "crates/" || fail "declared rust: an ungated root crates/ was admitted"
+passes "$F" || { cat "$WORK/out" >&2; fail "declared rust: permitted crates/ was not admitted"; }
+grep -q 'derived: .*crates' "$WORK/out" || fail "PASS line did not report the permitted crates/"
 rm -rf "$F/crates"
+passes "$F" || { cat "$WORK/out" >&2; fail "declared rust: an absent permitted crates/ wrongly failed"; }
 
 # 5. A derived entry is OPTIONAL: declaring rust does not require Cargo.toml at
 #    the root (a workspace keeps it in <crate>/; MISSING is check-rsr-profile's job).
@@ -169,6 +177,27 @@ passes "$G" || { cat "$WORK/out" >&2; fail "synthetic table: a literal root-leve
 grep -qE "derived: build\.zig$" "$WORK/out" || fail "a glob alternative was reported as derived: $(grep derived: "$WORK/out")"
 : > "$G/STRAY.adoc"
 fails_naming "$G" "STRAY.adoc" || fail "a root-level glob alternative was derived and admitted a stray"
+
+# 14b. [permits] in the real table, both ways. Undeclared: crates/ is drift and
+#      the failure names the capability that would admit it. Declared: the
+#      data-contracts permits and the zig adapters/ permit admit their entries.
+P="$WORK/permits"; fixture "$P"; vendor_gates "$P"
+mkdir -p "$P/crates/a" "$P/adapters/z" "$P/schemas/v1" "$P/policies" "$P/sources"
+a2ml_profile "$P" 'capabilities = ["bash"]'
+fails_naming "$P" "crates/" || fail "undeclared rust: a root crates/ was admitted"
+grep -q "declares 'rust'" "$WORK/out" || fail "undeclared rust: crates/ hint did not name 'rust'"
+grep -q "schemas/.*declares 'data-contracts'" "$WORK/out" || fail "schemas/ hint did not name 'data-contracts'"
+a2ml_profile "$P" 'capabilities = ["rust", "zig", "data-contracts"]'
+passes "$P" || { cat "$WORK/out" >&2; fail "declared rust, zig, data-contracts: permitted roots were not admitted"; }
+a2ml_profile "$P" 'capabilities = ["rust", "zig"]'
+fails_naming "$P" "policies/" || fail "data-contracts undeclared: policies/ was admitted"
+# A permit row with a glob or a nested path is never derived (same guard as 14).
+Q="$WORK/permitglob"; fixture "$Q"
+printf '[permits]\n"crates*" = "rust"\n"a/b/" = "rust"\n"crates/" = "rust"\n' > "$Q/.machine_readable/template-capability-gates.toml"
+a2ml_profile "$Q" 'capabilities = ["rust"]'
+mkdir -p "$Q/crates" "$Q/a/b"; : > "$Q/crates/x" ; : > "$Q/a/b/x"
+fails_naming "$Q" "a/" || fail "a nested permit row admitted its top directory"
+grep -qE "derived: crates\)?$" "$WORK/out" || fail "a glob or nested permit was derived: $(grep derived: "$WORK/out")"
 
 # 15. The template's own vendored table is the one its deed pins (lockstep).
 if bash "$REPO/scripts/is-template-tree.sh" "$REPO"; then
