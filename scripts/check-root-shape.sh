@@ -308,7 +308,7 @@ if [ -f "$GATES_FILE" ]; then
     in_gates=0
     re_row='^[[:space:]]*"([^"]*)"[[:space:]]*=[[:space:]]*"([^"]*)"'
     while IFS= read -r line || [ -n "$line" ]; do
-        if [ "$line" = "[gates]" ] || [ "$line" = "[permits]" ]; then in_gates=1; continue; fi
+        if [[ "$line" == "[gates]" || "$line" == "[permits]" ]]; then in_gates=1; continue; fi
         if [[ "$line" == '['* ]]; then in_gates=0; continue; fi
         [ "$in_gates" -eq 1 ] || continue
         [[ "$line" =~ ^[[:space:]]*# ]] && continue
