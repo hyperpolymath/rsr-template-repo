@@ -608,8 +608,8 @@ need(Array.isArray(on.schedule) && on.schedule.length > 0 && on.schedule.every((
 need("workflow_dispatch" in on, "no workflow_dispatch trigger");
 need(!("pull_request_target" in on), "ci-gate.yml must not trigger on pull_request_target");
 need(!("concurrency" in gate), "ci-gate.yml has a concurrency block, which the suite template deliberately omits");
-const p = gate.permissions ?? {};
-need(p.statuses === "write" && p.actions === "read" && p.checks === "read" && p.contents === "read" && p["pull-requests"] === "read", "ci-gate.yml permissions are not statuses write, actions read, checks read, contents read, pull-requests read");
+// The suite template grants nothing at the top level; each job carries its own block (checked below for both jobs).
+need(same(gate.permissions, {}), "ci-gate.yml top-level permissions is not exactly {} (the suite template grants permissions per job)");
 need(same(Object.keys(gate.jobs ?? {}).sort(), ["gate", "gate-pr"]), "ci-gate.yml jobs are not exactly gate and gate-pr");
 const pins = new Set();
 for (const id of ["gate", "gate-pr"]) {
@@ -622,11 +622,13 @@ for (const id of ["gate", "gate-pr"]) {
 }
 // Whole conditions, whitespace-normalised, equal to the predicates in the suite's templates/ci-gate-caller.yml.
 const norm = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
-need(norm(gate.jobs?.gate?.if) === "github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate' && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1)))", "the gate if: is not exactly the suite template's predicate");
+need(norm(gate.jobs?.gate?.if) === "github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate' && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))) && (github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))", "the gate if: is not exactly the suite template's predicate");
 need(norm(gate.jobs?.["gate-pr"]?.if) === "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'", "the gate-pr if: is not exactly the suite template's predicate");
 // gate-pr carries its own permissions block (the suite template's): the job-level grant must not be inherited silently.
 const gpp = gate.jobs?.["gate-pr"]?.permissions ?? {};
 need(same(Object.keys(gpp).sort(), ["actions", "checks", "contents", "pull-requests", "statuses"]) && gpp.statuses === "write" && gpp.actions === "read" && gpp.contents === "read" && gpp["pull-requests"] === "read" && gpp.checks === "read", "gate-pr permissions are not exactly statuses write, actions read, contents read, pull-requests read, checks read");
+const gp = gate.jobs?.gate?.permissions ?? {};
+need(same(Object.keys(gp).sort(), ["actions", "checks", "contents", "pull-requests", "statuses"]) && gp.statuses === "write" && gp.actions === "read" && gp.contents === "read" && gp["pull-requests"] === "read" && gp.checks === "read", "gate permissions are not exactly statuses write, actions read, contents read, pull-requests read, checks read");
 // The suite folded the tamper guard into the gate (proven-cicd-and-workflows#163): no separate guard caller may remain.
 const leftover = readdirSync(workflowsDir).filter((n) => /ci-gate-tamper-guard/.test(n));
 need(leftover.length === 0, `a retired tamper guard caller is still present: ${leftover.join(", ")}`);
@@ -657,10 +659,13 @@ shape_neg 'dropping the Dependabot clause from the gate-pr if: is caught' "s/ \&
 shape_neg 'dropping the gate-pr permissions block is caught' '/^  gate-pr:/,$ { /^    permissions:$/,/^      checks: read$/d }' gate
 shape_neg 'dropping checks: read from the gate-pr permissions is caught' '/^  gate-pr:/,$ { /^      checks: read$/d }' gate
 shape_neg 'a wrong context on gate-pr is caught' '/gate-pr:/,$ s/context: "CI\/gate"/context: "CI\/other"/' gate
-shape_neg 'dropping checks: read from the permissions is caught' '/^  checks: read$/d' gate
+shape_neg 'dropping checks: read from the gate job permissions is caught' '/^  gate:/,/^  gate-pr:/ { /^      checks: read$/d }' gate
+shape_neg 'a non-empty top-level permissions block is caught' 's/^permissions: {}$/permissions: {contents: read}/' gate
 shape_neg 'the pre-82b8af75 gate if: (no run_attempt clause) is caught' "s/ && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))//; s/(github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate'/(github.event_name != 'workflow_run' || github.event.workflow_run.name != 'CI gate'/" gate
 shape_neg 'restoring the retired tamper guard caller is caught' "" guard-restored
-shape_neg 'a gate pin on a short SHA is caught' 's/ci-gate\.yml@82b8af756db52ae003fe96813c4252668089ee25/ci-gate.yml@82b8af75/' gate
+shape_neg 'a gate pin on a short SHA is caught' 's/ci-gate\.yml@[0-9a-f]\{40\}/ci-gate.yml@82b8af75/' gate
+shape_neg 'dropping the workflow_dispatch default-branch clause from the gate if: (the pre-797803a predicate) is caught' "s/ \&\& (github.event_name != 'workflow_dispatch' || github.ref == format('refs\/heads\/{0}', github.event.repository.default_branch))//" gate
+shape_neg 'weakening the workflow_dispatch default-branch comparison is caught' "s/github.ref == format(/github.ref != format(/" gate
 # The repository's own allow-file passes against its own workflows.
 assert_rc 0 'the repository itself passes the checker' bash "$REPO_ROOT/scripts/check-required-contexts.sh" "$REPO_ROOT"
 
