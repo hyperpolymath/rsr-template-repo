@@ -122,12 +122,8 @@ predecessors did.
 | thin; delegates phases to build/just/*.just
 
 | `LICENSE`
-| optional
-| forge-facing copy of LICENSES/MPL-2.0.txt. Optional, not required:
-
-| `LICENSE.adoc`
 | yes
-| the licence (MPL-2.0); renamed from LICENSE to the estate AsciiDoc format 2026-10-26
+| the single canonical licence file (MPL-2.0); GitHub licence detection reads only this name, and a second licence file would drift
 
 | `LICENSES/`
 | yes
