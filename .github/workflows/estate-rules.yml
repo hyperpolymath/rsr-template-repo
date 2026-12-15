@@ -13,6 +13,8 @@
 
 name: Estate Rules
 on:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   pull_request:
@@ -301,6 +303,13 @@ jobs:
       # reported as moved and a forged one as forged (a call to the old owner starts no jobs).
       - name: Every place naming the standards owner agrees with the one source
         run: bash tests/workflows/standards_owner_test.sh
+      # The estate merge guard is a merge queue: every workflow that produces a check the CI gate
+      # requires must run for real on a merge_group commit (trigger present, no required job that skips
+      # there, no PR-only concurrency key or diff base). The check reads the deed's (ci-gate …) clause.
+      - name: Every gate-required workflow is merge-queue ready (merge_group)
+        run: bash scripts/check-merge-group-ready.sh .
+      - name: The merge-queue readiness check fails when it should (positive and negative controls)
+        run: bash tests/workflows/merge_group_ready_test.sh
       # The action-pinning gate is copied into every minted repository, so a hole
       # in it is a hole everywhere. Each hole it once had has a mutant that must
       # fail and a control that must pass; runs under the Bun installed above.

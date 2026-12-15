@@ -3,6 +3,8 @@
 name: Governance
 
 on:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main, master]
   pull_request:
@@ -97,15 +99,17 @@ jobs:
 
   # Measured debt may fall, never rise silently (standards
   # scripts/check-debt-ratchet.sh, the same gate as governance-reusable.yml's
-  # debt-ratchet job). A repo with no Debtfile passes. Pull requests only:
-  # the ratchet compares against the base commit.
+  # debt-ratchet job). A repo with no Debtfile passes. Pull requests and merge-queue
+  # entries: the ratchet compares against the base commit, which is the pull request's
+  # base or, on a queue commit, merge_group.base_sha. It must run on both: an `if:` that
+  # named only pull_request would skip on a queue commit, and a skipped job reports as passing.
   debt-ratchet:
     name: Debt ratchet
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,9 +134,12 @@ jobs:
 
       - name: Debt ratchet
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
+          # No base, no range: fail, never compare against nothing (a queue commit has no
+          # pull_request payload, so an unset merge_group.base_sha would otherwise read as empty).
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::debt ratchet: no valid base commit (got '$BASE_SHA')"; exit 1; }
           # Stage the scripts outside the scanned tree and delete the checkout,
           # so the ratchet reads only this repository's Debtfile. A missing
           # script is a failure, never a silent skip.
@@ -341,8 +348,8 @@ jobs:
       - name: Enumerate the committed K9 files, the changed files and ledger growth
         continue-on-error: ${{ env.ADVISORY == 'true' }}
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           LEDGER: .machine_readable/k9-contract-debt.txt
         run: bash "$LANE" enumerate
 
@@ -360,8 +367,8 @@ jobs:
         # (a pull request's merge base; a push's `before`), so "This PR vs its
         # base" is like-for-like. A base that cannot be graded says so in the column.
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           LEDGER: .machine_readable/k9-contract-debt.txt
           REQUIRE_FILES: 'false'
           PR_NUMBER: ${{ github.event.pull_request.number || 'local' }}
@@ -374,7 +381,7 @@ jobs:
           REQUIRE_FILES: 'false'
           PR_NUMBER: ${{ github.event.pull_request.number || 'local' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: bash "$LANE" render
 
       - name: Gate
