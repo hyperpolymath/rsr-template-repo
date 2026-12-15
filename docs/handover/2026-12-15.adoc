@@ -60,7 +60,7 @@ Nothing below is applied to existing mints; each needs a per-repo rollout.
 * `governance_policy_test` owner pin (#552): older copies name the standards owner in their own way.
 * `(tooling …)` clause (#548): mints made before it have no default clause.
 * TEST-NEEDS stub (#550): mints made before it keep the template's TEST-NEEDS text.
-* Workflow calls to `hyperpolymath/standards`: the hub lists these as drift. The canon owner is `metadatastician/standards` and `canon-pin-check.sh` accepts both during the move; this document did not audit which calls remain on the old name.
+* Workflow calls to the standards repository under its former owner: the hub lists these as drift. The canon owner is `metadatastician/standards` and `canon-pin-check.sh` accepts both owners during the move; this document did not audit which calls remain on the old name.
 * `docs/canon` sync of the comments in `template-capability-gates.toml`, and the scorecard dimension count, were noted as drift during #551 and are not done.
 
 == Owner actions
