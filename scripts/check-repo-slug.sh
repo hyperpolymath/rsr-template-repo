@@ -24,7 +24,7 @@ repo="${3:?usage: check-repo-slug.sh ARCHETYPE OWNER REPO}"
 
 if [[ "$arch" = "julia-library" && "$repo" =~ ^[A-Z][A-Za-z0-9]*\.jl$ ]]; then
     exit 0
-elif [[ "${repo,,}" = "${owner,,}.github.io" ]]; then
+elif [[ "$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]').github.io" ]]; then
     exit 0
 elif [[ ! "$repo" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
     echo "Error: repo slug must be lowercase alphanumeric words separated by single hyphens" >&2
