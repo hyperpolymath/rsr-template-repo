@@ -488,7 +488,7 @@ repo-init archetype="":
     # The self-name rule, defined once: used by the self-name pass below and
     # handed to scripts/chain-mint.sh, so a chain mint renames the parent by
     # exactly the same rule (passed as data, never re-read from the recipe).
-    SELF_PROV='instantiated-from|parent|upstream|chain =|lineage|minted from|created from|Template: |reject-if-contains'
+    SELF_PROV='instantiated-from|parent|Parent:|upstream|chain =|lineage|Lineage|minted from|Minted from|created from|Created from|Template: |:template-repo|reject-if-contains'
     # The template's name and slug are LITERAL text, not patterns: a Julia
     # mint's parent may be <Name>.jl, and `.` in a sed pattern matches any
     # character. Escaped inline so self_name_pass_test.sh can evaluate this
@@ -1247,7 +1247,7 @@ repo-init archetype="":
     # after its mint on 2026-10-14. tests/workflows/self_name_pass_test.sh
     # runs these two lines on fixtures.
     if [ "$REPO" != "$TEMPLATE_REPO" ] || [ "$OWNER" != "$TEMPLATE_OWNER" ]; then
-        SELF_PROV='instantiated-from|parent|upstream|chain =|lineage|minted from|created from|Template: |reject-if-contains'
+        SELF_PROV='instantiated-from|parent|Parent:|upstream|chain =|lineage|Lineage|minted from|Minted from|created from|Created from|Template: |:template-repo|reject-if-contains'
         # The template's name and slug are LITERAL text, not patterns: a Julia
         # mint's parent may be <Name>.jl, and `.` in a sed pattern matches any
         # character. Escaped inline so self_name_pass_test.sh can evaluate this
