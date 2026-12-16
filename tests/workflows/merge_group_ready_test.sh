@@ -64,6 +64,16 @@ eval_case false "(github.event_name == 'pull_request' && 'queue' || 'pr') == 'qu
 eval_case true "(github.event_name == 'pull_request' && 'queue' || 'pr') == 'pr'"
 eval_case true "('' || 'x') == 'x'"
 eval_case false "('x' && '') == 'x'"
+# numbers keep their type (a reviewer's cases): 0 is falsy, and equality coerces across types
+eval_case false "github.event_name == 'merge_group' && 0"
+eval_case true "github.event_name == 'merge_group' && (0 == false)"
+eval_case true "github.event_name == 'merge_group' && 1"
+eval_case true "(0 == '')"
+eval_case false "(1 == '')"
+eval_case true "(null == 0)"
+eval_case false "github.event_name == 'merge_group' && null"
+eval_case true "('abc' == 'ABC')"
+eval_case false "('abc' == 0)"
 # a falsy-or-truthy result with an unknown operand keeps what is provable
 eval_case false "github.event.pull_request.draft && github.event_name == 'pull_request'"
 eval_case true "github.event.pull_request.draft || github.event_name == 'merge_group'"
@@ -153,9 +163,24 @@ expect "R2 ok: if names both pull_request and merge_group" 0 "" $'name: W\non:\n
 expect "R2 ok: an unprovable if: is not reported" 0 "" $'name: W\non:\n  pull_request:\n  merge_group:\njobs:\n  gate-job:\n    if: github.event.pull_request.draft == false\n    runs-on: x\n    steps:\n      - run: true'
 expect "R2 note: a non-required job that skips is listed, not failed" 0 "SKIPS-ON-MERGE-GROUP: w.yml:extra" $'name: W\non:\n  pull_request:\n  merge_group:\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      - run: true\n  extra:\n    if: github.event_name == \'push\'\n    runs-on: x\n    steps:\n      - run: true'
 expect "R2 bad: the required job does not exist" 1 "no job produces" $'name: W\non:\n  merge_group:\njobs:\n  other:\n    runs-on: x\n    steps:\n      - run: true'
+# two required checks from one workflow: each needs its own job (a reviewer's case)
+two_checks() { # two_checks NAME WANT_RC GREP YAML
+    local d="$WORK/fx-$1"
+    mkdir -p "$d/.github/workflows"
+    printf '(identity)\n(ci-gate\n  (check :job "job-a" :workflow ".github/workflows/w.yml")\n  (check :job "job-b" :workflow ".github/workflows/w.yml"))\n' > "$d/fx_chora.deed"
+    printf '%s\n' "$4" > "$d/.github/workflows/w.yml"
+    local out rc
+    out="$(bash "$CHECK" "$d" 2>&1)"
+    rc=$?
+    if [ "$rc" -eq "$2" ] && { [ -z "$3" ] || grep -qE -- "$3" <<<"$out"; }; then ok "$1"; else bad "$1 (wanted exit $2 matching /$3/, got exit $rc: $(grep -E '^FAIL' <<<"$out" | head -2))"; fi
+}
+two_checks "R2 ok: both required checks have a job" 0 "" $'name: W\non:\n  merge_group:\njobs:\n  job-a:\n    runs-on: x\n    steps:\n      - run: true\n  job-b:\n    runs-on: x\n    steps:\n      - run: true'
+two_checks "R2 bad: one of two required checks has no job" 1 'no job produces the required check "job-b"' $'name: W\non:\n  merge_group:\njobs:\n  job-a:\n    runs-on: x\n    steps:\n      - run: true'
+two_checks "R2 bad: one of two required jobs skips on a queue commit" 1 'job job-b produces a required check but its if:' $'name: W\non:\n  merge_group:\njobs:\n  job-a:\n    runs-on: x\n    steps:\n      - run: true\n  job-b:\n    if: github.event_name == \'pull_request\'\n    runs-on: x\n    steps:\n      - run: true'
 expect "R3 bad: concurrency keyed on head_ref" 1 "keyed on a pull_request-only value" $'name: W\non:\n  merge_group:\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.head_ref }}\n  cancel-in-progress: true\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      - run: true'
 expect "R3 bad: concurrency keyed on the PR number" 1 "keyed on a pull_request-only value" $'name: W\non:\n  merge_group:\nconcurrency:\n  group: pr-${{ github.event.pull_request.number }}\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      - run: true'
 expect "R3 ok: head_ref with a github.run_id fallback" 0 "" $'name: W\non:\n  merge_group:\nconcurrency:\n  group: ${{ github.head_ref || github.run_id }}\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      - run: true'
+expect "R3 ok: head_ref with a github.ref_name fallback (the queue branch name is unique)" 0 "" $'name: W\non:\n  merge_group:\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      - run: true'
 expect "R3 ok: keyed on github.ref" 0 "" $'name: W\non:\n  merge_group:\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.ref }}\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      - run: true'
 expect "R4 bad: a diff base from pull_request.base.sha alone" 1 "no merge_group.base_sha" $'name: W\non:\n  merge_group:\njobs:\n  gate-job:\n    runs-on: x\n    env:\n      BASE: ${{ github.event.pull_request.base.sha }}\n    steps:\n      - run: git diff "$BASE"..HEAD'
 expect "R4 bad: a diff base from github.base_ref alone" 1 "no merge_group.base_sha" $'name: W\non:\n  merge_group:\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      - run: git diff ${{ github.base_ref }}..HEAD'

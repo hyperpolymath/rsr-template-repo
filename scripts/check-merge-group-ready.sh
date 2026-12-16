@@ -108,7 +108,17 @@ function tokenize(src) {
 const U = { k: "unknown" };
 const FALSY = { k: "falsy" };
 const TRUTHY = { k: "truthy" };
-const truthy = (x) => (x.k === "unknown" ? null : x.k === "falsy" ? false : x.k === "truthy" ? true : x.k === "bool" ? x.v : x.k === "str" ? x.v !== "" : true);
+const truthy = (x) => (x.k === "unknown" ? null : x.k === "falsy" ? false : x.k === "truthy" ? true : x.k === "null" ? false : x.k === "bool" ? x.v : x.k === "num" ? x.v !== 0 && !Number.isNaN(x.v) : x.k === "str" ? x.v !== "" : true);
+// Actions equality: values of one type compare as themselves (strings case-insensitively); values of
+// different types are both coerced to numbers (null 0, false 0, true 1, "" 0, an unparseable string NaN).
+const toNum = (x) => (x.k === "null" ? 0 : x.k === "bool" ? (x.v ? 1 : 0) : x.k === "num" ? x.v : x.v.trim() === "" ? 0 : Number(x.v));
+const looseEq = (l, r) => {
+  if (l.k === r.k && l.k === "str") return l.v.toLowerCase() === r.v.toLowerCase();
+  if (l.k === r.k && l.k === "null") return true;
+  if (l.k === r.k) return l.v === r.v;
+  const a = toNum(l), b = toNum(r);
+  return !Number.isNaN(a) && !Number.isNaN(b) && a === b;
+};
 
 function evalIf(raw) {
   let src = String(raw).trim();
@@ -150,7 +160,7 @@ function evalIf(raw) {
       const op = toks[p].t; p += 1;
       const r = parseUnary();
       if (["unknown", "falsy", "truthy"].includes(l.k) || ["unknown", "falsy", "truthy"].includes(r.k)) { l = U; continue; }
-      const eq = String(l.v).toLowerCase() === String(r.v).toLowerCase();
+      const eq = looseEq(l, r);
       l = { k: "bool", v: op === "==" ? eq : !eq };
     }
     return l;
@@ -170,10 +180,11 @@ function evalIf(raw) {
     if (t.t === "(") { p += 1; const v = parseOr(); eat(")"); return v; }
     p += 1;
     if (t.t === "str") return { k: "str", v: t.v };
-    if (t.t === "num") return { k: "str", v: t.v };
+    if (t.t === "num") return { k: "num", v: Number(t.v) };
     if (t.t === "id") {
       if (t.v === "true") return { k: "bool", v: true };
       if (t.v === "false") return { k: "bool", v: false };
+      if (t.v === "null") return { k: "null" };
       if (t.v === "always()" || t.v === "success()") return { k: "bool", v: true };
       if (t.v === "cancelled()") return { k: "bool", v: false };
       if (t.v.endsWith("()")) return U; // failure() and the rest: not provable either way
@@ -292,15 +303,17 @@ for (const file of readdirSync(wfDir).filter((x) => /\.ya?ml$/.test(x)).sort()) 
 const jobDisplayName = (id, job) => String(job?.name ?? id);
 
 // Jobs of a workflow that carry the required check names (a job's `name:` or its id).
-function requiredJobIds(doc, wanted) {
+// The job ids that produce one required check: a job whose `name:` or id is the check, or, for a
+// reusable-workflow caller, whose name is the prefix of `<caller job> / <called job>`.
+function jobIdsFor(doc, wanted) {
   const ids = [];
   for (const [id, job] of Object.entries(doc.jobs ?? {})) {
     const display = jobDisplayName(id, job);
-    // A reusable-workflow caller's check is `<caller job> / <called job>`: match on the prefix too.
-    if (wanted.some((w) => w === display || w === id || w.startsWith(`${display} / `))) ids.push(id);
+    if (wanted === display || wanted === id || wanted.startsWith(`${display} / `)) ids.push(id);
   }
   return ids;
 }
+const requiredJobIds = (doc, wanted) => [...new Set(wanted.flatMap((w) => jobIdsFor(doc, w)))];
 
 function skippedOnQueue(doc) {
   // job id -> { skipped: bool, why }
@@ -368,7 +381,8 @@ for (const [rel, wantedJobs] of byWorkflow) {
 
   // R2
   const required = requiredJobIds(doc, wantedJobs);
-  if (wantedJobs.length > 0 && required.length === 0) fail(`${rel}: no job produces any of the required checks ${JSON.stringify(wantedJobs)}`);
+  // Every required check needs its own job: one that was removed or renamed would never report on a queue commit.
+  for (const w of wantedJobs) if (jobIdsFor(doc, w).length === 0) fail(`${rel}: no job produces the required check ${JSON.stringify(w)}; it would never report on a queue commit`);
   const skip = skippedOnQueue(doc);
   let r2 = true;
   for (const id of required) {
@@ -384,7 +398,7 @@ for (const [rel, wantedJobs] of byWorkflow) {
   let r3 = true;
   for (const g of groups.filter(Boolean).map(String)) {
     const prOnly = /github\.head_ref|github\.base_ref|github\.event\.pull_request\.|github\.event\.number/.test(g);
-    const unique = /github\.ref\b|github\.sha\b|github\.run_id\b/.test(g);
+    const unique = /github\.ref\b|github\.ref_name\b|github\.sha\b|github\.run_id\b/.test(g);
     if (prOnly && !unique) { fail(`${rel}: concurrency group ${JSON.stringify(g)} is keyed on a pull_request-only value; on a queue commit it is empty, so every queue entry shares one group`); r3 = false; }
   }
   if (r3) pass(`${rel}: concurrency is not keyed on a pull_request-only value`);
