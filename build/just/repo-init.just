@@ -1946,7 +1946,7 @@ repo-init archetype="":
             /^      :removed \(/  { $0 = extend($0, R) }
             /^      :diverged \(/ { $0 = extend($0, D) }
             { print }
-        ' "$DEED_OUT" > "$_pml/deed" && cat "$_pml/deed" > "$DEED_OUT"
+        ' "$DEED_OUT" | bash scripts/deed-wrap-lines.sh > "$_pml/deed" && cat "$_pml/deed" > "$DEED_OUT"
         echo "  pre-mint: $(wc -l < "$_pml/a") added, $(wc -l < "$_pml/d") diverged, $(wc -l < "$_pml/r") removed;"
         echo "            declared in $DEED_OUT (variant (paths)) as this repo's own"
         rm -rf "$_pml" "$(dirname "$_REPLAY")"
