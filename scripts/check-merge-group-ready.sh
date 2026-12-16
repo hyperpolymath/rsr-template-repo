@@ -15,12 +15,18 @@
 #
 # The required checks are read from the repo deed's `(ci-gate (check :job … :workflow …))`
 # clause (the same clause scripts/ci-gate-drift.sh compares with the suite's profile), so
-# a check added to the gate is covered without editing this script. For each distinct
-# workflow file it names:
+# a check added to the gate is covered without editing this script. The template seeds every
+# minted repository and any workflow may become a required check there, so the rules below
+# apply to EVERY workflow that runs on pull_request, not only the gate-required ones (R2 alone
+# is about the gate-required jobs). For each such workflow file:
 #
 #   R1 trigger    `on.merge_group` is present; if it names `types`, `checks_requested` is one;
 #                 and it carries no `paths`, `paths-ignore` or `branches` filter (GitHub does
-#                 not support them on merge_group).
+#                 not support them on merge_group). The one exemption is a line in
+#                 .machine_readable/merge-group-allow.txt (`<workflow file> <reason>`, reason
+#                 mandatory): a PR-only workflow on purpose, such as an automation that produces no
+#                 check or a stamped copy waiting on its source. A gate-required workflow cannot be
+#                 exempted, and an entry whose workflow now triggers on merge_group is stale: both fail.
 #   R2 no skip    no job that produces a gate-required check, and no job it `needs`, evaluates
 #                 its `if:` to false on a merge_group event. The expression is evaluated, not
 #                 pattern-matched, with `github.event_name == 'merge_group'` and the queue ref;
@@ -243,9 +249,40 @@ if (checks.length === 0) {
 }
 const byWorkflow = new Map();
 for (const c of checks) byWorkflow.set(c.workflow, [...(byWorkflow.get(c.workflow) ?? []), c.job]);
-
 const parse = (path) => Bun.YAML.parse(readFileSync(path, "utf8"));
 const onOf = (doc) => doc?.on ?? doc?.true;
+const triggers = (doc) => {
+  const on = onOf(doc);
+  return typeof on === "string" ? [on] : Array.isArray(on) ? on.map(String) : on && typeof on === "object" ? Object.keys(on) : [];
+};
+
+// The exemption list: .machine_readable/merge-group-allow.txt, one `<workflow file> <reason>` per line.
+// A workflow here is a PR-only workflow on purpose; the reason is mandatory.
+const allowPath = join(root, ".machine_readable/merge-group-allow.txt");
+const allow = new Map();
+if (existsSync(allowPath)) {
+  readFileSync(allowPath, "utf8").split("\n").forEach((line, i) => {
+    const l = line.trim();
+    if (!l || l.startsWith("#")) return;
+    const m = /^(\S+\.ya?ml)\s+(\S.*)$/.exec(l);
+    if (!m) { fail(`.machine_readable/merge-group-allow.txt:${i + 1}: expected "<workflow file> <reason>", the reason is mandatory: ${l}`); return; }
+    allow.set(m[1], m[2]);
+  });
+}
+const gateRequired = new Set(byWorkflow.keys());
+// Every other workflow that runs on a pull request is covered too: the template seeds every minted
+// repository, and any of them can become a required check there.
+const wfDir = join(root, ".github/workflows");
+for (const file of readdirSync(wfDir).filter((x) => /\.ya?ml$/.test(x)).sort()) {
+  const rel = `.github/workflows/${file}`;
+  if (byWorkflow.has(rel)) continue;
+  let parsed;
+  try { parsed = Bun.YAML.parse(readFileSync(join(wfDir, file), "utf8")); } catch { continue; } // an unparseable workflow is the validators' to report
+  const tr = triggers(parsed);
+  if (tr.includes("pull_request") || tr.includes("pull_request_target")) byWorkflow.set(rel, []);
+}
+
+
 const jobDisplayName = (id, job) => String(job?.name ?? id);
 
 // Jobs of a workflow that carry the required check names (a job's `name:` or its id).
@@ -289,12 +326,14 @@ function skippedOnQueue(doc) {
   return memo;
 }
 
-console.log(`check-merge-group-ready: ${checks.length} gate-required check(s) in ${byWorkflow.size} workflow file(s), from ${deeds[0]}`);
+console.log(`check-merge-group-ready: ${checks.length} gate-required check(s) in ${gateRequired.size} workflow file(s) (from ${deeds[0]}), plus ${byWorkflow.size - gateRequired.size} other pull_request workflow(s)`);
 
 for (const [rel, wantedJobs] of byWorkflow) {
   const path = join(root, rel);
-  console.log(`\n${rel}  (${wantedJobs.join("; ")})`);
+  console.log(`\n${rel}  (${wantedJobs.length ? wantedJobs.join("; ") : "not gate-required"})`);
   if (!existsSync(path)) { fail(`${rel}: the deed's ci-gate clause names a workflow that does not exist`); continue; }
+  const required_ = gateRequired.has(rel);
+  const allowReason = allow.get(rel.replace(/^\.github\/workflows\//, ""));
   let doc;
   try { doc = parse(path); } catch (e) { fail(`${rel}: not parseable YAML (${e.message})`); continue; }
   const text = readFileSync(path, "utf8");
@@ -304,8 +343,11 @@ for (const [rel, wantedJobs] of byWorkflow) {
   const mg = on && typeof on === "object" && !Array.isArray(on) && Object.hasOwn(on, "merge_group");
   const listed = Array.isArray(on) && on.map(String).includes("merge_group");
   if (!mg && !listed) {
-    fail(`${rel}:1: no merge_group trigger, so this required check never starts on a queue commit and the gate fails the entry as "never reported"`);
+    if (allowReason !== undefined && !required_) pass(`${rel}: PR-only on purpose (${allowReason})`);
+    else if (required_) fail(`${rel}:1: no merge_group trigger, so this required check never starts on a queue commit and the gate fails the entry as "never reported"${allowReason !== undefined ? " (a gate-required workflow cannot be exempted)" : ""}`);
+    else fail(`${rel}:1: runs on pull_request but has no merge_group trigger: if it becomes a required check it stalls the queue ("never reported"). Add merge_group: types: [checks_requested], or list it in .machine_readable/merge-group-allow.txt with a reason`);
   } else {
+    if (allowReason !== undefined) fail(`${rel}: listed in .machine_readable/merge-group-allow.txt but it now triggers on merge_group: remove the stale entry`);
     const cfg = mg ? on.merge_group : null;
     const types = cfg && typeof cfg === "object" ? cfg.types : undefined;
     const bad = [];
@@ -315,16 +357,19 @@ for (const [rel, wantedJobs] of byWorkflow) {
     else pass(`${rel}: triggers on merge_group`);
   }
 
+  // A workflow that is PR-only on purpose never sees a queue commit: R2 to R4 do not apply to it.
+  if (allowReason !== undefined && !required_ && !mg && !listed) continue;
+
   // R2
   const required = requiredJobIds(doc, wantedJobs);
-  if (required.length === 0) fail(`${rel}: no job produces any of the required checks ${JSON.stringify(wantedJobs)}`);
+  if (wantedJobs.length > 0 && required.length === 0) fail(`${rel}: no job produces any of the required checks ${JSON.stringify(wantedJobs)}`);
   const skip = skippedOnQueue(doc);
   let r2 = true;
   for (const id of required) {
     const v = skip.get(id);
     if (v?.skipped) { fail(`${rel}: job ${id} produces a required check but ${v.why}: a skipped required job reports as passing`); r2 = false; }
   }
-  if (r2 && required.length) pass(`${rel}: no required job can skip on a queue commit (${required.join(", ")})`);
+  if (wantedJobs.length > 0 && r2 && required.length) pass(`${rel}: no required job can skip on a queue commit (${required.join(", ")})`);
 
   // R3
   const groups = [];

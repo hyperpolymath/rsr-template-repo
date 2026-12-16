@@ -13,7 +13,9 @@
 #      job therefore cannot skip-pass unnoticed.
 #   4. Fixtures for each rule (R1 trigger, R2 no skip, R3 concurrency, R4 diff base), each with a
 #      positive and a negative case.
-#   5. Setup errors (exit 2).
+#   5. The other pull_request workflows (any may become required in a minted repo): the same trigger
+#      rule, the exemption list, and the two renamed repositories a `uses:`/`repository:` must not name.
+#   6. Setup errors (exit 2), and that the check is wired.
 #
 # Usage: bash tests/workflows/merge_group_ready_test.sh      Exit: 0 pass, 1 failure
 set +e
@@ -76,6 +78,8 @@ copy_tree() { # copy_tree DIR
     mkdir -p "$1/.github"
     cp -R "$ROOT/.github/workflows" "$1/.github/workflows"
     cp "$ROOT"/*_chora.deed "$1/"
+    mkdir -p "$1/.machine_readable"
+    cp "$ROOT/.machine_readable/merge-group-allow.txt" "$1/.machine_readable/"
 }
 while IFS= read -r wf; do
     [ -n "$wf" ] || continue
@@ -151,7 +155,57 @@ expect "R4 bad: pull_request.head.sha with no fallback" 1 "no github.sha fallbac
 expect "R4 ok: pull_request.head.sha || github.sha" 0 "" $'name: W\non:\n  merge_group:\njobs:\n  gate-job:\n    runs-on: x\n    env:\n      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}\n    steps:\n      - run: true'
 expect "R4 ok: a commented-out pull_request base is not code" 0 "" $'name: W\non:\n  merge_group:\njobs:\n  gate-job:\n    runs-on: x\n    steps:\n      # BASE=${{ github.event.pull_request.base.sha }}\n      - run: true'
 
-# --- 5. setup errors --------------------------------------------------------------
+# --- 5. every other pull_request workflow, the exemption list, the renames -------------------
+echo "--- the other pull_request workflows ---"
+pr_workflows="$(cd "$ROOT/.github/workflows" && for f in *.yml; do
+    if awk '/^on:/{p=1;next} p&&/^[a-z]/{p=0} p' "$f" | grep -qE '^  pull_request(_target)?:|^on:.*pull_request'; then echo ".github/workflows/$f"; fi
+done)"
+others="$(grep -vxF "$required_workflows" <<<"$pr_workflows")"
+nothers="$(grep -c . <<<"$others")"
+if [ "$nothers" -ge 18 ]; then ok "$nothers further pull_request workflows are in scope"; else bad "expected at least 18 further pull_request workflows, found $nothers"; fi
+allowed="$(awk 'NF && $1 !~ /^#/ {print ".github/workflows/" $1}' "$ROOT/.machine_readable/merge-group-allow.txt" | sort)"
+want_allowed=$'.github/workflows/dependabot-automerge.yml\n.github/workflows/proven-lock-gate.yml'
+if [ "$allowed" = "$want_allowed" ]; then ok "the only PR-only workflows are the two listed with a reason"; else bad "the exemption list changed: '$allowed'"; fi
+while IFS= read -r wf; do
+    [ -n "$wf" ] || continue
+    grep -qxF "$wf" <<<"$allowed" && continue
+    if grep -qE '^  merge_group:' "$ROOT/$wf"; then ok "$wf triggers on merge_group"; else bad "$wf runs on pull_request without merge_group"; fi
+    d="$WORK/ctlo-$(basename "$wf")"
+    copy_tree "$d"
+    awk '/^  merge_group:[[:space:]]*$/ { skip = 1; next } skip && /^    types:/ { skip = 0; next } { skip = 0; print }' "$d/$wf" > "$d/$wf.new" && mv "$d/$wf.new" "$d/$wf"
+    cout="$(bash "$CHECK" "$d" 2>&1)"
+    crc=$?
+    if [ "$crc" -eq 1 ] && grep -q "FAIL: $wf:1: runs on pull_request but has no merge_group trigger" <<<"$cout"; then ok "control: $wf without merge_group is refused"; else bad "control: $wf without merge_group was NOT refused (exit $crc)"; fi
+done <<<"$others"
+
+# exemption list rules, on a copy of this tree
+allow_case() { # allow_case NAME WANT_RC GREP  (the allowlist is whatever is on stdin)
+    local d="$WORK/al-$1" out rc
+    copy_tree "$d"
+    cat > "$d/.machine_readable/merge-group-allow.txt"
+    out="$(bash "$CHECK" "$d" 2>&1)"
+    rc=$?
+    if [ "$rc" -eq "$2" ] && grep -qE -- "$3" <<<"$out"; then ok "$1"; else bad "$1 (wanted exit $2 matching /$3/, got $rc: $(grep -E '^FAIL' <<<"$out" | head -2))"; fi
+}
+allow_case "an exemption without a reason is refused" 1 'the reason is mandatory' <<<'dependabot-automerge.yml'
+allow_case "an entry for a workflow that has merge_group is stale" 1 'now triggers on merge_group: remove the stale entry' <<<$'dependabot-automerge.yml PR-only automation\nproven-lock-gate.yml stamped\nquality.yml because'
+allow_case "a gate-required workflow cannot be exempted" 1 'now triggers on merge_group|cannot be exempted' <<<$'dependabot-automerge.yml PR-only automation\nproven-lock-gate.yml stamped\nsquabble.yml because'
+allow_case "dropping an exemption makes the PR-only workflow fail" 1 'dependabot-automerge.yml:1: runs on pull_request but has no merge_group trigger' <<<'proven-lock-gate.yml stamped'
+
+# the renames: a uses: or repository: must not name a repository that moved
+echo "--- renamed repositories ---"
+# The two moved names are assembled from parts so this file does not itself name the old standards owner.
+moved_owner=hyperpolymath
+moved_std=standards
+moved_re="^[^#]*(uses|repository):[[:space:]]*\"?${moved_owner}/(cicd-suite|${moved_std})([/@\"[:space:]]|\$)"
+old_refs="$(grep -rnE "$moved_re" "$ROOT/.github/workflows"/*.yml || true)"
+if [ -z "$old_refs" ]; then ok "no workflow names a renamed repository (the old suite name or the old standards owner) in uses: or repository:"; else bad "a renamed repository is still named: $old_refs"; fi
+if grep -qE '^\s+repository: hyperpolymath/proven-cicd-and-workflows$' "$ROOT/.github/workflows/main-estate-audit.yml"; then ok "main-estate-audit.yml checks out hyperpolymath/proven-cicd-and-workflows"; else bad "main-estate-audit.yml does not name the renamed suite repository"; fi
+d="$WORK/ctl-rename"; mkdir -p "$d"; cp "$ROOT/.github/workflows/main-estate-audit.yml" "$d/w.yml"
+sed -i 's|repository: hyperpolymath/proven-cicd-and-workflows|repository: hyperpolymath/cicd-suite|' "$d/w.yml"
+if grep -qE "$moved_re" "$d/w.yml"; then ok "control: the old suite name is detected"; else bad "control: the old suite name was not detected"; fi
+
+# --- 6. setup errors --------------------------------------------------------------
 echo "--- setup errors ---"
 setup_error() { # setup_error DESC DIR
     bash "$CHECK" "$2" >/dev/null 2>&1
@@ -165,7 +219,7 @@ mkdir -p "$WORK/nogate/.github/workflows"
 printf '(identity)\n' > "$WORK/nogate/x_chora.deed"
 setup_error "a deed with no ci-gate clause" "$WORK/nogate"
 
-# --- 6. wired ----------------------------------------------------------------------
+# --- 7. wired ----------------------------------------------------------------------
 echo "--- wired ---"
 if grep -q 'tests/workflows/merge_group_ready_test.sh' "$ROOT/.github/workflows/estate-rules.yml" && grep -q 'scripts/check-merge-group-ready.sh' "$ROOT/.github/workflows/estate-rules.yml"; then
     ok "estate-rules.yml runs the check and its test"

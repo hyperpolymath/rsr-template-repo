@@ -23,6 +23,8 @@
 # requests that miss the filter. No secrets: GITHUB_TOKEN is not used.
 name: CI gate drift
 on:
+  merge_group:
+    types: [checks_requested]
   pull_request:
   push:
     branches: [main]

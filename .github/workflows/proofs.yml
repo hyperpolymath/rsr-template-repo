@@ -28,6 +28,8 @@ name: Proofs
 # requests that miss the filter, which deadlocks any ruleset requiring it.
 
 on:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
   pull_request:
   push:
