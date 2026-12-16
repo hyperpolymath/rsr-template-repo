@@ -58,6 +58,16 @@ eval_case false "github.event_name == 'pull_request' && github.event.pull_reques
 eval_case unknown "steps.checkout.outcome == 'success'"
 eval_case false "!(github.event_name == 'merge_group')"
 eval_case true "github.event_name == 'MERGE_GROUP'"
+# && and || yield an operand, not a boolean (a reviewer's case): the selected value is what a comparison sees
+eval_case true "(github.event_name == 'merge_group' && 'queue' || 'pr') == 'queue'"
+eval_case false "(github.event_name == 'pull_request' && 'queue' || 'pr') == 'queue'"
+eval_case true "(github.event_name == 'pull_request' && 'queue' || 'pr') == 'pr'"
+eval_case true "('' || 'x') == 'x'"
+eval_case false "('x' && '') == 'x'"
+# a falsy-or-truthy result with an unknown operand keeps what is provable
+eval_case false "github.event.pull_request.draft && github.event_name == 'pull_request'"
+eval_case true "github.event.pull_request.draft || github.event_name == 'merge_group'"
+eval_case unknown "(github.event.pull_request.draft && 'a' || 'b') == 'a'"
 
 # --- 2. this tree ------------------------------------------------------------
 echo "--- this tree ---"
@@ -204,6 +214,11 @@ if grep -qE '^\s+repository: hyperpolymath/proven-cicd-and-workflows$' "$ROOT/.g
 d="$WORK/ctl-rename"; mkdir -p "$d"; cp "$ROOT/.github/workflows/main-estate-audit.yml" "$d/w.yml"
 sed -i 's|repository: hyperpolymath/proven-cicd-and-workflows|repository: hyperpolymath/cicd-suite|' "$d/w.yml"
 if grep -qE "$moved_re" "$d/w.yml"; then ok "control: the old suite name is detected"; else bad "control: the old suite name was not detected"; fi
+
+# no argument: the documented default is the current directory
+out="$(cd "$ROOT" && bash scripts/check-merge-group-ready.sh 2>&1)"
+rc=$?
+if [ "$rc" -eq 0 ] && grep -q "every gate-required workflow runs for real" <<<"$out"; then ok "with no argument the check runs on the current directory"; else bad "with no argument the check did not run on the current directory (exit $rc): $(head -2 <<<"$out")"; fi
 
 # --- 6. setup errors --------------------------------------------------------------
 echo "--- setup errors ---"

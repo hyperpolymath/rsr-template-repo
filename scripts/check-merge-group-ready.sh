@@ -103,9 +103,12 @@ function tokenize(src) {
 }
 
 // Values are { k: "bool"|"str"|"unknown", v }.
+// "falsy" and "truthy" are values whose exact content is unknown but whose truthiness is known
+// (`unknown && false` is some falsy value). Comparing one with anything is unknown.
 const U = { k: "unknown" };
-const truthy = (x) => (x.k === "unknown" ? null : x.k === "bool" ? x.v : x.k === "str" ? x.v !== "" : true);
-const asBool = (b) => (b === null ? U : { k: "bool", v: b });
+const FALSY = { k: "falsy" };
+const TRUTHY = { k: "truthy" };
+const truthy = (x) => (x.k === "unknown" ? null : x.k === "falsy" ? false : x.k === "truthy" ? true : x.k === "bool" ? x.v : x.k === "str" ? x.v !== "" : true);
 
 function evalIf(raw) {
   let src = String(raw).trim();
@@ -117,14 +120,16 @@ function evalIf(raw) {
   let p = 0;
   const peek = () => toks[p];
   const eat = (t) => { if (peek()?.t !== t) throw new Error(`expected ${t}`); p += 1; };
+  // As in Actions, `a || b` is a when a is truthy and b otherwise; `a && b` is a when a is falsy and b
+  // otherwise. They yield an OPERAND, not a boolean, so a later comparison sees the real value.
   function parseOr() {
     let l = parseAnd();
     while (peek()?.t === "||") {
       p += 1;
       const r = parseAnd();
       const a = truthy(l), b = truthy(r);
-      l = a === true ? l : b === true ? r : a === false && b === false ? r : U;
-      if (a === true) l = { k: "bool", v: true };
+      if (a === false) l = r;
+      else if (a === null) l = b === true ? TRUTHY : U; // a unknown: it is a (if truthy) or r: truthy only if r is
     }
     return l;
   }
@@ -134,7 +139,8 @@ function evalIf(raw) {
       p += 1;
       const r = parseEq();
       const a = truthy(l), b = truthy(r);
-      l = a === false ? { k: "bool", v: false } : b === false ? { k: "bool", v: false } : a === true && b === true ? r : U;
+      if (a === true) l = r;
+      else if (a === null) l = b === false ? FALSY : U; // a unknown: it is a (if falsy) or r: falsy only if r is
     }
     return l;
   }
@@ -143,7 +149,7 @@ function evalIf(raw) {
     while (peek()?.t === "==" || peek()?.t === "!=") {
       const op = toks[p].t; p += 1;
       const r = parseUnary();
-      if (l.k === "unknown" || r.k === "unknown") { l = U; continue; }
+      if (["unknown", "falsy", "truthy"].includes(l.k) || ["unknown", "falsy", "truthy"].includes(r.k)) { l = U; continue; }
       const eq = String(l.v).toLowerCase() === String(r.v).toLowerCase();
       l = { k: "bool", v: op === "==" ? eq : !eq };
     }
@@ -197,7 +203,7 @@ if (process.argv[2] === "--if-result") {
 // The check
 // ---------------------------------------------------------------------------
 
-const root = resolve(process.argv[2]);
+const root = resolve(process.argv[2] ?? ".");
 let errors = 0;
 const fail = (m) => { console.error(`FAIL: ${m}`); errors += 1; };
 const pass = (m) => console.log(`  PASS: ${m}`);
