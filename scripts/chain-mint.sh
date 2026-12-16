@@ -373,7 +373,7 @@ write_deed() {
             print "    :derived-from-tree \"" ptree "\""
             print "    :derived-from-commit \"" pcommit "\""
         }
-    ' "$WORK/deed.fresh" > "$WORK/deed.new"
+    ' "$WORK/deed.fresh" | bash "$HERE/deed-wrap-lines.sh" > "$WORK/deed.new"
     cat "$WORK/deed.new" > "$DEED"
     grep -q ':derived-from "' "$DEED" || die "could not record :derived-from in $(basename "$DEED")"
     grep -q ":derived-from-commit \"$PARENT_COMMIT\"" "$DEED" || die "could not record :derived-from-commit in $(basename "$DEED")"
