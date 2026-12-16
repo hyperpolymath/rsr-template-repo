@@ -73,11 +73,9 @@ jobs:
           test -f LICENSE.txt || test -f LICENSE || test -f LICENSE.md || test -f LICENSE.adoc
 
           echo "=== cicd-suite: idris2-abi & zig-unified-api-adapter ==="
-          # git grep exits 1 when no tracked .zig file exists, so no guard is needed.
-          if git grep -E 'std\.fs|std\.io' -- '*.zig'; then
-            echo "::error::Zig FFI modules contain prohibited side-effects (std.fs/std.io)"
-            exit 1
-          fi
+          # Scoped to the FFI tree (src/interface/ffi/): an ordinary Zig CLI
+          # elsewhere may do I/O. The script exits 0 when no FFI Zig exists.
+          bash scripts/check-ffi-purity.sh .
           echo "Central Estate CI/CD Audit passed."
 
       # manifest-check, inlined: the pinned cicd-suite action delegates to these

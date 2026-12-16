@@ -69,6 +69,16 @@ check ':id #u8"repo-document:github.com/hyperpolymath/rsr-template-repo#placehol
 # Provenance and detector lines are left alone.
 check ':instantiated-from "hyperpolymath/rsr-template-repo"' ':instantiated-from "hyperpolymath/rsr-template-repo"'
 check ':reject-if-contains ("rsr-template-repo")' ':reject-if-contains ("rsr-template-repo")'
+# Deliberate references to the template survive in every spelling a lineage
+# line takes, capitalised prose and AsciiDoc included (work-queue's mint
+# rewrote these to its own name, erasing where it came from).
+check 'Minted from rsr-template-repo at commit abc.' 'Minted from rsr-template-repo at commit abc.'
+check 'Created from https://github.com/hyperpolymath/rsr-template-repo' 'Created from https://github.com/hyperpolymath/rsr-template-repo'
+check 'Lineage: rsr-template-repo' 'Lineage: rsr-template-repo'
+check '* Parent: https://github.com/hyperpolymath/rsr-template-repo' '* Parent: https://github.com/hyperpolymath/rsr-template-repo'
+check ':template-repo "hyperpolymath/rsr-template-repo"' ':template-repo "hyperpolymath/rsr-template-repo"'
+# Negative control: a line that is NOT provenance is still rewritten.
+check 'Run rsr-template-repo tooling' 'Run mint-check tooling'
 # The deed-validate message names the template as the deed's upstream source.
 check 'Copy it from the upstream template, [rsr-template-repo](https://github.com/hyperpolymath/rsr-template-repo).' \
       'Copy it from the upstream template, [rsr-template-repo](https://github.com/hyperpolymath/rsr-template-repo).'

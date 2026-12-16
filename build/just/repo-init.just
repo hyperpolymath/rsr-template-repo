@@ -488,7 +488,7 @@ repo-init archetype="":
     # The self-name rule, defined once: used by the self-name pass below and
     # handed to scripts/chain-mint.sh, so a chain mint renames the parent by
     # exactly the same rule (passed as data, never re-read from the recipe).
-    SELF_PROV='instantiated-from|parent|upstream|chain =|lineage|minted from|created from|Template: |reject-if-contains'
+    SELF_PROV='instantiated-from|parent|Parent:|upstream|chain =|lineage|Lineage|minted from|Minted from|created from|Created from|Template: |:template-repo|reject-if-contains'
     # The template's name and slug are LITERAL text, not patterns: a Julia
     # mint's parent may be <Name>.jl, and `.` in a sed pattern matches any
     # character. Escaped inline so self_name_pass_test.sh can evaluate this
@@ -1247,7 +1247,7 @@ repo-init archetype="":
     # after its mint on 2026-10-14. tests/workflows/self_name_pass_test.sh
     # runs these two lines on fixtures.
     if [ "$REPO" != "$TEMPLATE_REPO" ] || [ "$OWNER" != "$TEMPLATE_OWNER" ]; then
-        SELF_PROV='instantiated-from|parent|upstream|chain =|lineage|minted from|created from|Template: |reject-if-contains'
+        SELF_PROV='instantiated-from|parent|Parent:|upstream|chain =|lineage|Lineage|minted from|Minted from|created from|Created from|Template: |:template-repo|reject-if-contains'
         # The template's name and slug are LITERAL text, not patterns: a Julia
         # mint's parent may be <Name>.jl, and `.` in a sed pattern matches any
         # character. Escaped inline so self_name_pass_test.sh can evaluate this
@@ -1946,7 +1946,7 @@ repo-init archetype="":
             /^      :removed \(/  { $0 = extend($0, R) }
             /^      :diverged \(/ { $0 = extend($0, D) }
             { print }
-        ' "$DEED_OUT" > "$_pml/deed" && cat "$_pml/deed" > "$DEED_OUT"
+        ' "$DEED_OUT" | bash scripts/deed-wrap-lines.sh > "$_pml/deed" && cat "$_pml/deed" > "$DEED_OUT"
         echo "  pre-mint: $(wc -l < "$_pml/a") added, $(wc -l < "$_pml/d") diverged, $(wc -l < "$_pml/r") removed;"
         echo "            declared in $DEED_OUT (variant (paths)) as this repo's own"
         rm -rf "$_pml" "$(dirname "$_REPLAY")"
