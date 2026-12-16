@@ -41,7 +41,7 @@ command -v bun >/dev/null 2>&1 || { echo "merge_group_ready_test: bun is require
 echo "--- the expression evaluator (event = merge_group) ---"
 eval_case() { # eval_case WANT EXPR
     local want="$1" expr="$2" got
-    got="$(bash "$CHECK" --eval-if "$expr" 2>&1)"
+    got="$(bash "$CHECK" --if-result "$expr" 2>&1)"
     if [ "$got" = "$want" ]; then ok "if: $expr  =>  $want"; else bad "if: $expr  wanted $want, got '$got'"; fi
 }
 eval_case false "github.event_name == 'pull_request'"
@@ -64,7 +64,7 @@ echo "--- this tree ---"
 out="$(bash "$CHECK" "$ROOT" 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ]; then ok "every workflow the deed's ci-gate clause names is queue-ready (exit 0)"; else bad "this tree is not queue-ready (exit $rc): $(grep '^FAIL' <<<"$out" | head -3)"; fi
-want_skips="dogfood-gate.yml:badges ci-gate.yml:gate-pr"
+want_skips="ci-gate.yml:gate-pr dogfood-gate.yml:badges"
 got_skips="$(sed -n 's/^SKIPS-ON-MERGE-GROUP: //p' <<<"$out")"
 if [ "$got_skips" = "$want_skips" ]; then ok "the only jobs that skip on a queue commit are: $want_skips"; else bad "jobs that skip on merge_group changed: wanted '$want_skips', got '$got_skips'"; fi
 

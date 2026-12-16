@@ -46,13 +46,13 @@
 # from a push to main) only if no required check hangs on them; R2 is the part that fails.
 #
 #   check-merge-group-ready.sh [REPO_ROOT]            check a tree (default: .)
-#   check-merge-group-ready.sh --eval-if EXPR         print true | false | unknown for the
+#   check-merge-group-ready.sh --if-result EXPR         print true | false | unknown for the
 #                                                     expression EXPR on a merge_group event
 #
 # Exit: 0 ready | 1 a violation | 2 setup error (no deed, no ci-gate clause, no bun)
 set -euo pipefail
 
-if [ "${1:-}" != "--eval-if" ]; then
+if [ "${1:-}" != "--if-result" ]; then
   REPO_ROOT="${1:-.}"
   [ -d "$REPO_ROOT" ] || { echo "check-merge-group-ready: repo directory '$REPO_ROOT' does not exist" >&2; exit 2; }
 fi
@@ -187,7 +187,7 @@ function jobCondition(job) {
   return evalIf(job.if);
 }
 
-if (process.argv[2] === "--eval-if") {
+if (process.argv[2] === "--if-result") {
   const r = evalIf(process.argv[3] ?? "");
   console.log(r === null ? "unknown" : String(r));
   process.exit(0);
@@ -410,6 +410,7 @@ for (const f of readdirSync(join(root, ".github/workflows")).filter((x) => x.end
   if (!hasMg) continue;
   for (const [id, v] of skippedOnQueue(doc)) if (v.skipped) notes.push(`${f}:${id}`);
 }
+notes.sort(); // directory order differs between machines; the list must not
 console.log(`\nSKIPS-ON-MERGE-GROUP: ${notes.length ? notes.join(" ") : "(none)"}`);
 
 if (errors) {
