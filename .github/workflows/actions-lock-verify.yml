@@ -10,6 +10,8 @@ name: Actions Lock Verify
 # retiring scripts/check-lock-sync.sh. Do not make it a required context yet.
 
 on:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
   pull_request:
   push:

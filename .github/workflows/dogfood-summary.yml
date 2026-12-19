@@ -3,6 +3,8 @@
 name: "ℹ️ ADVISORY: Dogfooding Compliance Scorecard"
 
 on:
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: ['**']
   push:

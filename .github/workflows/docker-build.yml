@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MPL-2.0
 name: container build
 on:
+  merge_group:
+    types: [checks_requested]
   pull_request:
     paths:
       - 'build/container/**'
