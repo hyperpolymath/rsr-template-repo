@@ -3,7 +3,7 @@
 name: 🔧 Build / CI / tooling
 description: A build break, CI failure, required-check deadlock, or toolchain/reproducibility problem.
 title: "[Build]: "
-labels: ["build", "ci", "triage"]
+labels: ["bug", "cicd"]
 body:
   - type: markdown
     attributes:

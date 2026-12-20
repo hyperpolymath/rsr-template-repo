@@ -3,7 +3,7 @@
 name: 🛡️ Dependency / advisory
 description: A vulnerable or outdated dependency, or a PUBLISHED advisory (CVE/RUSTSEC) to track.
 title: "[Deps]: "
-labels: ["dependencies", "security", "triage"]
+labels: ["security"]
 body:
   - type: markdown
     attributes:
