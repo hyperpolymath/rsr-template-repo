@@ -3,7 +3,7 @@
 name: 🪞 Affirmation / claim drift
 description: A public claim (README, blurb, badge) overstates what the code actually does.
 title: "[Drift]: "
-labels: ["affirmation", "documentation", "triage"]
+labels: ["documentation"]
 body:
   - type: markdown
     attributes:

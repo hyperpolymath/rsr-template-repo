@@ -3,7 +3,7 @@
 name: ⚡ Performance
 description: A slowdown, regression, or excessive resource use.
 title: "[Perf]: "
-labels: ["performance", "triage"]
+labels: ["performance"]
 body:
   - type: textarea
     id: summary

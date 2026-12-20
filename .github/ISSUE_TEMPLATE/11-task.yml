@@ -3,7 +3,7 @@
 name: 📋 Task / other
 description: A tracked piece of work that doesn't fit the other templates.
 title: "[Task]: "
-labels: ["triage"]
+labels: ["chore"]
 body:
   - type: dropdown
     id: category

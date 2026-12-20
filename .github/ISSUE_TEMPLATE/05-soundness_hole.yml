@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
 name: 🕳️ Soundness hole
-description: A type-soundness / borrow / resource / proof false-negative. Highest priority.
+description: A type-soundness / borrow / resource / proof false-negative. Describe the impact so maintainers can assess priority.
 title: "[Hole]: "
-labels: ["soundness", "priority: high", "triage"]
+labels: ["bug", "proofs"]
 body:
   - type: markdown
     attributes:

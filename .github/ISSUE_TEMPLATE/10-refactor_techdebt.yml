@@ -3,7 +3,7 @@
 name: 🧹 Refactor / tech debt
 description: An internal cleanup with no user-visible behaviour change.
 title: "[Refactor]: "
-labels: ["refactor", "tech-debt", "triage"]
+labels: ["refactor", "tech-debt"]
 body:
   - type: markdown
     attributes:
