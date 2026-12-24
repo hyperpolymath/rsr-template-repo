@@ -116,9 +116,12 @@ Every commit that reaches the default branch must be signed; a ruleset refuses
 unsigned pushes. Estate policy:
 https://github.com/metadatastician/standards/blob/main/docs/SIGNING-POLICY.adoc[SIGNING-POLICY].
 
-* **People and interactive agents** sign with an SSH key registered on GitHub
+* **People, and agents on a person's own machine,** sign with an SSH key registered on GitHub
   as a *signing* key (`gpg.format=ssh`, `user.signingkey=<key>.pub`,
   `commit.gpgsign=true`). The committer email must be verified on that account.
+* **AI services in the cloud** use their own signing, and GitHub must show each
+  commit as Verified. They hold no owner key (`STANDING-RULES.adoc` SR-011 in
+  `metadatastician/standards`).
 * **Apps, bots and workflows** never `git push` local commits. They write
   through the API (`createCommitOnBranch` or the estate `signed-push` action)
   so that GitHub signs each commit.
