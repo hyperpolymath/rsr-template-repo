@@ -8,6 +8,12 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 === [Unreleased]
 
+==== Security
+
+* **The session-start hook no longer loads the owner's signing key (standards SR-011).** `.claude/hooks/session-start.sh` wrote `CLAUDE_SIGNING_KEY` to
+  `~/.ssh` and replaced the platform signer in the global git config. It now changes nothing: a key that is set is ignored with one line, and it warns only
+  when git is not set to sign. Test: `tests/shape/session_start_hook_test.sh`.
+
 ==== Added
 
 * **Badges are an artifact deployed to Pages; the branch route is gone (owner ruling 2026-12-08).** The `Branch-Floor` rulesets refuse creating or updating the
