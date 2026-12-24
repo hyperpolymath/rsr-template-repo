@@ -126,12 +126,12 @@ if command -v idris2 >/dev/null 2>&1; then
   if require_file scripts/check-proofs.sh; then
     run_lane "Idris2 proofs compile, no holes" bash scripts/check-proofs.sh idris2
   fi
-  if [ "$((subject_failures + setup_failures))" -eq "$failures_before" ] && [ "${#PROOF_FILES[@]}" -gt 0 ]; then
+  if [[ "$((subject_failures + setup_failures))" -eq "$failures_before" && "${#PROOF_FILES[@]}" -gt 0 ]]; then
     PROOF_PROVENANCE="Actually-Proven"
     gated='|'
-    if [ -f verification/proofs/idris2/MANIFEST ]; then
+    if [[ -f verification/proofs/idris2/MANIFEST ]]; then
       while IFS='|' read -r root rel status _; do
-        [ "$status" = gated ] && gated+="${root%/}/$rel|"
+        [[ "$status" == gated ]] && gated+="${root%/}/$rel|"
       done < verification/proofs/idris2/MANIFEST
     fi
     for pf in "${PROOF_FILES[@]}"; do

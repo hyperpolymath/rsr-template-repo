@@ -48,11 +48,12 @@ dangerous=0
 
 # The patterns for one file: the shared ones, plus its language's own words.
 patterns_for() {
-  local words='' edge="[^A-Za-z0-9_']"
-  case "${1##*.}" in
+  local file="$1" words='' edge="[^A-Za-z0-9_']"
+  case "${file##*.}" in
     idr)  words='partial|covering' ;;
     lean) words='axiom|admit|native_decide|decide[[:space:]]*[+]native' ;;
     v)    words='Axioms?|Parameters?|Conjectures?|admit' ;;
+    *)    ;; # the shared patterns only
   esac
   printf '%s' "$PATTERNS${words:+|(^|$edge)($words)($edge|\$)}"
 }
@@ -60,11 +61,11 @@ patterns_for() {
 # allowed_axioms FILE MATCHES — print the matches that stay refused; report each
 # allowed axiom, and each bad ALLOWED-AXIOMS entry for FILE, on stderr.
 allowed_axioms() {
-  local file="${1#./}" line text name rest path entry reason used='' decl
+  local file="${1#./}" matches="$2" line text name rest path entry reason used='' decl
   case "$file" in
     *.lean) decl='^[[:space:]]*axiom[[:space:]]+([^][:space:](){}:,]+)(.*)$' ;;
     *.v)    decl='^[[:space:]]*(Axiom|Parameter|Conjecture)[[:space:]]+([^][:space:](){}:,]+)[[:space:]]*(:.*)$' ;;
-    *)      printf '%s' "$2"; return 0 ;;
+    *)      printf '%s' "$matches"; return 0 ;;
   esac
   while IFS= read -r line; do
     text="${line#*:}"; reason=''
@@ -84,7 +85,7 @@ allowed_axioms() {
     elif [[ -n "$line" ]]; then
       printf '%s\n' "$line"
     fi
-  done <<<"$2"
+  done <<<"$matches"
   if [[ -f "$ALLOWED" ]]; then
     while IFS='|' read -r path entry reason || [[ -n "$path" ]]; do
       if [[ "$path" == "$file" && "$used" != *"|$entry|"* ]]; then

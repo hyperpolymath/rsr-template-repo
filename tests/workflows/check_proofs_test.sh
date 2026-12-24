@@ -36,10 +36,10 @@ planted() {
     printf '%b' "$text" >"$dir/verification/proofs/$PROVER/$file"
     echo "verification/proofs/$PROVER|$file|gated|" >"$dir/verification/proofs/$PROVER/MANIFEST"
     out="$(bash "$dir/scripts/check-proofs.sh" "$PROVER" 2>&1)" || rc=$?
-    if [ "$rc" -eq "$want" ]; then echo "  PASS  $label (rc=$rc)"
+    if [[ "$rc" -eq "$want" ]]; then echo "  PASS  $label (rc=$rc)"
     else FAILED=$((FAILED + 1)); echo "  FAIL  $label (want rc=$want, got rc=$rc)"; printf '%s\n' "$out" | sed 's/^/        /'; fi
 }
-if [ "${1:-}" = --real ]; then
+if [[ "${1:-}" == --real ]]; then
     PROVER="${2:-}"; CHECKS=0; FAILED=0
     case "$PROVER" in
     idris2)
@@ -78,7 +78,7 @@ if [ "${1:-}" = --real ]; then
     *) echo "usage: $(basename "$0") [--real <idris2|lean4|agda|coq>]" >&2; exit 2 ;;
     esac
     echo "$CHECKS planted $PROVER lemma(s), $FAILED judged wrongly"
-    [ "$FAILED" -eq 0 ]; exit
+    [[ "$FAILED" -eq 0 ]]; exit
 fi
 
 # A PATH with the shell tools the gate needs and NO prover; fakes are added per case.
@@ -207,10 +207,11 @@ run "a module that compiles but uses Admitted fails" 1 "$d" coq yes "RESULT: FAI
 
 # Lean4 and Coq axioms: refused, unless listed by name with a reason.
 axioms() { # NAME PROVER FILE TEXT ALLOWED-AXIOMS-LINES
-    d="$(fixture "$1")"; mkdir -p "$d/verification/proofs/$2"
-    printf '%b' "$4" >"$d/verification/proofs/$2/$3"
-    echo "verification/proofs/$2|$3|gated|" >"$d/verification/proofs/$2/MANIFEST"
-    [ -z "${5:-}" ] || printf '%b' "$5" >"$d/verification/proofs/ALLOWED-AXIOMS"
+    local name="$1" prover="$2" file="$3" text="$4" allowed="${5:-}"
+    d="$(fixture "$name")"; mkdir -p "$d/verification/proofs/$prover"
+    printf '%b' "$text" >"$d/verification/proofs/$prover/$file"
+    echo "verification/proofs/$prover|$file|gated|" >"$d/verification/proofs/$prover/MANIFEST"
+    [[ -z "$allowed" ]] || printf '%b' "$allowed" >"$d/verification/proofs/ALLOWED-AXIOMS"
 }
 L=verification/proofs/lean4/a.lean; V=verification/proofs/coq/a.v
 axioms leanax lean4 a.lean 'axiom em : True\n'
