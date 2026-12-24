@@ -210,6 +210,12 @@ jobs:
       # File hygiene (YAML/TOML parse, merge markers, large files): the former
       # pre-commit hooks, now one script run here, by `just hygiene` and by
       # quality.yml. The self-test plants each defect and requires a refusal.
+      - name: Issue-form label checker controls
+        if: github.repository == 'hyperpolymath/rsr-template-repo'
+        run: bash tests/workflows/issue_template_labels_test.sh
+      - name: Check issue forms against provisioned labels
+        if: github.repository == 'hyperpolymath/rsr-template-repo'
+        run: bash scripts/check-issue-template-labels.sh .
       - name: File-hygiene gate self-test (planted defects must fail)
         run: bash tests/workflows/check_hygiene_test.sh
       - name: File hygiene (yaml, toml, merge markers, large files)
