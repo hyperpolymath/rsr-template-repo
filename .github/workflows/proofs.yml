@@ -8,7 +8,9 @@ name: Proofs
 #
 # The script is fail-closed: a missing toolchain is a FAIL, never a skip; idris2
 # also requires no `Error:` line and the REPL's `:m` to answer `No holes`; every
-# prover runs scripts/scan-dangerous.sh. This workflow adds no `continue-on-error`
+# prover runs scripts/scan-dangerous.sh. Before the repo's proofs, each job plants
+# true and false lemmas (check_proofs_test.sh --real) and fails unless the gate
+# refuses every false one with the same toolchain. This workflow adds no `continue-on-error`
 # and no `|| true`.
 #
 # Toolchains (base images are pinned; what is installed on top is version-checked):
@@ -65,6 +67,8 @@ jobs:
           IDRIS2_PACK_IMAGE: ghcr.io/stefan-hoeck/idris2-pack@sha256:f0758996a931fb35d9ecb1de273c4d59dabe2a09b433afc7e357f65a08b7e1ff
         run: |
           set -euo pipefail
+          docker run --rm -v "$PWD:/w" -w /w "$IDRIS2_PACK_IMAGE" \
+            bash tests/workflows/check_proofs_test.sh --real idris2
           # check-proofs.sh prints `idris2 --version` first, so the version the job
           # actually ran is on record in the log and the job summary.
           docker run --rm -v "$PWD:/w" -w /w "$IDRIS2_PACK_IMAGE" \
@@ -115,6 +119,8 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w" -w /w proofs-lean4 \
+            bash tests/workflows/check_proofs_test.sh --real lean4
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w" -w /w proofs-lean4 \
             bash scripts/check-proofs.sh lean4 2>&1 | tee "$RUNNER_TEMP/proofs.log"
           {
             echo '### Lean4 proof check'
@@ -164,6 +170,8 @@ jobs:
       - name: Check Agda proofs
         run: |
           set -euo pipefail
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w" -w /w proofs-agda \
+            bash tests/workflows/check_proofs_test.sh --real agda
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/w" -w /w proofs-agda \
             bash scripts/check-proofs.sh agda 2>&1 | tee "$RUNNER_TEMP/proofs.log"
           {
@@ -217,6 +225,8 @@ jobs:
           # image's own user and opam root, so run as that user (not the runner's
           # uid) and make the throwaway checkout writable for it.
           chmod -R a+rwX "$PWD"
+          docker run --rm -v "$PWD:/w" -w /w proofs-coq \
+            bash tests/workflows/check_proofs_test.sh --real coq
           docker run --rm -v "$PWD:/w" -w /w proofs-coq \
             bash scripts/check-proofs.sh coq 2>&1 | tee "$RUNNER_TEMP/proofs.log"
           {

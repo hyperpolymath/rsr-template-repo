@@ -14,8 +14,22 @@
 # "squabble, don't bypass"), and wired into CI it turns the tree red for
 # nothing.  This version strips comments first, so only real usage is flagged.
 #
-# Comment syntax handled: `--` line + `{- -}` block (Idris2/Lean4/Agda),
-# `(* *)` block (Coq).  Comment bodies are blanked in place, so reported line
+# Some constructs are dangerous in one language only, and are matched as whole
+# words there: `partial`/`covering` (Idris2), `axiom`/`admit`/`native_decide`
+# (Lean4), `Axiom`/`Parameter`/`Conjecture`/`admit` (Coq).
+#
+# ALLOWED AXIOMS. A repository that states an axiom on purpose lists it, by name
+# and with a reason, in verification/proofs/ALLOWED-AXIOMS, one per line:
+#     <path from the repo root>|<axiom name>|<reason>
+# It is then printed on every run, not refused. Only a declaration of one named
+# Lean4 `axiom` or Coq `Axiom`/`Parameter`/`Conjecture` can be allowed. An entry
+# with no reason, or that matches no axiom in its file, fails.
+#
+# NOT SEEN: axioms that an imported library declares, and a Coq `Variable` or
+# `Hypothesis` outside a section. Those need the prover's own axiom report.
+#
+# Comment syntax handled: `--` line + `{- -}` block (Idris2/Agda), `--` line +
+# `/- -/` block (Lean4), `(* *)` block (Coq).  Comment bodies are blanked in place, so reported line
 # numbers still match the source.
 #
 # Usage: scan-dangerous.sh [FILE...]   (paths relative to the repo root)
@@ -29,17 +43,67 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 PATTERNS='believe_me|assert_total|postulate|sorry|Admitted|unsafeCoerce|Obj[.]magic'
+ALLOWED=verification/proofs/ALLOWED-AXIOMS
 dangerous=0
+
+# The patterns for one file: the shared ones, plus its language's own words.
+patterns_for() {
+  local words='' edge="[^A-Za-z0-9_']"
+  case "${1##*.}" in
+    idr)  words='partial|covering' ;;
+    lean) words='axiom|admit|native_decide|decide[[:space:]]*[+]native' ;;
+    v)    words='Axioms?|Parameters?|Conjectures?|admit' ;;
+  esac
+  printf '%s' "$PATTERNS${words:+|(^|$edge)($words)($edge|\$)}"
+}
+
+# allowed_axioms FILE MATCHES — print the matches that stay refused; report each
+# allowed axiom, and each bad ALLOWED-AXIOMS entry for FILE, on stderr.
+allowed_axioms() {
+  local file="${1#./}" line text name rest path entry reason used='' decl
+  case "$file" in
+    *.lean) decl='^[[:space:]]*axiom[[:space:]]+([^][:space:](){}:,]+)(.*)$' ;;
+    *.v)    decl='^[[:space:]]*(Axiom|Parameter|Conjecture)[[:space:]]+([^][:space:](){}:,]+)[[:space:]]*(:.*)$' ;;
+    *)      printf '%s' "$2"; return 0 ;;
+  esac
+  while IFS= read -r line; do
+    text="${line#*:}"; reason=''
+    if [[ "$text" =~ $decl ]]; then
+      name="${BASH_REMATCH[-2]}"; rest="${BASH_REMATCH[-1]}"
+      # A second construct on the same line must not ride along.
+      if [[ -f "$ALLOWED" ]] && ! grep -qE "$(patterns_for "$file")" <<<"$rest"; then
+        while IFS='|' read -r path entry reason || [[ -n "$path" ]]; do
+          if [[ "$path" == "$file" && "$entry" == "$name" && -n "${reason//[[:space:]]/}" ]]; then break; fi
+          reason=''
+        done <"$ALLOWED"
+      fi
+    fi
+    if [[ -n "$reason" ]]; then
+      used+="|$name|"
+      echo "  ALLOWED AXIOM: $file: $name -- ${reason#"${reason%%[![:space:]]*}"}" >&2
+    elif [[ -n "$line" ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <<<"$2"
+  if [[ -f "$ALLOWED" ]]; then
+    while IFS='|' read -r path entry reason || [[ -n "$path" ]]; do
+      if [[ "$path" == "$file" && "$used" != *"|$entry|"* ]]; then
+        printf '%s: entry "%s" has no reason, or names no axiom that can be allowed here\n' "$ALLOWED" "$entry"
+      fi
+    done <"$ALLOWED"
+  fi
+}
 
 # Blank comment content while preserving line count (so grep -n stays accurate).
 strip_comments() {
   local ext="${1##*.}" lc bo bc
   case "$ext" in
-    idr|lean|agda) lc='--'; bo='{-'; bc='-}' ;;   # line + block comments
+    idr|agda)      lc='--'; bo='{-'; bc='-}' ;;   # line + block comments
+    lean)          lc='--'; bo='/-'; bc='-/' ;;   # line + block comments
     v)             lc='';   bo='(*'; bc='*)' ;;   # Coq block comments only
     *)             lc='';   bo='';   bc=''   ;;
   esac
-  awk -v patterns="$PATTERNS" -v lc="$lc" -v bo="$bo" -v bc="$bc" '
+  awk -v patterns="$(patterns_for "$1")" -v lc="$lc" -v bo="$bo" -v bc="$bc" '
     BEGIN { inblk = 0 }
     {
       line = $0; out = ""; i = 1; n = length(line)
@@ -73,7 +137,7 @@ for f in "$@"; do
     echo "FAIL: cannot scan $f as a readable regular file." >&2
     exit 1
   fi
-  matches="$(strip_comments "$f")"
+  matches="$(allowed_axioms "$f" "$(strip_comments "$f")")"
   if [ -n "$matches" ]; then
     echo "  DANGEROUS (used in code): $f"
     printf '%s\n' "$matches" | sed 's/^/    /'

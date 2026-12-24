@@ -10,6 +10,12 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **The proof check refuses more ways to state a lemma without proving it.** `scripts/check-proofs.sh idris2` passes `--total`, so `bad : 1 = 2; bad = bad`
+  fails there with or without `%default total`; `scan-dangerous.sh` also refuses `partial`/`covering` (Idris2), `axiom`, `admit`, `native_decide` (Lean4) and
+  `Axiom`, `Parameter`, `Conjecture`, `admit` (Coq). An axiom stated on purpose is listed by name with a reason in `verification/proofs/ALLOWED-AXIOMS` and
+  printed on every run. Lean block comments are now read as `/- -/`. `run-proven-suite.sh` hands Idris2 to `check-proofs.sh`: its own loop ran from the repo
+  root and rejected all 10 shipped modules on their names whenever Idris2 was installed, which CI does not do. Tests: 11 more fake-prover controls, and
+  `check_proofs_test.sh --real <prover>`, which `proofs.yml` runs on 28 planted lemmas. A repository minted earlier keeps its old copy until it takes these files.
 * **Badges are an artifact deployed to Pages; the branch route is gone (owner ruling 2026-12-08).** The `Branch-Floor` rulesets refuse creating or updating the
   `governance-badges` branch (HTTP 422, measured in quintessence), so no badge goes to a git ref. The workflow, `pages.yml` and the README badge URL already used
   the Pages route; this removes the rest: `scripts/governance-badge.js` loses `publish`, the GitHub API client, the orphan-branch code and every
