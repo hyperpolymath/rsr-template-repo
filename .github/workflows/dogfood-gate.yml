@@ -9,6 +9,8 @@
 name: Dogfood Gate
 
 on:
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: ['**']
   push:
@@ -167,6 +169,10 @@ jobs:
   badges:
     name: Publish the lane badges
     needs: k9-validate
+    # Skipped on a merge_group event on purpose: a queue commit is not yet on main, and
+    # publishing its badge would deploy an unmerged state. Safe because no gate-required
+    # check hangs on this job (it is not in the deed's ci-gate clause); scripts/check-merge-group-ready.sh
+    # lists it under SKIPS-ON-MERGE-GROUP and fails if a required job ever skips.
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

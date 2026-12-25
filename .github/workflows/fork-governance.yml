@@ -53,6 +53,8 @@
 name: Fork governance
 
 on:
+  merge_group:
+    types: [checks_requested]
   pull_request:
   workflow_dispatch:
 
@@ -106,9 +108,17 @@ jobs:
       - name: Validate DEED manifests and block retired .a2ml files
         env:
           BASE_REF: ${{ github.base_ref }}
+          # On a merge-queue commit github.base_ref is empty, which would skip the shrink-only
+          # comparison below: the base is the queue's base commit instead, and it must be valid.
+          EVENT_NAME: ${{ github.event_name }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "$EVENT_NAME" = merge_group ]; then
+            [[ "$MG_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::merge_group base_sha is not a 40-hex commit (got '$MG_BASE_SHA'); no base to bound the A2ML ledger with"; exit 1; }
+            BASE_REF="$MG_BASE_SHA"
+          fi
           STANDARDS_ABS="$PWD/.standards-deed"
           rm -rf "$RUNNER_TEMP/standards-deed"
           mv "$STANDARDS_ABS" "$RUNNER_TEMP/standards-deed"

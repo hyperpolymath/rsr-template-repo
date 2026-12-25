@@ -1,0 +1,6 @@
+# Workflows that run on pull_request and deliberately do NOT run on merge_group.
+# One per line: <workflow file> <reason>. The reason is mandatory.
+# scripts/check-merge-group-ready.sh fails on a PR workflow that is neither queue-ready nor listed here,
+# on an entry whose workflow now triggers on merge_group (stale), and on a gate-required workflow listed here.
+dependabot-automerge.yml PR-only automation: it enables auto-merge on a dependabot pull request and is keyed on pull_request.user; it produces no check, and on a queue commit it would only skip
+proven-lock-gate.yml stamped copy of proven-cicd-and-workflows templates/proven-lock-gate.yml (0.3.2); the template at suite 797803a (0.3.3) adds merge_group. Do not hand-edit a stamped file: waiting on the proven-cicd stamp applier. Not gate-required

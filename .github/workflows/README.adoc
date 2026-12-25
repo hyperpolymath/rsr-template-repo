@@ -168,6 +168,50 @@ counts.
   repository `.machine_readable/required-contexts-allow.txt` (the `CI/gate => status:`
   mapping) is not in that set, so a change to it is not flagged by the guard.
 
+== Merge queue (`merge_group`)
+
+The estate's merge guard is a GitHub merge queue. A queue entry is tested on a `merge_group` event, on a
+commit the queue builds. Two things go wrong without preparation:
+
+* a workflow with no `merge_group` trigger never starts, its required check never reports, and `CI/gate`
+  fails the entry as "never reported" after its wait;
+* a required job whose `if:` names only `pull_request` is SKIPPED on the queue commit, and a skipped
+  required job reports as passing.
+
+Every workflow that runs on `pull_request` therefore carries `merge_group: types: [checks_requested]`: the
+gate-required ones (the deed's `(ci-gate …)` clause) and also all the others, because this template seeds every
+minted repository and any of them can become a required check there (`secret-scanner.yml`, `ci-gate.yml` and
+`proven.yml` already did). Two are PR-only on purpose and listed with a reason in
+`.machine_readable/merge-group-allow.txt`: `dependabot-automerge.yml` (an automation that enables auto-merge on a
+dependabot PR; it produces no check) and `proven-lock-gate.yml` (a stamped copy of a proven-cicd template: do not
+hand-edit, the next stamp adds the trigger). `scripts/check-merge-group-ready.sh` (run by `estate-rules.yml`, tested by
+`tests/workflows/merge_group_ready_test.sh`) fails when:
+
+. a `pull_request` workflow lacks the trigger and is not listed in that file, or gives it `paths`, `branches` or a
+  `types` without `checks_requested`; an entry that now has the trigger, or a gate-required workflow listed there, also fails;
+. a job that produces a required check, or a job it `needs`, evaluates its `if:` to false on a `merge_group`
+  event (the expression is evaluated, with `github.event_name == 'merge_group'`; only a provable skip is reported);
+. `concurrency.group` is keyed on a pull-request-only value (`github.head_ref`, the PR number) with no
+  `github.ref`, `github.sha` or `github.run_id` alternative, so every queue entry would share one group;
+. a diff base is read from the pull-request payload (`pull_request.base.sha`, `github.base_ref`,
+  `github.event.before`) with no `merge_group.base_sha` beside it, or `pull_request.head.sha` has no
+  `github.sha` fallback.
+
+`fork-governance.yml` reads a base to bound the A2ML ledger; `github.base_ref` is empty on a queue commit, which would
+have skipped that comparison silently, so on `merge_group` it now uses `merge_group.base_sha` and fails when that is not a
+40-hex commit.
+
+It also prints `SKIPS-ON-MERGE-GROUP`: the jobs that do skip on a queue commit. Today those are
+`dogfood-gate.yml:badges` (a badge is published from a push to `main`, never from an unmerged queue commit)
+and `ci-gate.yml:gate-pr` (pull requests only, by design; `gate` covers the queue). Neither is a gate-required
+check; the test pins the list so a new entry is a decision.
+
+On a queue commit `github.sha` is the queue commit, so a checkout with no `ref:` tests exactly what would
+land. The CI gate's `merge_group` path (pinned reusable, `ci-gate.yml` at the suite SHA in `ci-gate.yml`) checks that the
+event is the default branch's queue, then waits for the profile's checks on the queue commit; the `workflow_run`
+evaluator also fires for queue-commit runs and reads checks by the same SHA. That is read from the pinned reusable's
+YAML. No live queue run has been observed in this repository, so none of this is measured.
+
 == Mint emission and drift (stage 1)
 
 Owner ruling 2026-12-01, "Mint emits both". A repository's CI-gate required-check
