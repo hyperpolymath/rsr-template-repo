@@ -8,6 +8,12 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 === [Unreleased]
 
+==== Security
+
+* **The session-start hook no longer loads the owner's signing key (standards SR-011).** `.claude/hooks/session-start.sh` wrote `CLAUDE_SIGNING_KEY` to
+  `~/.ssh` and replaced the platform signer in the global git config. It now changes nothing: a key that is set is ignored with one line, and it warns only
+  when git is not set to sign. Test: `tests/shape/session_start_hook_test.sh`.
+
 ==== Added
 
 * **The proof check refuses more ways to state a lemma without proving it.** `scripts/check-proofs.sh idris2` passes `--total`, so `bad : 1 = 2; bad = bad`
@@ -140,6 +146,12 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Changed
 
+* **The image and default service name rule is defined once, in `scripts/image-name.sh` (owner ruling 2026-11-17).** `just repo-init` (the default
+  service name) and the container recipes' `image` variable each had a copy of "lower case, `.` and `_` become `-`", held together by a test that ran
+  lines cut out of `repo-init.just` through `eval`, which the advisory panic-attack scan flags. Both now call the script, so they cannot differ, and
+  `tests/workflows/container_image_name_test.sh` tests it with fixed values and checks that neither caller keeps a copy. The names produced are
+  unchanged. `just` computes `image` on every recipe run, so a tree without the script fails on every recipe (`just --list` still works): there is no
+  fallback. A child that takes the new `container.just` needs the script with it.
 * **`estate-rules.yml` is split so no job comes near its 30-minute limit (owner ruling 2026-12-07).**
   One job ran about 23 of 30 minutes and was cancelled by the limit on slow runners (twice, always in
   a late step). The three end-to-end mint steps (867 of about 1385 seconds) now run in `estate-rules-e2e`,
