@@ -8,7 +8,7 @@
 # cicd-squabbler's own squabble-action.yml pattern) so it can never be felled
 # by a third-party action tag move or lockfile mismatch:
 #   1. Checks out the exact commit under test via git HTTP header auth;
-#   2. Installs Bun 1.4.2 (sha256-verified) and runs offline Silence + Firing
+#   2. Installs Bun 1.4.2 (sha256-verified) and runs Silence + Firing
 #      self-tests (`squabble_gate_test.sh`) plus `check-required-contexts.sh`;
 #   3. Installs the pinned `squabble` v0.1.0 release binary through
 #      `.github/actions/squabble/install.sh` (sha256 + GitHub SLSA provenance

@@ -453,7 +453,7 @@ bash "$C/scripts/deed-field.sh" --has "$DEED" ci-gate || fail 'the child deed lo
     || { cat "$work/ci-gate-drift.log" >&2; fail 'the drift check fails on the emitted profile of a fresh mint'; }
 grep -q 'bash scripts/validate-ci-gate-profile.sh profiles/ci-gate/example-owner/mint-check.json example-owner/mint-check' "$work/mint.log" \
     || fail 'the mint did not print the submission steps'
-grep -q 'CI/gate FAILS CLOSED' "$work/mint.log" || fail 'the mint did not say that CI/gate fails closed until the profile is merged'
+grep -q 'CI / gate FAILS CLOSED' "$work/mint.log" || fail 'the mint did not say that CI / gate fails closed until the profile is merged'
 # Negative control: the check must be able to fail on this child.
 awk '$0 == "  (ci-gate" { skip = 1 } skip { if ($0 ~ /\)\)$/) skip = 0; next } { print }' "$DEED" > "$work/child-noclause.deed"
 if (cd "$C" && CI_GATE_REPOSITORY=example-owner/mint-check CI_GATE_PROFILE_FILE="$PROFILE" CI_GATE_DEED="$work/child-noclause.deed" \
@@ -810,7 +810,7 @@ rm "$C/.machine_readable/ai/PLACEHOLDERS.adoc"
 g -C "$C" diff --quiet -- docs/architecture/REPOSITORY-MAP.adoc \
     || fail 'fixture: the map did not return to the committed state'
 pass "(f) the mint removes :removed-at-mint #t documents itself; the committed map is fresh without the manual rm"
-# 2. No rewrite of gate files. They are guarded (the gate tamper guard, folded into CI/gate,
+# 2. No rewrite of gate files. They are guarded (the gate tamper guard, folded into CI / gate,
 #    demands an owner-only label on any change), so a mint that rewrote one
 #    made every new repo's first PR need that label. Byte-identical to the template.
 for gf in .github/workflows/ci-gate.yml scripts/check-required-contexts.sh; do

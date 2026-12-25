@@ -6,7 +6,7 @@
 #   - .github/actions/squabble/{action.yml,install.sh,run.sh}
 #   - scripts/check-required-contexts.sh
 #
-# Proves offline that tampered downloads, forged attestations, non-zero squabble
+# Proves (offline, except the caller-equals-suite-template check in section 5b) that tampered downloads, forged attestations, non-zero squabble
 # exits, phantom ruleset contexts, path-filtered required workflows, and
 # `gh pr merge --admin` bypasses all fail loudly with the expected exit code.
 set -euo pipefail
@@ -588,84 +588,52 @@ assert_rc 1 'status mapping: a third job on a short SHA fails' check_status
 fresh_status_caller "$SUITE_REUSABLE@$SUITE_PIN" 'CI/gate' "$SUITE_REUSABLE@v1.2.3"
 check_status >"$WORK/status-msg" 2>&1 || true
 assert_rc 0 'status mapping message: names the tag job and its ref' grep -qF "job 'third' pins 'v1.2.3'" "$WORK/status-msg"
-# The shipped callers keep the shape the suite's templates define.
-cat > "$WORK/caller-shape.js" <<'JS'
-import { readFileSync, readdirSync } from "node:fs";
-const [, , gateFile, workflowsDir, allowFile] = process.argv;
-const errs = [];
-const need = (ok, msg) => { if (!ok) errs.push(msg); };
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const SUITE = "hyperpolymath/proven-cicd-and-workflows/.github/workflows/";
-const pinOf = (uses, file) => { const m = String(uses).match(new RegExp("^" + SUITE.replace(/[./]/g, "\\$&") + file.replace(/\./g, "\\.") + "@([0-9a-f]{40})$")); return m ? m[1] : null; };
-const gate = Bun.YAML.parse(readFileSync(gateFile, "utf8"));
-const on = gate.on ?? gate.true ?? {};
-need("pull_request" in on, "ci-gate.yml has no pull_request trigger");
-const prTypes = on.pull_request?.types;
-need(prTypes === undefined || prTypes === null || ["opened", "synchronize", "reopened"].every((t) => prTypes.includes(t)), "pull_request types drop opened, synchronize or reopened");
-need(same(on.workflow_run?.workflows, ["**", "!CI gate"]), "workflow_run workflows is not [\"**\", \"!CI gate\"]");
-need(same([...(on.workflow_run?.types ?? [])].sort(), ["completed", "in_progress"]), "workflow_run types is not completed and in_progress");
-need(Array.isArray(on.schedule) && on.schedule.length > 0 && on.schedule.every((s) => typeof s.cron === "string"), "no schedule cron");
-need("workflow_dispatch" in on, "no workflow_dispatch trigger");
-need(!("pull_request_target" in on), "ci-gate.yml must not trigger on pull_request_target");
-need(!("concurrency" in gate), "ci-gate.yml has a concurrency block, which the suite template deliberately omits");
-// The suite template grants nothing at the top level; each job carries its own block (checked below for both jobs).
-need(same(gate.permissions, {}), "ci-gate.yml top-level permissions is not exactly {} (the suite template grants permissions per job)");
-need(same(Object.keys(gate.jobs ?? {}).sort(), ["gate", "gate-pr"]), "ci-gate.yml jobs are not exactly gate and gate-pr");
-const pins = new Set();
-for (const id of ["gate", "gate-pr"]) {
-  const j = gate.jobs?.[id] ?? {};
-  const pin = pinOf(j.uses, "ci-gate.yml");
-  need(pin !== null, `job ${id} does not call the suite ci-gate reusable at a 40-hex pin`);
-  if (pin) pins.add(pin);
-  need(j.with?.context === "CI/gate", `job ${id} with.context is not exactly CI/gate`);
-  need(j.secrets === undefined, `job ${id} passes secrets`);
+# The shipped caller is judged by the suite's own drift check AT THE CALLER'S OWN PIN (suite docs/CI-GATE.adoc,
+# "A consumer's own test of its caller", proven-cicd-and-workflows#285), so no expected shape is kept here.
+# It needs the network and mikefarah yq v4, and fails closed without them. No --repo: the profile at the pin is
+# ci-gate-drift.sh's to check, and a freshly minted repository has none yet.
+shipped="$REPO_ROOT/.github/workflows/ci-gate.yml"
+shipped_pin="$(grep -oE 'ci-gate\.yml@[0-9a-f]{40}' "$shipped" | cut -d@ -f2 | sort -u)" || shipped_pin=''
+suite="$WORK/suite"
+git init -q "$suite"
+if ! { git -C "$suite" fetch -q --depth 1 --no-tags https://github.com/hyperpolymath/proven-cicd-and-workflows "$shipped_pin" \
+  && git -C "$suite" checkout -q FETCH_HEAD; }; then
+  bad "cannot fetch the suite at the caller's pin '$shipped_pin'"
+fi
+suite_check() {
+  local checkout="$1"
+  bash "$suite/scripts/ci-gate-caller.sh" check --suite "$suite" --checkout "$checkout"
 }
-// Whole conditions, whitespace-normalised, equal to the predicates in the suite's templates/ci-gate-caller.yml.
-const norm = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
-need(norm(gate.jobs?.gate?.if) === "github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate' && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))) && (github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))", "the gate if: is not exactly the suite template's predicate");
-need(norm(gate.jobs?.["gate-pr"]?.if) === "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'", "the gate-pr if: is not exactly the suite template's predicate");
-// gate-pr carries its own permissions block (the suite template's): the job-level grant must not be inherited silently.
-const gpp = gate.jobs?.["gate-pr"]?.permissions ?? {};
-need(same(Object.keys(gpp).sort(), ["actions", "checks", "contents", "pull-requests", "statuses"]) && gpp.statuses === "write" && gpp.actions === "read" && gpp.contents === "read" && gpp["pull-requests"] === "read" && gpp.checks === "read", "gate-pr permissions are not exactly statuses write, actions read, contents read, pull-requests read, checks read");
-const gp = gate.jobs?.gate?.permissions ?? {};
-need(same(Object.keys(gp).sort(), ["actions", "checks", "contents", "pull-requests", "statuses"]) && gp.statuses === "write" && gp.actions === "read" && gp.contents === "read" && gp["pull-requests"] === "read" && gp.checks === "read", "gate permissions are not exactly statuses write, actions read, contents read, pull-requests read, checks read");
-// The suite folded the tamper guard into the gate (proven-cicd-and-workflows#163): no separate guard caller may remain.
-const leftover = readdirSync(workflowsDir).filter((n) => /ci-gate-tamper-guard/.test(n));
-need(leftover.length === 0, `a retired tamper guard caller is still present: ${leftover.join(", ")}`);
-need(pins.size === 1, `the gate jobs are not pinned to one suite commit (${[...pins].join(", ")})`);
-const allow = readFileSync(allowFile, "utf8");
-need(!/guard \/ check|tamper-guard/.test(allow), "the tamper guard is listed as a required context, which is a later round");
-if (errs.length) { console.error(errs.join("\n")); process.exit(1); }
-console.log("caller shape ok: pin " + [...pins][0]);
-JS
-assert_rc 0 'shipped ci-gate.yml keeps the suite template shape (one 40-hex pin, no concurrency) and no tamper guard caller remains' \
-  bun "$WORK/caller-shape.js" "$REPO_ROOT/.github/workflows/ci-gate.yml" "$REPO_ROOT/.github/workflows" "$REPO_ROOT/.machine_readable/required-contexts-allow.txt"
-# Negative controls: each break of the shape is caught.
-shape_neg() { # shape_neg <label> <sed expr> <gate|guard-restored>
-  local g="$WORK/shape-gate.yml" w="$WORK/shape-wf"
-  rm -rf "$w"; mkdir -p "$w"
-  cp "$REPO_ROOT/.github/workflows/ci-gate.yml" "$g"
-  if [ "$3" = gate ]; then sed -i -e "$2" "$g"; else : > "$w/ci-gate-tamper-guard-caller.yml"; fi
-  assert_rc 1 "caller shape: $1" bun "$WORK/caller-shape.js" "$g" "$w" "$REPO_ROOT/.machine_readable/required-contexts-allow.txt"
+assert_rc 0 "the suite's check at the pin finds no drift in the shipped caller" suite_check "$REPO_ROOT"
+# Until the pinned check refuses other names itself (context-refused, #285), say it here: the gate at this pin
+# gives no verdict under any other.
+only_ci_gate() {
+  local caller="$1"
+  [[ "$(sed -nE 's/^[[:space:]]*context:[[:space:]]*"([^"]*)".*/\1/p' "$caller" | sort -u)" == 'CI / gate' ]]
 }
-shape_neg 'a gate-pr condition with || true appended is caught' '/^  gate-pr:/,$ s/^\(    if: .*\)$/\1 || true/' gate
-shape_neg 'a gate condition prefixed with false && is caught' "s/^    if: github.event_name != 'pull_request'/    if: false \&\& github.event_name != 'pull_request'/" gate
-shape_neg 'dropping the pull_request trigger is caught' 's/^  pull_request:$/  merge_group:/' gate
-shape_neg 'dropping in_progress is caught' 's/types: \[completed, in_progress\]/types: [completed]/' gate
-shape_neg 'replacing the wildcard with a named workflow list is caught' 's/^    workflows: \["\*\*", "!CI gate"\]$/    workflows: ["Rust CI"]/' gate
-shape_neg 'dropping the !CI gate exclusion from the wildcard is caught' 's/workflows: \["\*\*", "!CI gate"\]/workflows: ["**"]/' gate
-shape_neg 'a concurrency block is caught' 's/^permissions:/concurrency: {group: x}\npermissions:/' gate
-shape_neg 'dropping the Dependabot clause from the gate-pr if: is caught' "s/ \&\& github.event.pull_request.user.login != 'dependabot\[bot\]'//" gate
-shape_neg 'dropping the gate-pr permissions block is caught' '/^  gate-pr:/,$ { /^    permissions:$/,/^      checks: read$/d }' gate
-shape_neg 'dropping checks: read from the gate-pr permissions is caught' '/^  gate-pr:/,$ { /^      checks: read$/d }' gate
-shape_neg 'a wrong context on gate-pr is caught' '/gate-pr:/,$ s/context: "CI\/gate"/context: "CI\/other"/' gate
-shape_neg 'dropping checks: read from the gate job permissions is caught' '/^  gate:/,/^  gate-pr:/ { /^      checks: read$/d }' gate
-shape_neg 'a non-empty top-level permissions block is caught' 's/^permissions: {}$/permissions: {contents: read}/' gate
-shape_neg 'the pre-82b8af75 gate if: (no run_attempt clause) is caught' "s/ && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))//; s/(github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate'/(github.event_name != 'workflow_run' || github.event.workflow_run.name != 'CI gate'/" gate
-shape_neg 'restoring the retired tamper guard caller is caught' "" guard-restored
-shape_neg 'a gate pin on a short SHA is caught' 's/ci-gate\.yml@[0-9a-f]\{40\}/ci-gate.yml@82b8af75/' gate
-shape_neg 'dropping the workflow_dispatch default-branch clause from the gate if: (the pre-797803a predicate) is caught' "s/ \&\& (github.event_name != 'workflow_dispatch' || github.ref == format('refs\/heads\/{0}', github.event.repository.default_branch))//" gate
-shape_neg 'weakening the workflow_dispatch default-branch comparison is caught' "s/github.ref == format(/github.ref != format(/" gate
+assert_rc 0 'the shipped caller passes exactly CI / gate' only_ci_gate "$shipped"
+# Negative controls.
+caller_neg() { # caller_neg <label> <caller file> [guard]
+  local label="$1" caller="$2" guard="${3:-}" co="$WORK/co"
+  rm -rf "$co"; mkdir -p "$co/.github/workflows"
+  cp "$caller" "$co/.github/workflows/ci-gate.yml"
+  if [[ -n "$guard" ]]; then
+    printf 'on: pull_request_target\njobs:\n  guard:\n    uses: %s@%s\n' \
+      hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate-tamper-guard.yml "$shipped_pin" \
+      > "$co/.github/workflows/ci-gate-tamper-guard-caller.yml"
+  fi
+  assert_rc 1 "caller: $label" suite_check "$co"
+}
+# The old shape (named workflow list, completed only) at the shipped pin, so only the shape differs.
+SUITE_PIN="$shipped_pin" fresh_status_caller
+caller_neg 'the old-shape caller is refused' "$status_tree/.github/workflows/ci-gate.yml"
+sed 's/types: \[completed, in_progress\]/types: [completed]/' "$shipped" > "$WORK/neg.yml"
+caller_neg 'a hand edit to the triggers is refused' "$WORK/neg.yml"
+sed '/^  gate-pr:/,$ s/^\(    if: .*\)$/\1 || true/' "$shipped" > "$WORK/neg.yml"
+caller_neg 'a weakened gate-pr condition is refused' "$WORK/neg.yml"
+caller_neg 'a restored tamper guard caller is refused' "$shipped" guard
+sed 's|context: "CI / gate"|context: "CI/gate"|' "$shipped" > "$WORK/neg.yml"
+assert_rc 1 'caller: the unspaced CI/gate name is refused' only_ci_gate "$WORK/neg.yml"
 # The repository's own allow-file passes against its own workflows.
 assert_rc 0 'the repository itself passes the checker' bash "$REPO_ROOT/scripts/check-required-contexts.sh" "$REPO_ROOT"
 
