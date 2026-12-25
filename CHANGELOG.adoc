@@ -8,9 +8,20 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 === [Unreleased]
 
+==== Security
+
+* **The session-start hook no longer loads the owner's signing key (standards SR-011).** `.claude/hooks/session-start.sh` wrote `CLAUDE_SIGNING_KEY` to
+  `~/.ssh` and replaced the platform signer in the global git config. It now changes nothing: a key that is set is ignored with one line, and it warns only
+  when git is not set to sign. Test: `tests/shape/session_start_hook_test.sh`.
+
 ==== Added
 
-* **The workflows are merge-queue ready (`merge_group`).** The estate merge guard is a GitHub merge queue; 11 of the 14 gate-required checks came from workflows with no `merge_group` trigger, so `CI/gate` would have rejected every queue entry as "never reported". `dogfood-gate`, `empty-linter`, `estate-rules`, `governance`, `lock-sync-gate`, `main-estate-audit`, `ossf-best-practices`, `proven-tests`, `quality`, `rust-ci` and `squabble` now trigger on `merge_group: types: [checks_requested]`, and so do all the other `pull_request` workflows (`actions-lock-verify`, `ci-gate-drift`, `codeql`, `docker-build`, `dogfood-summary`, `dot-wellknown-enforcement`, `eclexiaiser-validate`, `fork-governance`, `groove-check`, `guix-policy`, `hypatia-scan`, `proofs`, `security-policy`, `sonarqube`, `static-analysis-gate`, `workflow-linter`), since any may become required in a minted repo. `dependabot-automerge.yml` (PR-only automation) and `proven-lock-gate.yml` (a stamped copy, waiting on the proven-cicd stamp) are listed with reasons in `.machine_readable/merge-group-allow.txt`. `fork-governance.yml` now bounds the A2ML ledger with `merge_group.base_sha` (and fails without a valid one) instead of silently skipping the comparison when `github.base_ref` is empty. `main-estate-audit.yml` checks out `hyperpolymath/proven-cicd-and-workflows` (same pinned SHA, which exists there) instead of the renamed `hyperpolymath/cicd-suite`. In `governance.yml` the `debt-ratchet` job (`if:` named only `pull_request`, so it would skip on a queue commit) runs on both and reads `merge_group.base_sha`, failing when no valid base commit exists; the K9 lane's base and head fall back to `merge_group.base_sha`/`head_sha`. New `scripts/check-merge-group-ready.sh` reads the deed's `(ci-gate …)` clause and fails when a required workflow lacks the trigger, a required job provably skips on a queue commit, a concurrency group is keyed on a pull-request-only value, or a diff base comes from the pull-request payload alone; `tests/workflows/merge_group_ready_test.sh` (128 checks) pins it with a control for each of the 11 workflows. Minted repos get these on their next template sync; see `.github/workflows/README.adoc`, "Merge queue".
+* **The proof check refuses more ways to state a lemma without proving it.** `scripts/check-proofs.sh idris2` passes `--total`, so `bad : 1 = 2; bad = bad`
+  fails there with or without `%default total`; `scan-dangerous.sh` also refuses `partial`/`covering` (Idris2), `axiom`, `admit`, `native_decide` (Lean4) and
+  `Axiom`, `Parameter`, `Conjecture`, `admit` (Coq). An axiom stated on purpose is listed by name with a reason in `verification/proofs/ALLOWED-AXIOMS` and
+  printed on every run. Lean block comments are now read as `/- -/`. `run-proven-suite.sh` hands Idris2 to `check-proofs.sh`: its own loop ran from the repo
+  root and rejected all 10 shipped modules on their names whenever Idris2 was installed, which CI does not do. Tests: 11 more fake-prover controls, and
+  `check_proofs_test.sh --real <prover>`, which `proofs.yml` runs on 28 planted lemmas. A repository minted earlier keeps its old copy until it takes these files.
 * **Badges are an artifact deployed to Pages; the branch route is gone (owner ruling 2026-12-08).** The `Branch-Floor` rulesets refuse creating or updating the
   `governance-badges` branch (HTTP 422, measured in quintessence), so no badge goes to a git ref. The workflow, `pages.yml` and the README badge URL already used
   the Pages route; this removes the rest: `scripts/governance-badge.js` loses `publish`, the GitHub API client, the orphan-branch code and every
@@ -135,6 +146,12 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Changed
 
+* **The image and default service name rule is defined once, in `scripts/image-name.sh` (owner ruling 2026-11-17).** `just repo-init` (the default
+  service name) and the container recipes' `image` variable each had a copy of "lower case, `.` and `_` become `-`", held together by a test that ran
+  lines cut out of `repo-init.just` through `eval`, which the advisory panic-attack scan flags. Both now call the script, so they cannot differ, and
+  `tests/workflows/container_image_name_test.sh` tests it with fixed values and checks that neither caller keeps a copy. The names produced are
+  unchanged. `just` computes `image` on every recipe run, so a tree without the script fails on every recipe (`just --list` still works): there is no
+  fallback. A child that takes the new `container.just` needs the script with it.
 * **`estate-rules.yml` is split so no job comes near its 30-minute limit (owner ruling 2026-12-07).**
   One job ran about 23 of 30 minutes and was cancelled by the limit on slow runners (twice, always in
   a late step). The three end-to-end mint steps (867 of about 1385 seconds) now run in `estate-rules-e2e`,

@@ -115,21 +115,32 @@ fi
 
 mapfile -t PROOF_FILES < <(find src verification .machine_readable/coaptation -name '*.idr' -type f | LC_ALL=C sort)
 
-# Only claim "Actually-Proven" when the Idris2 typechecker discharges every
-# module in the corpus; static escape-hatch totality verification without the
+# Only claim "Actually-Proven" when check-proofs.sh passes and its MANIFEST gates
+# every module in the corpus. That script checks each module from its own source
+# root and asks for holes; a bare `idris2 --check <path>` from here did neither,
+# and rejected every shipped module on its name. Static escape-hatch totality verification without the
 # Idris2 kernel is recorded honestly as "Static-Checked" (never overclaiming).
 PROOF_PROVENANCE="Static-Checked"
 if command -v idris2 >/dev/null 2>&1; then
-  idris_ok=1
-  for pf in "${PROOF_FILES[@]}"; do
-    if ! idris2 --check "$pf" >/dev/null 2>&1; then
-      idris_ok=0
-      subject_failures=$((subject_failures + 1))
-      printf '    FAIL (1): idris2 --check %s\n' "$pf" >&2
-    fi
-  done
-  if [ "$idris_ok" -eq 1 ] && [ "${#PROOF_FILES[@]}" -gt 0 ]; then
+  failures_before=$((subject_failures + setup_failures))
+  if require_file scripts/check-proofs.sh; then
+    run_lane "Idris2 proofs compile, no holes" bash scripts/check-proofs.sh idris2
+  fi
+  if [[ "$((subject_failures + setup_failures))" -eq "$failures_before" && "${#PROOF_FILES[@]}" -gt 0 ]]; then
     PROOF_PROVENANCE="Actually-Proven"
+    gated='|'
+    if [[ -f verification/proofs/idris2/MANIFEST ]]; then
+      while IFS='|' read -r root rel status _; do
+        [[ "$status" == gated ]] && gated+="${root%/}/$rel|"
+      done < verification/proofs/idris2/MANIFEST
+    fi
+    for pf in "${PROOF_FILES[@]}"; do
+      case "$gated" in
+        *"|$pf|"*) ;;
+        *) PROOF_PROVENANCE="Static-Checked"
+           printf '    not gated in the MANIFEST, so the report stays Static-Checked: %s\n' "$pf" ;;
+      esac
+    done
   fi
 fi
 
