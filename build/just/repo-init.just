@@ -364,11 +364,12 @@ repo-init archetype="":
     # Derive the default for a DNS hostname and bare TOML service key, not
     # only an OCI image name: Julia dots and slug underscores need hyphens.
     # Explicit service answers still go through the validator unchanged.
+    # scripts/image-name.sh is the one definition of the rule; container.just's
+    # `image` calls it too.
+    DEFAULT_SERVICE_NAME="$(bash scripts/image-name.sh "$REPO")" \
+        || { echo "ERROR: mint aborted before writing anything: scripts/image-name.sh failed." >&2; exit 1; }
     # tr, not the Bash 4 case-conversion expansion: macOS ships Bash 3.2.
-    _repo_lc="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
     _owner_lc="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
-    DEFAULT_SERVICE_NAME="$_repo_lc"
-    DEFAULT_SERVICE_NAME="${DEFAULT_SERVICE_NAME//[._]/-}"
     if [ -d "build/container" ]; then
         echo ""
         echo "── Container configuration (optional) ─────────"
