@@ -600,23 +600,29 @@ if ! { git -C "$suite" fetch -q --depth 1 --no-tags https://github.com/hyperpoly
   && git -C "$suite" checkout -q FETCH_HEAD; }; then
   bad "cannot fetch the suite at the caller's pin '$shipped_pin'"
 fi
-suite_check() { bash "$suite/scripts/ci-gate-caller.sh" check --suite "$suite" --checkout "$1"; }
+suite_check() {
+  local checkout="$1"
+  bash "$suite/scripts/ci-gate-caller.sh" check --suite "$suite" --checkout "$checkout"
+}
 assert_rc 0 "the suite's check at the pin finds no drift in the shipped caller" suite_check "$REPO_ROOT"
 # Until the pinned check refuses other names itself (context-refused, #285), say it here: the gate at this pin
 # gives no verdict under any other.
-only_ci_gate() { [ "$(sed -nE 's/^[[:space:]]*context:[[:space:]]*"([^"]*)".*/\1/p' "$1" | sort -u)" = 'CI / gate' ]; }
+only_ci_gate() {
+  local caller="$1"
+  [[ "$(sed -nE 's/^[[:space:]]*context:[[:space:]]*"([^"]*)".*/\1/p' "$caller" | sort -u)" == 'CI / gate' ]]
+}
 assert_rc 0 'the shipped caller passes exactly CI / gate' only_ci_gate "$shipped"
 # Negative controls.
 caller_neg() { # caller_neg <label> <caller file> [guard]
-  local co="$WORK/co"
+  local label="$1" caller="$2" guard="${3:-}" co="$WORK/co"
   rm -rf "$co"; mkdir -p "$co/.github/workflows"
-  cp "$2" "$co/.github/workflows/ci-gate.yml"
-  if [ -n "${3:-}" ]; then
+  cp "$caller" "$co/.github/workflows/ci-gate.yml"
+  if [[ -n "$guard" ]]; then
     printf 'on: pull_request_target\njobs:\n  guard:\n    uses: %s@%s\n' \
       hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate-tamper-guard.yml "$shipped_pin" \
       > "$co/.github/workflows/ci-gate-tamper-guard-caller.yml"
   fi
-  assert_rc 1 "caller: $1" suite_check "$co"
+  assert_rc 1 "caller: $label" suite_check "$co"
 }
 # The old shape (named workflow list, completed only) at the shipped pin, so only the shape differs.
 SUITE_PIN="$shipped_pin" fresh_status_caller
