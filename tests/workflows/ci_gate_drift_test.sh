@@ -61,11 +61,11 @@ jobs:
   gate:
     uses: $SUITE/.github/workflows/ci-gate.yml@$2 # cicd-suite ci-gate
     with:
-      context: "CI/gate"
+      context: "CI / gate"
   gate-pr:
     uses: $SUITE/.github/workflows/ci-gate.yml@$3 # cicd-suite ci-gate
     with:
-      context: "CI/gate"
+      context: "CI / gate"
 EOF
 }
 pin_of() { CI_GATE_WORKFLOW="$1" bash "$script" pin; }
@@ -134,7 +134,7 @@ else
 fi
 if jq -cS . "$emitted" | cmp -s - "$emitted" && pass "  the file is JCS (compact, sorted, one final newline)"; then :; else bad "  the file is not JCS"; fi
 has "$work/e1" "bash scripts/validate-ci-gate-profile.sh profiles/ci-gate/hyperpolymath/rsr-template-repo.json hyperpolymath/rsr-template-repo" "  the submission steps name the suite validator"
-has "$work/e1" "CI/gate FAILS CLOSED" "  the steps say CI/gate fails closed until the profile exists"
+has "$work/e1" "CI / gate FAILS CLOSED" "  the steps say CI / gate fails closed until the profile exists"
 expect_rc "emit with no --out" 2 "$work/e2" bash "$script" emit
 awk '$0 == "  (ci-gate" { skip = 1 } skip { if ($0 ~ /\)\)$/) skip = 0; next } { print }' "$deed" > "$work/noclause.deed"
 if grep -q '^  (ci-gate$' "$work/noclause.deed"; then bad "fixture: the clause was not removed"; else pass "fixture: a copy of the deed with no (ci-gate …) clause"; fi

@@ -243,7 +243,7 @@ print_steps() {
   ci-gate:    wrote $file ($n checks, from the deed's (ci-gate …) clause)
               It is untracked and gitignored: the committed copy belongs to the suite.
               UNTIL the suite carries profiles/ci-gate/$owner/$repo.json at the commit
-              pinned in .github/workflows/ci-gate.yml, CI/gate FAILS CLOSED and
+              pinned in .github/workflows/ci-gate.yml, CI / gate FAILS CLOSED and
               \`just ci-gate-drift\` fails. Submit the profile (owner action):
                 git clone https://github.com/$SUITE_REPO
                 cd ${SUITE_REPO##*/} && git switch -c ci-gate/$owner-$repo

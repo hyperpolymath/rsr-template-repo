@@ -102,7 +102,8 @@ those notes are history, not the live state.
 
 `main` now requires one status check, `scan / gitleaks`, which
 `secret-scanner.yml` produces on pull requests. `CI/gate`, which `ci-gate.yml`
-posts on every head, is required on tags only. Two active rules are data
+posted on every head when measured, is required on tags only. `ci-gate.yml` now posts `CI / gate` (the only name
+the suite accepts), so the tag ruleset's `CI/gate` has to be renamed by the owner, or new tags wait on a status nothing posts. Two active rules are data
 rules: `code_coverage` and `code_quality`. Per the note below on the 2026-10-02
 removal, nothing in this template produced a coverage report then; whether
 these two can be satisfied by a pull request has not been re-measured here.

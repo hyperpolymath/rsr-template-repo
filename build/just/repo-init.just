@@ -2167,7 +2167,7 @@ repo-init archetype="":
     # through scripts/ci-gate-drift.sh emit, which runs deed_lint.js
     # --ci-gate-profile (the one emitter Scaffoldia must also call) and
     # validates the file. The mint never touches the suite: a person submits
-    # the file, and until it is merged and the pin bumped CI/gate fails closed.
+    # the file, and until it is merged and the pin bumped CI / gate fails closed.
     # Runs after the replay exit above: the profile is derived and untracked, so
     # the drift replay (scripts/check-mint-drift.sh) has nothing to diff.
     # Needs bun, jq and curl, or CI_GATE_DEED_LINT for an offline mint
@@ -2217,4 +2217,4 @@ repo-init archetype="":
     echo "       scripts/check-template-conformance.sh"
     echo "       scripts/check-variant-drift.sh <template-checkout>"
     echo "  9. CI GATE — submit build/ci-gate-profile/${OWNER}/${REPO}.json to the suite (the steps"
-    echo "     are printed above); until it is merged and the pin bumped, CI/gate fails closed."
+    echo "     are printed above); until it is merged and the pin bumped, CI / gate fails closed."
