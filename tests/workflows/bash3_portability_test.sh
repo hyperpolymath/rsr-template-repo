@@ -35,14 +35,14 @@ if scan "$tmp/clean.just" >/dev/null; then bad "control: portable forms were wro
 else echo "PASS: control: portable forms are not flagged"; fi
 
 shopt -s nullglob
-files=(build/just/*.just scripts/check-repo-slug.sh scripts/pages-root-url.sh)
+files=(build/just/*.just scripts/check-repo-slug.sh scripts/image-name.sh scripts/pages-root-url.sh)
 # scripts/lock-sync-fix.sh is not listed: it needs `declare -A` (Bash 4) regardless.
 for f in "${files[@]}"; do [ -e "$f" ] || { bad "listed file missing: $f"; }; done
 [ "${#files[@]}" -gt 0 ] || { bad "no build/just/*.just files found; the lint would pass vacuously"; exit 1; }
 if hits=$(scan "${files[@]}"); then
     while IFS= read -r l; do bad "Bash 4 case-conversion expansion (breaks Bash 3.2): $l"; done <<<"$hits"
 else
-    echo "PASS: no Bash 4 case-conversion expansion in ${#files[@]} files (build/just/*.just, scripts/check-repo-slug.sh, scripts/pages-root-url.sh)"
+    echo "PASS: no Bash 4 case-conversion expansion in ${#files[@]} files (build/just/*.just, scripts/check-repo-slug.sh, scripts/image-name.sh, scripts/pages-root-url.sh)"
 fi
 
 # --- empty-array expansion under `set -u` (macOS Bash 3.2) -----------------------------------------
