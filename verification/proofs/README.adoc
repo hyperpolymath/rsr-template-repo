@@ -141,12 +141,29 @@ The following MUST NOT appear in any proof file:
 
 - `believe_me` (Idris2)
 - `assert_total` (Idris2)
+- `partial`, `covering`, a hole (`?name`) or a signature with no definition (Idris2)
 - `postulate` (Idris2/Agda)
-- `sorry` (Lean4)
-- `Admitted` (Coq)
+- `sorry`, `admit`, `axiom`, `native_decide` (Lean4)
+- `Admitted`, `admit`, `Axiom`, `Parameter`, `Conjecture` (Coq)
 - `unsafeCoerce` (Haskell)
 
-CI enforces this via `panic-attack assail --proofs-only`.
+CI enforces this via `panic-attack assail --proofs-only` and
+`scripts/check-proofs.sh`.
+
+=== An axiom stated on purpose
+
+List it in `verification/proofs/ALLOWED-AXIOMS`, one per line, with a reason:
+
+----
+verification/proofs/coq/Ext.v|fun_ext|function extensionality, see ADR-0007
+----
+
+It is printed on every run and no longer refused. This works for one named
+Lean4 `axiom` or Coq `Axiom`, `Parameter` or `Conjecture` per line. A listing
+with no reason, or that matches no axiom, fails the check.
+
+Not seen: axioms declared by an imported library, and a Coq `Variable` or
+`Hypothesis` outside a section.
 
 == Adding new proofs
 

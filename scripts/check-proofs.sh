@@ -30,7 +30,12 @@
 #      code alone is unsound; for idris2 we require exit 0 AND no `Error:` line.
 #   5. `idris2 --check` also exits 0, with no `Error:`, on a module whose proof
 #      is an unsolved hole (`= ?todo`), verified against 0.7.0 on 2026-11-09.
-#      For idris2 we also require the REPL's `:m` to answer `No holes`.
+#      For idris2 we also require the REPL's `:m` to answer `No holes`. The same
+#      question catches a signature with no definition (`bad : 1 = 2` and
+#      nothing more), which also exits 0 (verified against 0.8.0, 2026-12-24).
+#   6. `bad : 1 = 2; bad = bad` exits 0 and leaves no hole unless the file says
+#      `%default total`. For idris2 we pass --total, and scan-dangerous.sh
+#      refuses `partial` and `covering`, which override it.
 #
 # They share one shape: a null check that emits reassuring text.  If you extend
 # this script, the test to apply is not "does it pass?" but "have I watched it
@@ -75,24 +80,25 @@ MANIFEST_FILE="$PROOF_DIR/MANIFEST"
 #            does lean4: `lean` exits 0 on `sorry`, reporting only a warning.
 #            coqc exits 0, silently, on `Admitted`, so no pattern can catch it;
 #            check_one therefore also runs scripts/scan-dangerous.sh on every
-#            module, for every prover.
+#            module, for every prover. Lean quotes sorry as 'sorry' up to some
+#            4.x release and as `sorry` in 4.35, so the pattern takes either.
 case "$PROVER" in
   idris2) CMD=idris2; EXT=idr;  ERROR_RE='^Error:' ;;
-  lean4)  CMD=lean;   EXT=lean; ERROR_RE="error:|declaration uses 'sorry'" ;;
+  lean4)  CMD=lean;   EXT=lean; ERROR_RE="error:|declaration uses .sorry" ;;
   agda)   CMD=agda;   EXT=agda; ERROR_RE=''        ;;
   coq)    CMD=coqc;   EXT=v;    ERROR_RE=''        ;;
 esac
 
 check_one() {
   # $1 source-root (rel to ROOT), $2 module (rel to source-root).
-  # Sets LAST_OUT to the tool output on failure; returns 0 iff the module compiles and uses no escape hatch in code.
+  # Sets LAST_OUT to the tool output on failure, NOTES to any allowed axioms; returns 0 iff the module compiles and uses no escape hatch in code.
   local root="$1" rel="$2" out rc
   set +e
   case "$PROVER" in
-    idris2) out="$(cd "$ROOT/$root" && idris2 --check "$rel" 2>&1)"; rc=$?
-            # Hole #5: --check accepts unsolved holes (?name). Ask the REPL.
+    idris2) out="$(cd "$ROOT/$root" && idris2 --total --check "$rel" 2>&1)"; rc=$?
+            # Hole #5: --check accepts ?name and a missing definition. Ask the REPL.
             if [ "$rc" -eq 0 ] && ! grep -qE "$ERROR_RE" <<<"$out"; then
-              holes="$(cd "$ROOT/$root" && printf ':m\n:q\n' | idris2 --no-banner "$rel" 2>&1)"
+              holes="$(cd "$ROOT/$root" && printf ':m\n:q\n' | idris2 --total --no-banner "$rel" 2>&1)"
               if ! grep -q 'No holes' <<<"$holes"; then
                 out="$out"$'\n'"Error: unsolved holes: $(grep -o '[0-9]* holes\{0,1\}:.*' <<<"$holes" | head -1)"
               fi
@@ -123,6 +129,8 @@ check_one() {
   if ! out="$(bash "$ROOT/scripts/scan-dangerous.sh" "$root/$rel" 2>&1)"; then
     LAST_OUT="$out"; return 1
   fi
+  # An axiom the repository allows by name is printed, never passed silently.
+  NOTES="$(grep '^  ALLOWED AXIOM' <<<"$out" || true)"
   LAST_OUT=""; return 0
 }
 
@@ -202,9 +210,10 @@ while IFS='|' read -r root rel status note; do
     fails=$((fails + 1))
     continue
   fi
+  NOTES=""
   if check_one "$root" "$rel"; then
     if [ "$status" = gated ]; then
-      echo "PASS"
+      echo "PASS${NOTES:+$'\n'$NOTES}"
     else
       echo "PASS -- UNEXPECTED (quarantined module now compiles)"
       echo "        Promote '$rel' to 'gated' in $MANIFEST_FILE and update docs/status/ROADMAP.adoc."

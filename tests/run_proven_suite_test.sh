@@ -130,18 +130,32 @@ grep -qF "missing required gate script: tests/workflows/$pin" "$work/err" || fai
 mv "$work/saved-lane" "$work/tree/tests/workflows/$pin"
 echo 'PASS: the action-pinning self-test lane dispatches once, folds failure, and is required'
 
-cat > "$work/bin/idris2" <<'SH'
-#!/usr/bin/env bash
-[[ "$1" == --check && "$2" == src/Proof.idr ]] || exit 99
-exit "${IDRIS_STATUS:-0}"
-SH
+# With idris2 present the runner hands the proofs to check-proofs.sh; it never
+# calls idris2 itself, so the fake compiler refuses every call.
+printf '#!/usr/bin/env bash\nexit 99\n' > "$work/bin/idris2"
 chmod +x "$work/bin/idris2"
+run 2 "$runner"
+grep -qF 'missing required gate script: scripts/check-proofs.sh' "$work/err" || fail 'an absent proof gate was silent'
+cp "$work/lane" "$work/tree/scripts/check-proofs.sh"
+mkdir -p "$work/tree/verification/proofs/idris2"
+run 0 "$runner" --report "$work/ungated.json"
+[[ "$(grep -cFx check-proofs.sh "$LANE_CALLS")" -eq 1 ]] || fail 'the proof gate must run exactly once'
+jq -e '.entries[0].provenance == "Static-Checked"' "$work/ungated.json" >/dev/null \
+  || fail 'a proof no MANIFEST gates was labelled Actually-Proven'
+grep -qF 'not gated in the MANIFEST, so the report stays Static-Checked: src/Proof.idr' "$work/out" \
+  || fail 'the ungated proof was not named'
+printf 'src|Proof.idr|quarantine|\n' > "$work/tree/verification/proofs/idris2/MANIFEST"
+run 0 "$runner" --report "$work/quarantined.json"
+jq -e '.entries[0].provenance == "Static-Checked"' "$work/quarantined.json" >/dev/null \
+  || fail 'a quarantined proof was labelled Actually-Proven'
+printf 'src|Proof.idr|gated|\n' > "$work/tree/verification/proofs/idris2/MANIFEST"
 run 0 "$runner" --report "$work/checked.json"
 jq -e '.entries[0].provenance == "Actually-Proven"' "$work/checked.json" >/dev/null \
   || fail 'successful proof checking did not promote provenance'
-IDRIS_STATUS=1 run 1 "$runner" --report "$work/rejected.json"
+FAIL_GATE=check-proofs.sh run 1 "$runner" --report "$work/rejected.json"
 jq -e '.entries[0].provenance == "Static-Checked"' "$work/rejected.json" >/dev/null \
-  || fail 'failed typecheck was labelled Actually-Proven'
+  || fail 'a failed proof gate was labelled Actually-Proven'
+rm "$work/bin/idris2"
 echo 'PASS: proof provenance is promoted only after successful typechecking'
 
 bench="$work/tree/benches/template_bench.sh"
