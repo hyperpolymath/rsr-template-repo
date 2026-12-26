@@ -87,7 +87,7 @@ gh api "/repos/{owner}/{repo}/rulesets" --jq '.[] | "\(.id)\t\(.name)\t\(.enforc
 | `Ensure-Signed-Commits` (`28582340`) | active | branch | required signatures, non-fast-forward
 | `Expect-Test-and-Benches-Coverage` (`28582262`) | active | branch | non-fast-forward, code coverage
 | `Follow-Linear-History` (`28582421`) | active | branch | required linear history, non-fast-forward
-| `Immutable-Tags` (`28582197`) | active | tag | creation, deletion, non-fast-forward, update, required signatures, required linear history, `required_status_checks` (`CI/gate`)
+| `Immutable-Tags` (`28582197`) | active | tag | creation, deletion, non-fast-forward, update, required signatures, required linear history, `required_status_checks` (`CI / gate`)
 | `Production-Deployment` (`28582186`) | disabled | branch | deployments, Copilot review, code coverage, linear history, signatures, pull request, `required_status_checks` (`Analyze (actions)`, `Dependabot`, `sync`), code scanning, code quality
 | `Secret-Scanning` (`28582373`) | active | branch | `required_status_checks` (`scan / gitleaks`), non-fast-forward
 |===
@@ -101,9 +101,9 @@ the 2026-11-08 notes below (`Base`, `Require-Linear-History` `24258228`,
 those notes are history, not the live state.
 
 `main` now requires one status check, `scan / gitleaks`, which
-`secret-scanner.yml` produces on pull requests. `CI/gate`, which `ci-gate.yml`
-posted on every head when measured, is required on tags only. `ci-gate.yml` now posts `CI / gate` (the only name
-the suite accepts), so the tag ruleset's `CI/gate` has to be renamed by the owner, or new tags wait on a status nothing posts. Two active rules are data
+`secret-scanner.yml` produces on pull requests. `CI / gate`, which `ci-gate.yml`
+posts on every head, is required on tags only. It was spelled `CI/gate` when measured; the owner renamed it on
+2026-12-26, after #592 moved `ci-gate.yml` to the only name the suite accepts. Two active rules are data
 rules: `code_coverage` and `code_quality`. Per the note below on the 2026-10-02
 removal, nothing in this template produced a coverage report then; whether
 these two can be satisfied by a pull request has not been re-measured here.
