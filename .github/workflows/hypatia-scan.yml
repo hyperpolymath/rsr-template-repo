@@ -117,8 +117,9 @@ jobs:
           set -euo pipefail
           # A crash is not a result: fail, and name it.
           scan() {
+            local format="$1" out="$2"
             local rc=0
-            HYPATIA_FORMAT="$1" "$HOME/hypatia/hypatia-cli.sh" scan . --exit-zero > "$2" || rc=$?
+            HYPATIA_FORMAT="$format" "$HOME/hypatia/hypatia-cli.sh" scan . --exit-zero > "$out" || rc=$?
             if [ "$rc" -ne 0 ]; then
               local how="exit status $rc"
               if [ "$rc" -gt 128 ]; then how="$how, SIG$(kill -l "$((rc - 128))")"; fi
