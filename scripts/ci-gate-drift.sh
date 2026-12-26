@@ -29,11 +29,10 @@
 # difference between the two lists.
 #
 # deed_lint.js is fetched from metadatastician/standards at a pinned commit and
-# verified by SHA-256, as estate-rules.yml fetches kyaml-format.sh. THE PIN
-# BELOW IS A COMMIT OF AN UNMERGED STANDARDS PULL REQUEST (branch
-# claude/serene-babbage-mgd8d7, the commit that added the (ci-gate …) modes of
-# deed_lint.js). Bump LINT_SHA and LINT_SHA256 to the merge commit once that
-# pull request lands, so the pin does not rest on a branch that can be deleted.
+# verified by SHA-256, as estate-rules.yml fetches kyaml-format.sh. The pin is
+# the merge commit of standards#1864 on main, which added the (ci-gate …)
+# modes of deed_lint.js. Bump LINT_SHA and LINT_SHA256 together, after reading
+# what changed in deed_lint.js.
 #
 # Environment (all optional; the overrides exist so tests need no network):
 #   CI_GATE_ROOT          repository root (default: the parent of scripts/)
@@ -50,11 +49,11 @@ set -euo pipefail
 SUITE_REPO="hyperpolymath/proven-cicd-and-workflows"
 SUITE_RAW="https://raw.githubusercontent.com/${SUITE_REPO}"
 
-# deed_lint.js, pinned (see the note above: unmerged standards commit).
+# deed_lint.js, pinned (see the note above).
 LINT_RAW="https://raw.githubusercontent.com/metadatastician/standards"
-LINT_SHA="d50d391cc093d4f16b2d3e533de87268cf6bd2d6"
+LINT_SHA="a8709efc394f201b76580da8d0f33027564688af"
 LINT_PATH="1-formats/deed/tools/deed_lint.js"
-LINT_SHA256="503f5348c008f813bfae7ab868f7cb6a60bd9fbed3e0a7ba6fd092cdb53c07b1"
+LINT_SHA256="a07aa2b9d109f92275f01340d57bc31370ce1717a0219a8c151e74f8993df321"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${CI_GATE_ROOT:-$(cd "$HERE/.." && pwd)}"
