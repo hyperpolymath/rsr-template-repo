@@ -8,6 +8,10 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 === [Unreleased]
 
+==== Fixed
+
+* **Hypatia lanes run OTP 27.3.4.21.** OTP 27.3.4.19 miscompiles the scanner and the VM segfaults (CVE-2026-133560; standards#1900). The cache keys name the new release, so no old BEAM is restored, and a scanner crash is now named. A repository minted earlier keeps its old copy until it takes these files.
+
 ==== Changed
 
 * **The CI gate posts `CI / gate`, and its caller is checked against the suite, not a copy.** `ci-gate.yml` is re-rendered at suite
