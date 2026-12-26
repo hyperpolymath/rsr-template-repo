@@ -24,9 +24,9 @@
 set -uo pipefail
 
 LINT_RAW="https://raw.githubusercontent.com/metadatastician/standards"
-LINT_SHA="d50d391cc093d4f16b2d3e533de87268cf6bd2d6"
+LINT_SHA="a8709efc394f201b76580da8d0f33027564688af"
 LINT_PATH="1-formats/deed/tools/deed_lint.js"
-LINT_SHA256="503f5348c008f813bfae7ab868f7cb6a60bd9fbed3e0a7ba6fd092cdb53c07b1"
+LINT_SHA256="a07aa2b9d109f92275f01340d57bc31370ce1717a0219a8c151e74f8993df321"
 
 sha256_of() {
     local f="$1"
