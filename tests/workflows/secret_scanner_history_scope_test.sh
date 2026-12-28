@@ -61,7 +61,7 @@ else
       echo "::error::could not read the gitleaks pin from the workflow" >&2; exit 2
   fi
   tb="gitleaks_${ver}_linux_x64.tar.gz"
-  if ! { curl -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+  if ! { curl --connect-timeout 15 --max-time 90 --retry 2 -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 \
            -o "$RUNNER_TEMP/$tb" \
            "https://github.com/gitleaks/gitleaks/releases/download/v${ver}/${tb}" &&
          echo "${sum}  $RUNNER_TEMP/$tb" | sha256sum -c - &&
