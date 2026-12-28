@@ -86,9 +86,33 @@ done
 if grep -q 'yq -r' "$WF/main-estate-audit.yml" && ok "runs pinned action.yml script"; then :; else bad "no pinned-script runner"; fi
 
 echo "== 4 rust-ci"
-if grep -qF 'cargo fmt --all -- --check' "$WF/rust-ci.yml" && ok "fmt check"; then :; else bad "fmt check missing"; fi
-if grep -qF 'cargo clippy --locked --all-targets -- -D warnings' "$WF/rust-ci.yml" && ok "clippy -D warnings"; then :; else bad "clippy missing"; fi
-if grep -qF 'rustup component add rustfmt clippy' "$WF/rust-ci.yml" && ok "components ensured"; then :; else bad "components not ensured"; fi
+# The rule, not one spelling of it: some line runs `cargo fmt --all` with
+# --check, some line runs `cargo clippy` with --locked and --all-targets and
+# ends its arguments with `-- -D warnings` (a workspace whose default-members
+# leave crates out adds --workspace or -p), and rustfmt and clippy are
+# installed. A child that diverged rust-ci.yml is judged on that substance.
+rust_ci_rule() { # <file> <fmt|clippy|components>; rc 0 when the rule holds
+  case "$2" in
+    fmt)        grep -E 'cargo fmt( [^ ]+)* --all( [^ ]+)*' "$1" | grep -qE -- '(^| )--check( |$)' ;;
+    clippy)     grep -E 'cargo clippy( |$)' "$1" | grep -E -- '(^| )--locked( |$)' \
+                  | grep -E -- '(^| )--all-targets( |$)' | grep -qE -- ' -- (.* )?-D warnings( |$)' ;;
+    components) grep -qE 'rustup component add rustfmt clippy|--component rustfmt,clippy' "$1" ;;
+  esac
+}
+printf '%s\n' 'rustup component add rustfmt clippy' 'cargo fmt --all -- --check' \
+  'cargo clippy --locked --all-targets -- -D warnings' > "$WORK/rc-template"
+printf '%s\n' 'rustup toolchain install 1.99.1 --component rustfmt,clippy' 'cargo fmt --all --check' \
+  'cargo clippy --workspace --locked --all-targets -- -D warnings' > "$WORK/rc-workspace"
+printf '%s\n' 'rustup component add rustfmt' 'cargo fmt --all' \
+  'cargo clippy --all-targets -- -D warnings' 'cargo clippy --locked --all-targets' > "$WORK/rc-weak"
+for r in fmt clippy components; do
+  rust_ci_rule "$WORK/rc-template" "$r"; expect "control: template spelling satisfies $r" 0 $?
+  rust_ci_rule "$WORK/rc-workspace" "$r"; expect "control: --workspace spelling satisfies $r" 0 $?
+  rust_ci_rule "$WORK/rc-weak" "$r"; expect "control: weakened $r is refused" 1 $?
+done
+if rust_ci_rule "$WF/rust-ci.yml" fmt && ok "fmt check"; then :; else bad "fmt check missing"; fi
+if rust_ci_rule "$WF/rust-ci.yml" clippy && ok "clippy -D warnings"; then :; else bad "clippy missing"; fi
+if rust_ci_rule "$WF/rust-ci.yml" components && ok "components ensured"; then :; else bad "components not ensured"; fi
 
 echo; [ "$fail" -eq 0 ] && { echo "PASS: workflow gap fixes ($pass checks)"; exit 0; }
 echo "FAIL: workflow gap fixes ($pass passed, $fail failed)" >&2; exit 1
