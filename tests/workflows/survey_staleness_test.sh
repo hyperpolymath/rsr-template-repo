@@ -94,4 +94,60 @@ CH2="$work/child3"; mkrepo "$CH2"; printf 'f30 v1\n' > "$CH2/f30"; g -C "$CH2" a
 r=$(bash "$repo/scripts/infer-template-pin.sh" --template "$T2" --child "$CH2" --top 3)
 grep -q "^VERDICT ambiguous" <<<"$r" || { echo "$r" >&2; fail "a child whose one file never changed must be ambiguous"; }
 pass "infer: a child whose files never changed is reported ambiguous, not guessed"
+
+# ── --test-needs: children that still carry the template's own test inventory ──
+# The mint renamed the heading, so blob identity misses these copies; the pass compares the content
+# below the first heading. Fixture forge with partial-clone filtering on, as on a real forge, so the
+# blob is fetched lazily. Template: v0 generic (no signature line), v1 and v2 carry it.
+T3="$work/t3"; mkrepo "$T3"
+SIG='| *Source modules* | 3 Idris2, 2 Zig, 1 Zig integration test template'
+tn() { printf '%s\n' "$@"; }
+tn '# TEST-NEEDS: tpl' '' 'nothing listed yet' > "$T3/TEST-NEEDS.md"; g -C "$T3" add -A; g -C "$T3" commit -q -m v0
+tn '# TEST-NEEDS: tpl' '' "$SIG" > "$T3/TEST-NEEDS.md"; g -C "$T3" add -A; g -C "$T3" commit -q -m v1
+g -C "$T3" rm -q TEST-NEEDS.md; mkdir -p "$T3/docs/status"
+tn '// SPDX' '= TEST-NEEDS: tpl' '== CRG Grade: C' "$SIG" > "$T3/docs/status/TEST-NEEDS.adoc"; g -C "$T3" add -A; g -C "$T3" commit -q -m v2
+
+mktn() { # NAME PATH LINE...
+    local d="$F/$1.git" p="$2"; shift 2
+    mkrepo "$d"; mkdir -p "$(dirname "$d/$p")"; printf '%s\n' "$@" > "$d/$p"
+    g -C "$d" add -A; g -C "$d" commit -q -m init
+    g -C "$d" config uploadpack.allowFilter true; g -C "$d" config uploadpack.allowAnySHA1InWant true
+}
+A=docs/status/TEST-NEEDS.adoc
+mktn oldmd TEST-NEEDS.md '# TEST-NEEDS: oldmd' '' "$SIG"
+mktn renamed $A '// SPDX' '= TEST-NEEDS: renamed' '== CRG Grade: C' "$SIG"
+mktn crlf $A $'// SPDX\r' $'= TEST-NEEDS: crlf\r' $'== CRG Grade: C\r' "$SIG"$'\r'
+mktn wrote $A '// SPDX' '= TEST-NEEDS: wrote' '== CRG Grade: C' "$SIG" 'our own gap'
+mktn regraded $A '// SPDX' '= TEST-NEEDS: regraded' '== CRG Grade: B' "$SIG"
+mktn stub $A '// SPDX' '= stub TEST-NEEDS' '_None recorded yet._'
+mktn generic TEST-NEEDS.md '# TEST-NEEDS: generic' '' 'nothing listed yet'
+mktn elsewhere notes/inventory.adoc '= x' "$SIG"
+kids=(o/oldmd o/renamed o/crlf o/wrote o/regraded o/stub o/generic o/elsewhere)
+tnrun() { bash "$repo/scripts/survey-template-staleness.sh" --template "$T3" --ref main --forge "file://$work/forge" "$@"; }
+
+tout=$(tnrun --test-needs --out "$work/tn" "${kids[@]}" 2>&1) || { echo "$tout" >&2; fail "the --test-needs survey failed"; }
+got=$(tail -n +2 "$work/tn/test-needs.tsv" | tr '\t' ' ' | sort)
+expected=$(printf '%s\n' "o/crlf $A copy" "o/oldmd TEST-NEEDS.md copy" "o/regraded $A edited" "o/renamed $A copy" "o/wrote $A edited")
+[ "$got" = "$expected" ] || { printf 'got:\n%s\nwanted:\n%s\n' "$got" "$expected" >&2; fail "test-needs.tsv is wrong"; }
+grep -q 'template test inventory  copy 3, edited 2, unreadable 0   (in 5 repositories)' <<<"$tout" || { echo "$tout" >&2; fail "the inventory summary is wrong"; }
+pass "survey --test-needs: renamed copies (old .md, CRLF) are 'copy', own writing is 'edited'; stub, generic and unrelated files are not listed"
+
+# control: without the flag nothing is read or reported
+pout=$(tnrun --out "$work/plain" "${kids[@]}" 2>&1) || { echo "$pout" >&2; fail "the plain survey failed"; }
+if [ -e "$work/plain/test-needs.tsv" ] || grep -q 'test inventory' <<<"$pout"; then fail "without --test-needs the inventory pass ran"; fi
+pass "control: without --test-needs no inventory table or line"
+
+# control: a child file that cannot be fetched is reported unreadable, never dropped as clean
+REAL_GIT="$(command -v git)"; mkdir -p "$work/shim"
+printf '#!/bin/sh\ncase "$*" in *"cat-file blob HEAD:"*) exit 1 ;; esac\nexec "%s" "$@"\n' "$REAL_GIT" > "$work/shim/git"; chmod +x "$work/shim/git"
+uout=$(PATH="$work/shim:$PATH" tnrun --test-needs o/renamed 2>&1) || { echo "$uout" >&2; fail "the unreadable run failed"; }
+grep -q 'copy 0, edited 0, unreadable 1' <<<"$uout" || { echo "$uout" >&2; fail "an unfetchable file must be reported unreadable"; }
+pass "control: an unfetchable TEST-NEEDS is 'unreadable', not silently clean"
+
+# control: a template with no signature version cannot vouch for anything, so it refuses
+if nout=$(bash "$repo/scripts/survey-template-staleness.sh" --template "$T" --ref main --forge "file://$work/forge" --test-needs o/renamed 2>&1); then
+    echo "$nout" >&2; fail "a template without the signature must refuse, not report every repository clean"
+fi
+grep -q 'would report every repository clean' <<<"$nout" || { echo "$nout" >&2; fail "the refusal does not say why"; }
+pass "control: --test-needs refuses a template that never carried the inventory"
 echo "ALL PASS"
