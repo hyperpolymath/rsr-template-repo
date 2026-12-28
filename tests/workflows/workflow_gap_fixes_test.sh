@@ -91,12 +91,14 @@ echo "== 4 rust-ci"
 # ends its arguments with `-- -D warnings` (a workspace whose default-members
 # leave crates out adds --workspace or -p), and rustfmt and clippy are
 # installed. A child that diverged rust-ci.yml is judged on that substance.
-rust_ci_rule() { # <file> <fmt|clippy|components>; rc 0 when the rule holds
-  case "$2" in
-    fmt)        grep -E 'cargo fmt( [^ ]+)* --all( [^ ]+)*' "$1" | grep -qE -- '(^| )--check( |$)' ;;
-    clippy)     grep -E 'cargo clippy( |$)' "$1" | grep -E -- '(^| )--locked( |$)' \
+rust_ci_rule() { # <file> <fmt|clippy|components>; rc 0 when the rule holds, 2 on misuse
+  local file="$1" rule="$2"
+  case "$rule" in
+    fmt)        grep -E 'cargo fmt( [^ ]+)* --all( [^ ]+)*' "$file" | grep -qE -- '(^| )--check( |$)' ;;
+    clippy)     grep -E 'cargo clippy( |$)' "$file" | grep -E -- '(^| )--locked( |$)' \
                   | grep -E -- '(^| )--all-targets( |$)' | grep -qE -- ' -- (.* )?-D warnings( |$)' ;;
-    components) grep -qE 'rustup component add rustfmt clippy|--component rustfmt,clippy' "$1" ;;
+    components) grep -qE 'rustup component add rustfmt clippy|--component rustfmt,clippy' "$file" ;;
+    *)          echo "rust_ci_rule: unknown rule '$rule'" >&2; return 2 ;;
   esac
 }
 printf '%s\n' 'rustup component add rustfmt clippy' 'cargo fmt --all -- --check' \
@@ -110,6 +112,7 @@ for r in fmt clippy components; do
   rust_ci_rule "$WORK/rc-workspace" "$r"; expect "control: --workspace spelling satisfies $r" 0 $?
   rust_ci_rule "$WORK/rc-weak" "$r"; expect "control: weakened $r is refused" 1 $?
 done
+rust_ci_rule "$WORK/rc-template" bogus 2>/dev/null; expect "control: an unknown rule name is misuse, not a pass" 2 $?
 if rust_ci_rule "$WF/rust-ci.yml" fmt && ok "fmt check"; then :; else bad "fmt check missing"; fi
 if rust_ci_rule "$WF/rust-ci.yml" clippy && ok "clippy -D warnings"; then :; else bad "clippy missing"; fi
 if rust_ci_rule "$WF/rust-ci.yml" components && ok "components ensured"; then :; else bad "components not ensured"; fi
