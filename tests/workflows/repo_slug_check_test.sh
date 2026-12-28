@@ -32,7 +32,10 @@ if [[ -n "$o" && -n "$c" && "$c" -gt "$o" ]]; then ok "slug check runs after the
 # It must be the only slug rule. A second, inline test of REPO in the recipe
 # runs at the slug prompt, before OWNER is known, and rejects <owner>.github.io
 # before this script can admit it (the defect fixed here).
-second_rule() { grep -nE '"\$\{?REPO\}?" =~' "$1"; } # second_rule FILE: rc 0 when one is found
+second_rule() { # second_rule FILE: rc 0 when it holds a test of REPO
+    local file="$1"
+    grep -nE '"\$\{?REPO\}?" =~' "$file"
+}
 if second_rule "$recipe" >/dev/null; then bad "repo-init.just tests REPO itself: $(second_rule "$recipe" | head -1)"
 else ok "check-repo-slug.sh is the recipe's only slug rule"; fi
 
