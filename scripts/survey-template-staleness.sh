@@ -36,6 +36,19 @@
 #                    recorded, taken only on a `unique` verdict). Writes own-pin.tsv. The
 #                    basis is blob equality with the template at the pin, an upper bound
 #                    on equality with the replayed mint (no replay: no answers).
+#   --test-needs     also list children that still carry the TEMPLATE'S OWN test
+#                    inventory in a TEST-NEEDS.adoc/.md (mints made before the
+#                    child-owned stub, #550, inherited it, grade claim included).
+#                    Unlike the counts above this reads file content, one blob per
+#                    TEST-NEEDS file, because the mint rewrote the title line, so
+#                    blob identity does not see the copy. A file is listed only if it
+#                    has the inventory's signature line, as:
+#                      copy        equal to a template version but for its first
+#                                  heading line: nothing of the child's own in it
+#                      edited      has the signature, differs otherwise: the child
+#                                  wrote in it, so review before replacing
+#                      unreadable  could not be fetched: unknown, never "clean"
+#                    Writes test-needs.tsv (repo, path, class). Rewrites nothing.
 #   --jobs N         parallel child fetches (default 6)
 #   --out DIR        keep per-repo tables here (default: a temp dir, removed);
 #                    writes per-repo.tsv, stale-files.tsv, failed.txt
@@ -50,7 +63,7 @@ export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OWNPIN="" UNIVERSE=head TEMPLATE="$(cd "$HERE/.." && pwd)" REF=HEAD JOBS=6 OUT="" FORGE="https://github.com" LIST="" REPOS=()
+OWNPIN="" TESTNEEDS="" UNIVERSE=head TEMPLATE="$(cd "$HERE/.." && pwd)" REF=HEAD JOBS=6 OUT="" FORGE="https://github.com" LIST="" REPOS=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --template) TEMPLATE="$(cd "${2:?}" && pwd)"; shift 2 ;;
@@ -60,8 +73,9 @@ while [ $# -gt 0 ]; do
         --forge) FORGE="${2:?}"; shift 2 ;;
         --universe) UNIVERSE="${2:?}"; shift 2 ;;
         --own-pin) OWNPIN="${2:?}"; shift 2 ;;
+        --test-needs) TESTNEEDS=1; shift ;;
         --repos) LIST="${2:?}"; shift 2 ;;
-        -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "survey-template-staleness: unknown option $1" >&2; exit 2 ;;
         *) REPOS+=("$1"); shift ;;
     esac
@@ -103,6 +117,23 @@ git -C "$TEMPLATE" ls-tree -r -z "$TIP" \
                /^:/ { split($0, f, " "); mode = f[2]; blob = f[4]; getline p; if (mode != "160000") print p "\t" blob }'
 } | sort -u > "$W/ever.tsv"
 
+# --test-needs: the signature line of the template's own inventory, and the content
+# of a file with its first heading line (the one a mint renames) left out.
+TN_SIG='1 Zig integration test template'
+tn_body() { awk '!titled && /^(=|#) / { titled = 1; next } { sub(/\r$/, ""); print }'; }
+if [ -n "$TESTNEEDS" ]; then
+    : > "$W/tn.template"
+    while IFS=$'\t' read -r path blob; do
+        case "${path##*/}" in TEST-NEEDS.adoc|TEST-NEEDS.md) ;; *) continue ;; esac
+        git -C "$TEMPLATE" cat-file blob "$blob" > "$W/tn.blob" \
+            || { echo "survey-template-staleness: cannot read template blob $blob ($path)" >&2; exit 1; }
+        if grep -qF "$TN_SIG" "$W/tn.blob"; then tn_body < "$W/tn.blob" | git hash-object --stdin >> "$W/tn.template"; fi
+    done < "$W/ever.tsv"
+    sort -u -o "$W/tn.template" "$W/tn.template"
+    [ -s "$W/tn.template" ] \
+        || { echo "survey-template-staleness: no template version carries the inventory signature; --test-needs would report every repository clean" >&2; exit 1; }
+fi
+
 fetch_one() { # OWNER/REPO -> $W/child/<owner>__<repo>.tsv , or failed
     local r="$1" d="$W/child/${1//\//__}"
     mkdir -p "$W/child"
@@ -130,13 +161,27 @@ fetch_one() { # OWNER/REPO -> $W/child/<owner>__<repo>.tsv , or failed
             fi
             if [ "$pin" != - ] && git -C "$TEMPLATE" cat-file -e "${pin}^{commit}" 2>/dev/null; then printf '%s\t%s' "$basis" "$pin" > "$d.pin"; else printf 'none\t-' > "$d.pin"; fi
         fi
+        if [ -n "${TESTNEEDS:-}" ]; then
+            local path class
+            : > "$d.tn"
+            while IFS=$'\t' read -r path _; do
+                case "${path##*/}" in TEST-NEEDS.adoc|TEST-NEEDS.md) ;; *) continue ;; esac
+                if ! git -C "$d.git" cat-file blob "HEAD:$path" > "$d.blob" 2>/dev/null; then class=unreadable
+                elif ! grep -qF "$TN_SIG" "$d.blob"; then continue
+                elif grep -qxF "$(tn_body < "$d.blob" | git hash-object --stdin)" "$W/tn.template"; then class=copy
+                else class=edited
+                fi
+                printf '%s\t%s\t%s\n' "$r" "$path" "$class" >> "$d.tn"
+            done < "$d.tsv"
+            rm -f "$d.blob"
+        fi
         rm -rf "$d.git" "$d.err"
     else
         echo "$r" >> "$W/failed.txt"
         rm -rf "$d.git"
     fi
 }
-export -f fetch_one; export W FORGE HERE TEMPLATE OWNPIN
+export -f fetch_one tn_body; export W FORGE HERE TEMPLATE OWNPIN TESTNEEDS TN_SIG
 : > "$W/failed.txt"
 printf '%s\n' "${REPOS[@]}" | xargs -P "$JOBS" -I{} bash -c 'fetch_one {}'
 
@@ -199,4 +244,10 @@ tail -n +2 "$OUT/per-repo.tsv" | awk -F'\t' -v tip="$TIP" -v nc="$NCOMMITS" -v n
         printf "repositories with >=1 stale file: %d\n", withstale
     }'
 [ ! -s "$W/ownpin.summary" ] || cat "$W/ownpin.summary"
+if [ -n "$TESTNEEDS" ]; then
+    { printf 'repo\tpath\tclass\n'; find "$W/child" -name '*.tn' -exec cat {} + | sort; } > "$OUT/test-needs.tsv"
+    awk -F'\t' 'NR > 1 { n[$3]++; if (!($1 in seen)) { seen[$1] = 1; repos++ } }
+        END { printf "template test inventory  copy %d, edited %d, unreadable %d   (in %d repositories)\n", n["copy"], n["edited"], n["unreadable"], repos }' "$OUT/test-needs.tsv"
+    awk -F'\t' 'NR > 1 { printf "  %-10s %s %s\n", $3, $1, $2 }' "$OUT/test-needs.tsv"
+fi
 [ "$OUT" = "$W/out" ] || echo "tables kept in $OUT (per-repo.tsv, stale-files.tsv, failed.txt)"
