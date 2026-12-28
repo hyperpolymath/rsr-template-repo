@@ -110,14 +110,18 @@ verify_attestation() {
 # main — download, verify and install squabble; on success append its directory
 # to GITHUB_PATH and write `path=<binary>` to GITHUB_OUTPUT when those are set.
 main() {
-  local work asset bin version
+  local work asset bin version attempt
   require_platform
   work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/squabble.XXXXXX")"
   mkdir -p "${work}/bin"
-  gh release download "$SQUABBLE_TAG" \
-    --repo "$SQUABBLE_REPO" \
-    --pattern "$SQUABBLE_ASSET" \
-    --dir "${work}/download"
+  # gh has no time limit of its own; --clobber lets a retry replace a partial file.
+  for attempt in 1 2 3; do
+    timeout --kill-after=10 90 gh release download "$SQUABBLE_TAG" \
+      --repo "$SQUABBLE_REPO" \
+      --pattern "$SQUABBLE_ASSET" \
+      --dir "${work}/download" --clobber && break
+    ((attempt < 3)) || die "squabble ${SQUABBLE_TAG}: download failed or timed out ${attempt} times"
+  done
   asset="${work}/download/${SQUABBLE_ASSET}"
 
   verify_digest "$asset" || die "squabble ${SQUABBLE_TAG}: download does not match the pinned sha256"

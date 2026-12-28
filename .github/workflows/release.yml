@@ -89,8 +89,10 @@ jobs:
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
       - name: Install git-cliff
         run: |
-          curl -sSfL https://github.com/orhun/git-cliff/releases/latest/download/git-cliff-$(uname -m)-unknown-linux-gnu.tar.gz \
-            | tar -xz --strip-components=1 -C /usr/local/bin/ git-cliff-*/git-cliff
+          # To a file, not a pipe: a retry would append to a half-fed tar.
+          curl --connect-timeout 15 --max-time 90 --retry 2 -sSfL -o "$RUNNER_TEMP/git-cliff.tar.gz" \
+            https://github.com/orhun/git-cliff/releases/latest/download/git-cliff-$(uname -m)-unknown-linux-gnu.tar.gz
+          tar -xzf "$RUNNER_TEMP/git-cliff.tar.gz" --strip-components=1 -C /usr/local/bin/ git-cliff-*/git-cliff
       - name: Generate changelog for this release
         id: cliff
         run: |

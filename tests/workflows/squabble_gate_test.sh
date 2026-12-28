@@ -649,13 +649,20 @@ set -euo pipefail
 source "$INSTALL_SCRIPT"
 export SQUABBLE_TEST_VERSION="squabble ${SQUABBLE_TAG#v}"
 uname() { case "$1" in -s) echo Linux;; -m) echo x86_64;; esac; }
+# The real timeout cannot run a shell function; require the limits, then call through.
+timeout() {
+  [[ "$1" == --kill-after=10 && "$2" == 90 ]] || return 99
+  shift 2
+  "$@"
+}
 gh() {
   case "$1 $2" in
     'release download')
       printf 'download\n' >> "$INSTALL_TRACE"
       [[ "$3" == "$SQUABBLE_TAG" && "$4" == --repo && "$5" == "$SQUABBLE_REPO" \
-        && "$6" == --pattern && "$7" == "$SQUABBLE_ASSET" && "$8" == --dir && "$#" == 9 ]] || return 99
+        && "$6" == --pattern && "$7" == "$SQUABBLE_ASSET" && "$8" == --dir && "${10}" == --clobber && "$#" == 10 ]] || return 99
       [[ "$INSTALL_CASE" != download-failed ]] || return 8
+      [[ "$INSTALL_CASE" != download-flaky || "$(grep -c download "$INSTALL_TRACE")" != 1 ]] || return 124
       mkdir -p "$9"
       cat > "$9/$SQUABBLE_ASSET" <<'BIN'
 #!/usr/bin/env bash
@@ -714,7 +721,8 @@ assert_rc 0 'installation appends its output without discarding other step outpu
   cmp "$WORK/expected-install-output" "$WORK/install-output"
 printf 'existing-path\n%s\n' "${installed_bin%/*}" > "$WORK/expected-install-path"
 assert_rc 0 'installation publishes the verified binary directory' cmp "$WORK/expected-install-path" "$WORK/install-path"
-install_case 8 download-failed $'download\n'
+install_case 1 download-failed $'download\ndownload\ndownload\n'
+install_case 0 download-flaky $'download\ndownload\ndigest\nattestation\nexecute\n'
 install_case 1 bad-digest $'download\ndigest\n'
 install_case 1 attestation-failed $'download\ndigest\nattestation\n'
 install_case 1 empty-attestation $'download\ndigest\nattestation\n'
