@@ -90,7 +90,8 @@ if [ "$got_skips" = "$want_skips" ]; then ok "the only jobs that skip on a queue
 
 required_workflows="$(grep -oE '\(check :job "[^"]*" :workflow "[^"]*"\)' "$ROOT"/*_chora.deed | sed -E 's/.*:workflow "([^"]*)".*/\1/' | sort -u)"
 nreq="$(wc -l <<<"$required_workflows" | tr -d ' ')"
-if [ "$nreq" -ge 12 ]; then ok "the deed names $nreq distinct required workflow files (the check is not vacuous)"; else bad "expected at least 12 required workflow files, found $nreq"; fi
+# A floor, not a count: the set comes from the suite profile, so a child that pruned workflows (10 in trope-studio, nextgen-particularity) is legitimate. Only an empty set is vacuous.
+if [ "$nreq" -ge 1 ]; then ok "the deed names $nreq distinct required workflow files (the check is not vacuous)"; else bad "the deed names no required workflow files, so the queue-ready check would pass vacuously"; fi
 
 # --- 3. negative controls on a copy of this tree --------------------------------
 echo "--- negative controls on a copy of this tree ---"
