@@ -53,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/nickel-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --silent --show-error --location \
             "https://github.com/tweag/nickel/releases/download/${NICKEL_VERSION}/nickel-x86_64-linux" \
             --output "$RUNNER_TEMP/nickel-bin/nickel"
           echo "${NICKEL_SHA256}  $RUNNER_TEMP/nickel-bin/nickel" | sha256sum --check --strict
@@ -62,7 +62,7 @@ jobs:
       - name: Install verified Zig 0.16.0 (matching mise.lock)
         run: |
           set -euo pipefail
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz \
             --output "$RUNNER_TEMP/zig.tar.xz"
           echo "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00  $RUNNER_TEMP/zig.tar.xz" | sha256sum --check --strict
@@ -73,7 +73,7 @@ jobs:
       - name: Install verified Just 1.56.0 (matching mise.lock)
         run: |
           set -euo pipefail
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/casey/just/releases/download/1.56.0/just-1.56.0-x86_64-unknown-linux-musl.tar.gz \
             --output "$RUNNER_TEMP/just.tar.gz"
           echo "fa2a8ec1015d9df5330941ade12437488fc40d33f9c9f8cd4eb70a26de11b639  $RUNNER_TEMP/just.tar.gz" | sha256sum --check --strict
@@ -107,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/yq-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64 \
             --output "$RUNNER_TEMP/yq-bin/yq"
           echo "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4  $RUNNER_TEMP/yq-bin/yq" | sha256sum --check --strict
