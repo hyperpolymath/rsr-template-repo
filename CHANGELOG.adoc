@@ -33,6 +33,10 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* **A new repository mints itself on its first push.** `first-run-mint.yml` runs `just repo-init` with answers taken from the repository's owner and name.
+  It never runs in a fork or in a repository marked as a template, and it never mints a minted repository again after a rename or a move. A workflow's own
+  token may not push workflow files, so no file in `.github/workflows/` names the template any more, and `gate_files_mint_neutral_test.sh` holds that. Where
+  main takes no direct push, the mint waits on the branch `first-run-mint` and the job fails with the link that opens its pull request.
 * **The proof check refuses more ways to state a lemma without proving it.** `scripts/check-proofs.sh idris2` passes `--total`, so `bad : 1 = 2; bad = bad`
   fails there with or without `%default total`; `scan-dangerous.sh` also refuses `partial`/`covering` (Idris2), `axiom`, `admit`, `native_decide` (Lean4) and
   `Axiom`, `Parameter`, `Conjecture`, `admit` (Coq). An axiom stated on purpose is listed by name with a reason in `verification/proofs/ALLOWED-AXIOMS` and
