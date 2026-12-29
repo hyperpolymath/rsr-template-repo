@@ -14,6 +14,9 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Changed
 
+* **`estate-rules-e2e` runs as three parallel parts.** The five end-to-end mint tests took 21 to 28 minutes in a row, and on 2026-12-29 the 30-minute limit cancelled a
+  run on `main` in the last one. Every test still runs with the same command. `tests/workflows/estate_rules_e2e_parts_test.sh` fails if a test names no listed part, which
+  would skip it in every part and leave the job green.
 * **The CI gate posts `CI / gate`, and its caller is checked against the suite, not a copy.** `ci-gate.yml` is re-rendered at suite
   `7228d7b`, which refuses every other spelling. `tests/workflows/squabble_gate_test.sh` runs the suite's own
   `ci-gate-caller.sh check`, fetched at the caller's pin; this replaces the hand-kept predicates there, so that test now needs the network. Owner action: rename `CI/gate` to `CI / gate` in the tag ruleset. A repository minted earlier keeps its old copy until it takes these files.
