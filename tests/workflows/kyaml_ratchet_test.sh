@@ -62,9 +62,12 @@ FORMATTER
 cat > "$scratch/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 set -euo pipefail
-proto= redir= fail= silent= show= location= url= output=
+proto= redir= fail= silent= show= location= url= output= connect= max= retry=
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
+        --connect-timeout) connect=$2; shift 2 ;;
+        --max-time) max=$2; shift 2 ;;
+        --retry) retry=$2; shift 2 ;;
         --proto) proto=$2; shift 2 ;;
         --proto-redir) redir=$2; shift 2 ;;
         --fail) fail=yes; shift ;;
@@ -77,6 +80,7 @@ while [[ "$#" -gt 0 ]]; do
     esac
 done
 [[ "$proto/$redir/$fail/$silent/$show/$location" = '=https/=https/yes/yes/yes/yes' ]] || exit 91
+[[ "$connect/$max/$retry" = '15/90/2' ]] || exit 98
 case "$url" in
     https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64)
         asset=yq
