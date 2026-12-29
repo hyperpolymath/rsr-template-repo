@@ -233,7 +233,7 @@ repository's `1-formats/deed/tools/deed_lint.js` (modes `--ci-gate`,
 
 === The template's clause
 
-`rsr-template-repo_chora.deed` carries the 14 checks of the suite's profile for this
+The repo deed (`<repo>_chora.deed`) carries the 14 checks of the suite's profile for this
 repository at the pinned commit. The profile emitted from the clause is
 byte-identical to the suite's committed file. The clause does not list this
 drift check's own job, `ci-gate-drift.yml`: listing it needs a change to the suite

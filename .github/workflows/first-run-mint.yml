@@ -8,9 +8,14 @@ name: First-run mint
 # `just repo-init` by hand. This workflow runs that mint itself on the
 # first push to main, deriving the answers from the repository identity
 # (scripts/first-run-mint.sh), and commits the result. It is idempotent:
-# once the deed's canonical-name is this repository, the hook is a no-op,
-# so the mint commit re-triggering this workflow does nothing. In the
-# template repository itself it is always a no-op.
+# once the deed names this repository, the hook is a no-op. A push made with
+# the workflow's own token starts no other workflow, so the gates judge the
+# minted tree from the next push on. Forks and repositories marked as a
+# template are skipped: they carry the template's deed on purpose.
+#
+# The token cannot push a change to a workflow file, whatever `permissions:`
+# says, so the mint must leave .github/workflows/ as it is. Where main takes no
+# direct push, the job fails with a link to open the mint as a pull request.
 #
 # No `uses:` steps, like actions-lock-verify.yml: checkout is manual and
 # the mint tools are fetched by pinned digest (the same pins estate-rules
@@ -24,8 +29,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: first-run-mint-${{ github.ref }}
@@ -34,8 +38,11 @@ concurrency:
 jobs:
   mint:
     name: Mint if unminted
+    if: ${{ !github.event.repository.fork && !github.event.repository.is_template }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - name: Check out without actions/checkout
         env:
@@ -44,54 +51,39 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # A header, not a token in the remote URL: the credential is never
+          # written to .git/config, where the mint could read it.
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           git init -q .
-          git remote add origin "https://x-access-token:${TOKEN}@github.com/${REPO}.git"
-          git fetch -q origin "$REF"
+          git remote add origin "https://github.com/${REPO}.git"
+          git -c http.extraheader="$AUTH" fetch -q origin "$REF"
           git checkout -q -B "$REF" FETCH_HEAD
 
-      - name: Decide (deed canonical-name vs repository)
+      - name: Decide (deed identity vs repository)
         id: decide
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob; deeds=(*_chora.deed); shopt -u nullglob
-          if [ "${#deeds[@]}" -ne 1 ]; then
-            echo "::error::expected exactly one *_chora.deed, found ${#deeds[@]}"
-            exit 1
-          fi
-          canonical="$(sed -n -E 's/^[[:space:]]*:canonical-name[[:space:]]+"([^"]+)".*/\1/p' "${deeds[0]}" | head -1)"
-          if [ -z "$canonical" ]; then
-            echo "::error::${deeds[0]} has no :canonical-name"
-            exit 1
-          fi
-          if [ "$canonical" = "${GITHUB_REPOSITORY#*/}" ]; then
-            echo "Already minted (${canonical}); nothing to do."
-            echo "mint=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Unminted: deed says ${canonical}, repository is ${GITHUB_REPOSITORY}."
-            echo "mint=true" >> "$GITHUB_OUTPUT"
-          fi
+        run: bash scripts/first-run-mint.sh decide
 
       - name: Install verified mint tools (estate-rules pins)
         if: steps.decide.outputs.mint == 'true'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/mint-bin"
-          curl -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+          curl -sSfL --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
             -o "$RUNNER_TEMP/just.tgz" \
             https://github.com/casey/just/releases/download/1.43.0/just-1.43.0-x86_64-unknown-linux-musl.tar.gz
           echo "a1bc93654f31669fd964ea3011a5e5e9676b9b6f8adcd762606e5140632ea72d  $RUNNER_TEMP/just.tgz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/just.tgz" -C "$RUNNER_TEMP/mint-bin" just
-          curl -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+          curl -sSfL --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
             -o "$RUNNER_TEMP/mint-bin/yq" \
             https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64
           echo "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4  $RUNNER_TEMP/mint-bin/yq" | sha256sum --check --strict
-          curl -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+          curl -sSfL --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
             -o "$RUNNER_TEMP/mint-bin/nickel" \
             https://github.com/nickel-lang/nickel/releases/download/1.18.0/nickel-x86_64-linux
           echo "9cba4dd65ae9915ec61f73033aafcff307a377665a83fd8f530df086763318cb  $RUNNER_TEMP/mint-bin/nickel" | sha256sum --check --strict
-          curl -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
+          curl -sSfL --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
             -o "$RUNNER_TEMP/bun.zip" \
             https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip
           echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
@@ -108,20 +100,17 @@ jobs:
           RSR_AUTHOR: ${{ vars.RSR_AUTHOR }}
           RSR_AUTHOR_EMAIL: ${{ vars.RSR_AUTHOR_EMAIL }}
           RSR_PROJECT_DESCRIPTION: ${{ vars.RSR_PROJECT_DESCRIPTION || github.event.repository.description }}
-        run: bash scripts/first-run-mint.sh
+        run: bash scripts/first-run-mint.sh mint
 
       - name: Commit and push the mint
         if: steps.decide.outputs.mint == 'true'
         env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
           REF: ${{ github.ref_name }}
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "::error::mint reported success but changed nothing"
-            exit 1
-          fi
-          git commit -q -m "chore(mint): instantiate template identity for ${GITHUB_REPOSITORY}"
-          git push origin "HEAD:${REF}"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_VALUE_0
+          bash scripts/first-run-mint.sh publish
