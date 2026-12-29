@@ -74,7 +74,7 @@ O="$(bash "$SLUG" --owner "$ROOT")" || rc=$?
 field identity owner; D="$FIELD_VALUE"
 # Case-only differences from the forge are not findings (see the header).
 # lc: lower-case with tr; Bash 4 case-conversion expansions fail on macOS Bash 3.2.
-lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+lc() { local s="$1"; printf '%s' "$s" | tr '[:upper:]' '[:lower:]'; }
 N_FORGE="$N"; O_FORGE="$O"
 field "" canonical-name; C="$FIELD_VALUE"
 [[ -n "$C" && "$C" != "$N" && "$(lc "$C")" = "$(lc "$N")" ]] && N="$C"
