@@ -87,7 +87,12 @@ jobs:
       # WARNING or ERROR still exits 0; the version is pinned because the
       # verdict rests on a stderr comparison.
       - name: Install asciidoctor
-        run: sudo gem install asciidoctor -v 2.0.26 --no-document
+        run: |
+          # gem waits indefinitely on a stalled server, so bound each attempt.
+          for _ in 1 2 3; do
+            sudo timeout --kill-after=10 90 gem install asciidoctor -v 2.0.26 --no-document && exit 0
+          done
+          exit 1
       - name: Proof gate self-test (stub prover; positive and negative controls)
         run: bash tests/workflows/check_proofs_test.sh
       - name: AsciiDoc render gate self-test (must catch what bare asciidoctor misses)
@@ -134,7 +139,7 @@ jobs:
       # as the other tools here are.
       - name: Install verified Bun 1.4.2
         run: |
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip \
             --output "$RUNNER_TEMP/bun.zip"
           echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
@@ -143,7 +148,7 @@ jobs:
       - name: Install verified Nickel 1.18.0
         run: |
           mkdir -p "$RUNNER_TEMP/nickel-bin"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/nickel-lang/nickel/releases/download/1.18.0/nickel-x86_64-linux \
             --output "$RUNNER_TEMP/nickel-bin/nickel"
           echo "9cba4dd65ae9915ec61f73033aafcff307a377665a83fd8f530df086763318cb  $RUNNER_TEMP/nickel-bin/nickel" | sha256sum --check --strict
@@ -185,7 +190,7 @@ jobs:
       - name: Install verified just 1.43.0
         run: |
           mkdir -p "$RUNNER_TEMP/just-bin"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/casey/just/releases/download/1.43.0/just-1.43.0-x86_64-unknown-linux-musl.tar.gz \
             --output "$RUNNER_TEMP/just.tgz"
           echo "a1bc93654f31669fd964ea3011a5e5e9676b9b6f8adcd762606e5140632ea72d  $RUNNER_TEMP/just.tgz" | sha256sum --check --strict
@@ -197,24 +202,26 @@ jobs:
       - name: Install verified yq 4.53.3 and kyaml-format.sh (standards f0b3cd4)
         run: |
           mkdir -p "$RUNNER_TEMP/yq-bin"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64 \
             --output "$RUNNER_TEMP/yq-bin/yq"
           echo "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4  $RUNNER_TEMP/yq-bin/yq" | sha256sum --check --strict
           chmod +x "$RUNNER_TEMP/yq-bin/yq"
           echo "$RUNNER_TEMP/yq-bin" >> "$GITHUB_PATH"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://raw.githubusercontent.com/metadatastician/standards/f0b3cd4c464d33e1584f8528c17bce104555e256/scripts/kyaml-format.sh \
             --output "$RUNNER_TEMP/kyaml-format.sh"
           echo "5fddd58fc8cbd2b68766ef5b4b5ba39f299da3f27252ae6cdcff0a641bbaef18  $RUNNER_TEMP/kyaml-format.sh" | sha256sum --check --strict
       # File hygiene (YAML/TOML parse, merge markers, large files): the former
       # pre-commit hooks, now one script run here, by `just hygiene` and by
       # quality.yml. The self-test plants each defect and requires a refusal.
+      # Skipped in a fork, whose labels are its own. Named by property, not by
+      # repository, so the mint has nothing to rewrite in a workflow file.
       - name: Issue-form label checker controls
-        if: github.repository == 'hyperpolymath/rsr-template-repo'
+        if: ${{ !github.event.repository.fork }}
         run: bash tests/workflows/issue_template_labels_test.sh
       - name: Check issue forms against provisioned labels
-        if: github.repository == 'hyperpolymath/rsr-template-repo'
+        if: ${{ !github.event.repository.fork }}
         run: bash scripts/check-issue-template-labels.sh .
       - name: File-hygiene gate self-test (planted defects must fail)
         run: bash tests/workflows/check_hygiene_test.sh
@@ -230,6 +237,8 @@ jobs:
         run: bash tests/workflows/deed_removed_at_mint_test.sh
       - name: Mint rewrites no gate file (tamper guard stays quiet on a new repo)
         run: bash tests/workflows/gate_files_mint_neutral_test.sh
+      - name: First-run mint hook decides, publishes and refuses correctly
+        run: bash tests/workflows/first_run_mint_test.sh
       # repo-init recorded the CHILD's own HEAD as the template commit whenever
       # a repo was created with "Use this template" (metadatastician/lintel).
       - name: Template pin resolves by tree equality (controls)
@@ -524,10 +533,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Install asciidoctor
-        run: sudo gem install asciidoctor -v 2.0.26 --no-document
+        run: |
+          # gem waits indefinitely on a stalled server, so bound each attempt.
+          for _ in 1 2 3; do
+            sudo timeout --kill-after=10 90 gem install asciidoctor -v 2.0.26 --no-document && exit 0
+          done
+          exit 1
       - name: Install verified Bun 1.4.2
         run: |
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip \
             --output "$RUNNER_TEMP/bun.zip"
           echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
@@ -536,7 +550,7 @@ jobs:
       - name: Install verified Nickel 1.18.0
         run: |
           mkdir -p "$RUNNER_TEMP/nickel-bin"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/nickel-lang/nickel/releases/download/1.18.0/nickel-x86_64-linux \
             --output "$RUNNER_TEMP/nickel-bin/nickel"
           echo "9cba4dd65ae9915ec61f73033aafcff307a377665a83fd8f530df086763318cb  $RUNNER_TEMP/nickel-bin/nickel" | sha256sum --check --strict
@@ -545,7 +559,7 @@ jobs:
       - name: Install verified just 1.43.0
         run: |
           mkdir -p "$RUNNER_TEMP/just-bin"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/casey/just/releases/download/1.43.0/just-1.43.0-x86_64-unknown-linux-musl.tar.gz \
             --output "$RUNNER_TEMP/just.tgz"
           echo "a1bc93654f31669fd964ea3011a5e5e9676b9b6f8adcd762606e5140632ea72d  $RUNNER_TEMP/just.tgz" | sha256sum --check --strict
@@ -554,13 +568,13 @@ jobs:
       - name: Install verified yq 4.53.3 and kyaml-format.sh (standards f0b3cd4)
         run: |
           mkdir -p "$RUNNER_TEMP/yq-bin"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64 \
             --output "$RUNNER_TEMP/yq-bin/yq"
           echo "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4  $RUNNER_TEMP/yq-bin/yq" | sha256sum --check --strict
           chmod +x "$RUNNER_TEMP/yq-bin/yq"
           echo "$RUNNER_TEMP/yq-bin" >> "$GITHUB_PATH"
-          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://raw.githubusercontent.com/metadatastician/standards/f0b3cd4c464d33e1584f8528c17bce104555e256/scripts/kyaml-format.sh \
             --output "$RUNNER_TEMP/kyaml-format.sh"
           echo "5fddd58fc8cbd2b68766ef5b4b5ba39f299da3f27252ae6cdcff0a641bbaef18  $RUNNER_TEMP/kyaml-format.sh" | sha256sum --check --strict
