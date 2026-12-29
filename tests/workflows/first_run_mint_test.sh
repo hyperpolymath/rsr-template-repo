@@ -156,7 +156,10 @@ published() { # published DIR [protect]   a remote, a clone with a first commit,
         && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m first \
         && git push -q origin main && echo two > file)
     if [ "${2:-}" = protect ]; then
-        printf '#!/bin/sh\n[ "$1" != refs/heads/main ] || { echo "main takes pull requests only" >&2; exit 1; }\n' > "$work/$1.git/hooks/update"
+        cat > "$work/$1.git/hooks/update" <<'HOOK'
+#!/bin/sh
+[ "$1" != refs/heads/main ] || { echo "main takes pull requests only" >&2; exit 1; }
+HOOK
         chmod +x "$work/$1.git/hooks/update"
     fi
 }
