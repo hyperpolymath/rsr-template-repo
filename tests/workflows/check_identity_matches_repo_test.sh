@@ -129,6 +129,28 @@ expect_fail "a rename that does not record the old name" "$OW/gadget" \
 expect_fail "a rename with no (lineage) clause" "$OW/gadget" \
   "$(mkdeed "$d" gadget gadget "$REG" $OW "$OW/gadget" "")" ":repo-uuid"
 
+# ── case: GitHub names are case-insensitive; the deed records the spelling ──
+d="$(newdir x)"
+expect_pass "a repository name that differs only in case" "$OW/Widget" "$(mkdeed "$d" $NM $NM "$REG" $OW "$OW/$NM" "")"
+expect_pass "an owner that differs only in case" "Ow/$NM" "$(mkdeed "$d" $NM $NM "$REG" $OW "$OW/$NM" "")"
+expect_pass "a #u8 literal when the name differs only in case" "$OW/WIDGET" \
+  "$(mkdeed "$d" $NM $NM "#u8\"gv-clade-index:github.com/$OW/$NM\"" $OW "$OW/$NM" "")"
+expect_pass "an id minted under the forge's spelling of the name" "$OW/Widget" \
+  "$(mkdeed "$d" $NM $NM "$(idof chora-registry $OW Widget)" $OW "$OW/$NM" "")"
+expect_pass "an id minted under the forge's spelling of the owner" "Ow/$NM" \
+  "$(mkdeed "$d" $NM $NM "$(idof chora-registry Ow $NM)" $OW "$OW/$NM" "")"
+d="$(newdir other-dir)"; gitdir "$d" "https://github.com/$OW/Widget.git"
+expect_pass "an https origin whose name differs only in case" "" "$(mkdeed "$d" $NM $NM "$REG" $OW "$OW/$NM" "")"
+d="$(newdir x)"
+expect_one "a case-only name difference does not excuse an id of another path" "$OW/Widget" \
+  "$(mkdeed "$d" $NM $NM "$(idof chora-registry $OW other)" $OW "$OW/$NM" "")" ":repo-uuid"
+expect_one "a deed file name that differs from :canonical-name only in case" "$OW/$NM" \
+  "$(mkdeed "$d" Widget $NM "$REG" $OW "$OW/$NM" "")" "deed file name is Widget_chora.deed"
+expect_one "a (forges :github) that differs from the deed only in case" "$OW/$NM" \
+  "$(mkdeed "$d" $NM $NM "$REG" $OW "$OW/Widget" "")" "(forges :github)"
+expect_fail "a name that differs by more than case still fails" "$OW/Widgets" \
+  "$(mkdeed "$d" $NM $NM "$REG" $OW "$OW/$NM" "")" ":canonical-name" "deed file name" ":repo-uuid"
+
 # ── the template's own deed in a repository of another name ────────────────
 # Real deed in the template tree; elsewhere an equivalent one built from parts.
 d="$(newdir other-repo)"
@@ -264,4 +286,4 @@ rc=0; bash "$SLUG" --name a b c >/dev/null 2>&1 || rc=$?; [[ "$rc" -eq 2 ]] || f
 got="$(cd "$d" && env -u GITHUB_REPOSITORY bash "$SLUG" --name)"
 [[ "$got" = dirname ]] || fail "repo-slug --name with no ROOT gave '$got'"
 
-echo "PASS: check-identity-matches-repo controls (own name, owner, forge and birth-path id pass; a carried-in deed, a fork, a transfer, a wrong file name, wrong forges, another id and no owner fail; usage is 2) and repo-slug controls"
+echo "PASS: check-identity-matches-repo controls (own name, owner, forge and birth-path id pass, and so do case-only name and owner differences; a carried-in deed, a fork, a transfer, a wrong file name, wrong forges, another id and no owner fail; usage is 2) and repo-slug controls"
