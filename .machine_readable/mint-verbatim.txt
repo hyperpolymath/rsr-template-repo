@@ -44,6 +44,6 @@ scripts/check-mint-tokens.sh               # the gate's own comments name the to
 tests/aspect_tests.sh                      # a comment names the lowercase brace token that symbol names may carry
 tests/workflows/test_needs_minted_test.sh  # fixtures name the brace placeholder the mint converts
 .machine_readable/template-capability-gates.toml  # byte copy of the canon gate table; sha256 is pinned by the deed (canon :gates-sha256), and the self-name pass would rewrite its "rsr-template-repo" prose
-.github/workflows/first-run-mint.yml      # the hook itself; names the template deed it detects
+.github/workflows/first-run-mint.yml      # the hook itself, byte for byte
 scripts/first-run-mint.sh                  # hook decision logic; fixtures name the template
 tests/workflows/first_run_mint_test.sh     # template-name fixtures for the hook

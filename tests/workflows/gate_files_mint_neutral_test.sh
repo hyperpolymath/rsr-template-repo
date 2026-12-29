@@ -16,6 +16,11 @@
 #      generation template identity, as a mint from a minted repo reaches them.
 #   2. No gate file contains the template's name at all, so a future rule that
 #      is not this sed cannot rewrite one either.
+#   3. The self-name and self-owner rules leave EVERY file in .github/workflows/
+#      as it is. The first-run mint hook pushes with the workflow's own token,
+#      which GitHub never lets change a workflow file, so one rewritten line
+#      there would stop every new repository minting itself. First generation
+#      only: a mint from a minted repo is run by hand, with a person's rights.
 # Negative control: the rules DO rewrite the pre-fix comment, so a pass is not
 # vacuous. tests/e2e/use_template_mint_test.sh (g) holds the same end to end.
 #
@@ -87,6 +92,12 @@ for f in "${gate[@]}"; do
     fi
 done
 
+# 3. No workflow file is rewritten when the template itself is minted.
+gate=()
+while IFS= read -r f; do gate+=("$f"); done < <(cd "$repo" && git ls-files --cached --others --exclude-standard .github/workflows)
+[ "${#gate[@]}" -ge 20 ] || { echo "FAIL: found only ${#gate[@]} workflow file(s)" >&2; exit 1; }
+run_generation "$tr_owner" "$tr_repo"
+
 # Negative control: the pre-fix comment WAS rewritten by these rules.
 TEMPLATE_OWNER=$tr_owner TEMPLATE_REPO=$tr_repo TEMPLATE_SLUG="${tr_owner}/${tr_repo}" OWNER=example-owner REPO=mint-check
 # shellcheck disable=SC1090
@@ -97,6 +108,12 @@ if [ "$got" != "$old" ]; then
     ok "control: the rules rewrite the pre-fix comment"
 else
     bad "control: the rules no longer rewrite a template-named comment; this test is vacuous"
+fi
+old="        if: github.repository == '${tr_owner}/${tr_repo}'"
+if [ "$(printf '%s\n' "$old" | sed -E "$SELF_NAME_SED")" != "$old" ]; then
+    ok "control: the rules rewrite a guard that names the template"
+else
+    bad "control: the rules no longer rewrite a template-named guard; part 3 is vacuous"
 fi
 
 [ "$fail" -eq 0 ] && { echo "gate_files_mint_neutral_test: all controls hold"; exit 0; }
