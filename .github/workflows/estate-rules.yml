@@ -588,15 +588,16 @@ jobs:
             https://raw.githubusercontent.com/metadatastician/standards/f0b3cd4c464d33e1584f8528c17bce104555e256/scripts/kyaml-format.sh \
             --output "$RUNNER_TEMP/kyaml-format.sh"
           echo "5fddd58fc8cbd2b68766ef5b4b5ba39f299da3f27252ae6cdcff0a641bbaef18  $RUNNER_TEMP/kyaml-format.sh" | sha256sum --check --strict
+      # Every part mints, and a mint needs uuidgen (util-linux); installed only if the image lacks it.
+      - name: Install uuidgen if the image lacks it
+        run: command -v uuidgen >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q uuid-runtime; }
       # The first CI job to run a FULL mint: a Use-this-template child, checked
       # for provenance, untouched fixtures and ignored files, the map and the
       # closing advice. A fresh mint of main aborted on 2026-10-20 and nothing
-      # here noticed. uuidgen is util-linux; installed only if the image lacks it.
+      # here noticed.
       - name: Use-this-template mint end to end
         if: ${{ matrix.part == 'template' }}
-        run: |
-          command -v uuidgen >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q uuid-runtime; }
-          bash tests/e2e/use_template_mint_test.sh
+        run: bash tests/e2e/use_template_mint_test.sh
       # A repo made from a MINTED repo: its parent's mint is replayed, the
       # template is minted with the new answers, and the parent's own work is
       # carried by a three-way merge (Codex review of #251; owner ruling).
