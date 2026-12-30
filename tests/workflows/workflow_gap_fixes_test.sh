@@ -28,6 +28,7 @@ step() { yq -r ".jobs[\"$2\"].steps[$3].run" "$WF/$1"; } # file job index
 # Fake credentials assembled at run time so this file carries none.
 TOK="abcdefghij""klmnopqrst""uvwxyz12"
 GH="ghp_""$(printf 'A%.0s' $(seq 36))"
+PW="hunter2""hunter2"
 
 echo "== 6 shell-secrets"
 step secret-scanner.yml shell-secrets 1 > "$WORK/shell.sh"
@@ -37,7 +38,7 @@ run_shell() { # <file content> -> rc
     RUNNER_TEMP="$d/tmp" bash -e -o pipefail "$WORK/shell.sh" >"$d/out" 2>&1 ); local rc=$?
   cp "$d/out" "$WORK/last.out"; return $rc; }
 run_shell "export API_TOKEN=\"$TOK\"";           expect "quoted _TOKEN literal blocks" 1 $?
-run_shell "DB_PASSWORD='hunter2hunter2'";        expect "quoted PASSWORD literal blocks" 1 $?
+run_shell "DB_PASSWORD='$PW'";                   expect "quoted PASSWORD literal blocks" 1 $?
 run_shell "MY_SECRET=\"$TOK\"";                  expect "quoted _SECRET literal blocks" 1 $?
 run_shell "export X=\"$GH\"";                    expect "provider pattern still blocks" 1 $?
 run_shell "API_TOKEN=\"\${API_TOKEN}\"";            expect "param expansion is not flagged" 0 $?

@@ -10,7 +10,15 @@
 # ROOT (default: the directory holding DEED): $GITHUB_REPOSITORY, else the git
 # origin URL, else the directory name. O may be unknown (a path-like origin,
 # the directory-name fallback). D is the deed's (identity :owner), E is O
-# when known, else D. Strings are compared exactly, case-sensitively.
+# when known, else D.
+#
+# GitHub owner and repository names are case-insensitive: the forge serves
+# Owner/Name and owner/name as one repository, and a rename that changes only
+# case keeps it. So when N differs from the deed's :canonical-name only in
+# case, N takes the deed's spelling, and likewise O takes D's; the deed
+# records the spelling. Every other string, the deed file name against
+# :canonical-name included, is compared exactly. In check e the forge's own
+# spellings of N and O are also tried, so an id minted under either matches.
 #
 #   a. header :canonical-name is N.
 #   b. the deed file is named N_chora.deed.
@@ -64,6 +72,13 @@ O="$(bash "$SLUG" --owner "$ROOT")" || rc=$?
 [[ "$rc" -eq 0 ]] || O=""
 
 field identity owner; D="$FIELD_VALUE"
+# Case-only differences from the forge are not findings (see the header).
+# lc: lower-case with tr; Bash 4 case-conversion expansions fail on macOS Bash 3.2.
+lc() { local s="$1"; printf '%s' "$s" | tr '[:upper:]' '[:lower:]'; }
+N_FORGE="$N"; O_FORGE="$O"
+field "" canonical-name; C="$FIELD_VALUE"
+[[ -n "$C" && "$C" != "$N" && "$(lc "$C")" = "$(lc "$N")" ]] && N="$C"
+[[ -n "$D" && -n "$O" && "$D" != "$O" && "$(lc "$D")" = "$(lc "$O")" ]] && O="$D"
 E="${O:-$D}"
 where="the repository it is checked out as"
 
@@ -107,13 +122,15 @@ elif [[ -z "$E" ]]; then
 else
   tag="${BASH_REMATCH[1]}"; body="${BASH_REMATCH[2]}"
   names=("$N")
+  [[ "$N_FORGE" != "$N" ]] && names+=("$N_FORGE")
   prev_rc=0
   prev="$(bash "$READ" --list "$DEED" lineage previous-names)" || prev_rc=$?
   [[ "$prev_rc" -le 1 ]] || die "cannot read (lineage :previous-names) from $DEED"
   if [[ "$prev_rc" -eq 0 && -n "$prev" ]]; then
     while IFS= read -r p; do [[ -n "$p" ]] && names+=("$p"); done <<< "$prev"
   fi
-  paths=(); for n in "${names[@]}"; do paths+=("github.com/$E/$n"); done
+  owners=("$E"); [[ -n "$O_FORGE" && "$O_FORGE" != "$E" ]] && owners+=("$O_FORGE")
+  paths=(); for o in "${owners[@]}"; do for n in "${names[@]}"; do paths+=("github.com/$o/$n"); done; done
   ok=0
   for path in "${paths[@]}"; do
     case "$tag" in
