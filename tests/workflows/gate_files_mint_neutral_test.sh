@@ -92,11 +92,17 @@ for f in "${gate[@]}"; do
     fi
 done
 
-# 3. No workflow file is rewritten when the template itself is minted.
-gate=()
-while IFS= read -r f; do gate+=("$f"); done < <(cd "$repo" && git ls-files --cached --others --exclude-standard .github/workflows)
-[ "${#gate[@]}" -ge 20 ] || { echo "FAIL: found only ${#gate[@]} workflow file(s)" >&2; exit 1; }
-run_generation "$tr_owner" "$tr_repo"
+# 3. No workflow file is rewritten when the template itself is minted. First
+# generation only, so only in the template tree: a minted repo's own workflows
+# may name it (its crates, its scripts), and minting from it is done by hand.
+if bash "$repo/scripts/is-template-tree.sh" "$repo"; then
+    gate=()
+    while IFS= read -r f; do gate+=("$f"); done < <(cd "$repo" && git ls-files --cached --others --exclude-standard .github/workflows)
+    [ "${#gate[@]}" -ge 20 ] || { echo "FAIL: found only ${#gate[@]} workflow file(s)" >&2; exit 1; }
+    run_generation "$tr_owner" "$tr_repo"
+else
+    echo "  SKIP  part 3, every workflow file mint-neutral (not the template tree; is-template-tree.sh says no)"
+fi
 
 # Negative control: the pre-fix comment WAS rewritten by these rules.
 TEMPLATE_OWNER=$tr_owner TEMPLATE_REPO=$tr_repo TEMPLATE_SLUG="${tr_owner}/${tr_repo}" OWNER=example-owner REPO=mint-check
