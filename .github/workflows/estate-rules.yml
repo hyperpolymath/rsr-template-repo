@@ -95,6 +95,8 @@ jobs:
           exit 1
       - name: Proof gate self-test (stub prover; positive and negative controls)
         run: bash tests/workflows/check_proofs_test.sh
+      - name: Proof list ratchet self-test (positive and negative controls)
+        run: bash tests/workflows/manifest_ratchet_test.sh
       - name: AsciiDoc render gate self-test (must catch what bare asciidoctor misses)
         run: bash tests/workflows/check_adoc_renders_test.sh
       - name: Every tracked .adoc renders clean
