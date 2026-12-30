@@ -46,14 +46,38 @@ finish() { # STATUS EXIT
     exit "$2"
 }
 
-# declared_removed — 0 iff the repo deed lists $rel in (variant (paths :removed …)).
+# match_len P LIST — the length of the longest LIST entry covering P (0: none). An entry
+# ending in / covers a directory; an exact path outranks any directory that holds it. The
+# same rule as scripts/check-mint-drift.sh, so the two cannot disagree about one declaration
+# (Codex review of catachresis-colloquium/Cytoville#44: --write-paths collapses a removed
+# configs directory to .machine_readable/configs/, which an exact match did not see).
+match_len() {
+    local p="$1" list="$2" e best=0 n
+    while IFS= read -r e; do
+        [[ -n "$e" ]] || continue
+        case "$e" in
+            */) case "$p" in "$e"*) n=${#e} ;; *) continue ;; esac ;;
+            *) [[ "$p" == "$e" ]] || continue; n=$(( ${#e} + 1 )) ;;
+        esac
+        (( n > best )) && best=$n
+    done <<< "$list"
+    echo "$best"
+}
+
+# declared_removed — 0 iff the most specific (variant (paths …)) declaration covering $rel
+# in the repo deed is a removal: :removed names $rel or a directory holding it, and no
+# longer :added, :diverged, :diverged-pending-upstream or :operational-state entry covers it.
+# Ties go to removed, as in check-mint-drift.sh.
 declared_removed() {
-    local deed removed
+    local deed removed others r o
     deed="$(bash "$here/deed-field.sh" --find "$repo" 2>/dev/null)" || return 1
     [[ -n "$deed" ]] || return 1
     removed="$(bash "$here/deed-field.sh" --list "$deed" variant/paths removed 2>/dev/null)" || return 1
+    others="$(for s in added diverged diverged-pending-upstream operational-state; do
+        bash "$here/deed-field.sh" --list "$deed" variant/paths "$s" 2>/dev/null || true; done)"
     DECLARED_IN="$deed"
-    grep -Fxq -- "$rel" <<< "$removed"
+    r="$(match_len "$rel" "$removed")"; o="$(match_len "$rel" "$others")"
+    (( r > 0 && r >= o ))
 }
 DECLARED_IN=""
 
