@@ -139,7 +139,7 @@ jobs:
       # as the other tools here are.
       - name: Install verified Bun 1.4.2
         run: |
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip \
             --output "$RUNNER_TEMP/bun.zip"
           echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
@@ -148,7 +148,7 @@ jobs:
       - name: Install verified Nickel 1.18.0
         run: |
           mkdir -p "$RUNNER_TEMP/nickel-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/nickel-lang/nickel/releases/download/1.18.0/nickel-x86_64-linux \
             --output "$RUNNER_TEMP/nickel-bin/nickel"
           echo "9cba4dd65ae9915ec61f73033aafcff307a377665a83fd8f530df086763318cb  $RUNNER_TEMP/nickel-bin/nickel" | sha256sum --check --strict
@@ -190,7 +190,7 @@ jobs:
       - name: Install verified just 1.43.0
         run: |
           mkdir -p "$RUNNER_TEMP/just-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/casey/just/releases/download/1.43.0/just-1.43.0-x86_64-unknown-linux-musl.tar.gz \
             --output "$RUNNER_TEMP/just.tgz"
           echo "a1bc93654f31669fd964ea3011a5e5e9676b9b6f8adcd762606e5140632ea72d  $RUNNER_TEMP/just.tgz" | sha256sum --check --strict
@@ -202,13 +202,13 @@ jobs:
       - name: Install verified yq 4.53.3 and kyaml-format.sh (standards f0b3cd4)
         run: |
           mkdir -p "$RUNNER_TEMP/yq-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64 \
             --output "$RUNNER_TEMP/yq-bin/yq"
           echo "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4  $RUNNER_TEMP/yq-bin/yq" | sha256sum --check --strict
           chmod +x "$RUNNER_TEMP/yq-bin/yq"
           echo "$RUNNER_TEMP/yq-bin" >> "$GITHUB_PATH"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://raw.githubusercontent.com/metadatastician/standards/f0b3cd4c464d33e1584f8528c17bce104555e256/scripts/kyaml-format.sh \
             --output "$RUNNER_TEMP/kyaml-format.sh"
           echo "5fddd58fc8cbd2b68766ef5b4b5ba39f299da3f27252ae6cdcff0a641bbaef18  $RUNNER_TEMP/kyaml-format.sh" | sha256sum --check --strict
@@ -521,12 +521,22 @@ jobs:
         run: bash tests/workflows/validate_workflows_test.sh .github/workflows
       - name: Workflow evidence
         run: bash tests/workflows/workflow_evidence_test.sh
+      - name: Every end-to-end test runs in one part of estate-rules-e2e
+        run: bash tests/workflows/estate_rules_e2e_parts_test.sh
   # The three end-to-end mints: a Use-this-template child, a minted repo minted
   # again, and the old-to-new template upgrade. They need the same tools as the
   # steps above (installed here by the same commands, pinned and checksum-verified).
+  # Split into three parts 2026-12-29: the five tests took 21 to 28 minutes one after the
+  # other, and main run 52440972305 was cancelled by the 30-minute limit in the last one.
+  # Every test still runs, with the same command; each names the one part it runs in.
+  # tests/workflows/estate_rules_e2e_parts_test.sh fails if a test names no listed part.
   estate-rules-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [template, chain, pruned]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -541,7 +551,7 @@ jobs:
           exit 1
       - name: Install verified Bun 1.4.2
         run: |
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip \
             --output "$RUNNER_TEMP/bun.zip"
           echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
@@ -550,7 +560,7 @@ jobs:
       - name: Install verified Nickel 1.18.0
         run: |
           mkdir -p "$RUNNER_TEMP/nickel-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/nickel-lang/nickel/releases/download/1.18.0/nickel-x86_64-linux \
             --output "$RUNNER_TEMP/nickel-bin/nickel"
           echo "9cba4dd65ae9915ec61f73033aafcff307a377665a83fd8f530df086763318cb  $RUNNER_TEMP/nickel-bin/nickel" | sha256sum --check --strict
@@ -559,7 +569,7 @@ jobs:
       - name: Install verified just 1.43.0
         run: |
           mkdir -p "$RUNNER_TEMP/just-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/casey/just/releases/download/1.43.0/just-1.43.0-x86_64-unknown-linux-musl.tar.gz \
             --output "$RUNNER_TEMP/just.tgz"
           echo "a1bc93654f31669fd964ea3011a5e5e9676b9b6f8adcd762606e5140632ea72d  $RUNNER_TEMP/just.tgz" | sha256sum --check --strict
@@ -568,28 +578,31 @@ jobs:
       - name: Install verified yq 4.53.3 and kyaml-format.sh (standards f0b3cd4)
         run: |
           mkdir -p "$RUNNER_TEMP/yq-bin"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64 \
             --output "$RUNNER_TEMP/yq-bin/yq"
           echo "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4  $RUNNER_TEMP/yq-bin/yq" | sha256sum --check --strict
           chmod +x "$RUNNER_TEMP/yq-bin/yq"
           echo "$RUNNER_TEMP/yq-bin" >> "$GITHUB_PATH"
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
             https://raw.githubusercontent.com/metadatastician/standards/f0b3cd4c464d33e1584f8528c17bce104555e256/scripts/kyaml-format.sh \
             --output "$RUNNER_TEMP/kyaml-format.sh"
           echo "5fddd58fc8cbd2b68766ef5b4b5ba39f299da3f27252ae6cdcff0a641bbaef18  $RUNNER_TEMP/kyaml-format.sh" | sha256sum --check --strict
+      # Every part mints, and a mint needs uuidgen (util-linux); installed only if the image lacks it.
+      - name: Install uuidgen if the image lacks it
+        run: command -v uuidgen >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q uuid-runtime; }
       # The first CI job to run a FULL mint: a Use-this-template child, checked
       # for provenance, untouched fixtures and ignored files, the map and the
       # closing advice. A fresh mint of main aborted on 2026-10-20 and nothing
-      # here noticed. uuidgen is util-linux; installed only if the image lacks it.
+      # here noticed.
       - name: Use-this-template mint end to end
-        run: |
-          command -v uuidgen >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q uuid-runtime; }
-          bash tests/e2e/use_template_mint_test.sh
+        if: ${{ matrix.part == 'template' }}
+        run: bash tests/e2e/use_template_mint_test.sh
       # A repo made from a MINTED repo: its parent's mint is replayed, the
       # template is minted with the new answers, and the parent's own work is
       # carried by a three-way merge (Codex review of #251; owner ruling).
       - name: Chain mint (a minted repo minted again) end to end
+        if: ${{ matrix.part == 'chain' }}
         run: bash tests/e2e/chain_mint_test.sh
       # The update half of the mint (docs/proposals/template-upgrade.adoc): a repo
       # minted from an old template commit is upgraded three ways. Conflicts keep
@@ -597,6 +610,7 @@ jobs:
       # (with a mutation check that the test can fail), the default is a dry run.
       # Needs the template's history between the old commit and this one.
       - name: Template upgrade (old mint to new, three-way) end to end
+        if: ${{ matrix.part == 'template' }}
         run: bash tests/e2e/upgrade_test.sh
       # `just repo-init docs` (owner ruling 2026-12-07, prune at mint): the seam and the sample ABI
       # proofs are removed and declared, the proof records retire their rows, the machinery code that
@@ -605,8 +619,10 @@ jobs:
       # The Coaptation proof leg needs idris2, which proofs.yml installs in its own pinned image:
       # here it reports NOT RUN, loudly, and the fail-closed control for its absence still runs.
       - name: Docs archetype mint (prune at mint) end to end
+        if: ${{ matrix.part == 'pruned' }}
         run: bash tests/e2e/docs_mint_test.sh
       - name: Pruned mints make no seam claim, per archetype (docs, rust-cli, julia-library; plain as control)
+        if: ${{ matrix.part == 'pruned' }}
         run: bash tests/e2e/pruned_seam_claims_test.sh
   # The context the CI gate and the rulesets require. It passes only if BOTH
   # halves passed, and it runs when either failed, so a failure is reported

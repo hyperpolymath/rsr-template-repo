@@ -35,7 +35,7 @@ if scan "$tmp/clean.just" >/dev/null; then bad "control: portable forms were wro
 else echo "PASS: control: portable forms are not flagged"; fi
 
 shopt -s nullglob
-files=(build/just/*.just scripts/check-repo-slug.sh scripts/image-name.sh scripts/pages-root-url.sh)
+files=(build/just/*.just scripts/check-identity-matches-repo.sh scripts/check-repo-slug.sh scripts/image-name.sh scripts/pages-root-url.sh)
 # scripts/lock-sync-fix.sh is not listed: it needs `declare -A` (Bash 4) regardless.
 for f in "${files[@]}"; do [ -e "$f" ] || { bad "listed file missing: $f"; }; done
 [ "${#files[@]}" -gt 0 ] || { bad "no build/just/*.just files found; the lint would pass vacuously"; exit 1; }

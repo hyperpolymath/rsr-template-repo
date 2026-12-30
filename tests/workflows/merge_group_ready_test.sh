@@ -88,9 +88,11 @@ want_skips="ci-gate.yml:gate-pr dogfood-gate.yml:badges"
 got_skips="$(sed -n 's/^SKIPS-ON-MERGE-GROUP: //p' <<<"$out")"
 if [ "$got_skips" = "$want_skips" ]; then ok "the only jobs that skip on a queue commit are: $want_skips"; else bad "jobs that skip on merge_group changed: wanted '$want_skips', got '$got_skips'"; fi
 
-required_workflows="$(grep -oE '\(check :job "[^"]*" :workflow "[^"]*"\)' "$ROOT"/*_chora.deed | sed -E 's/.*:workflow "([^"]*)".*/\1/' | sort -u)"
-nreq="$(wc -l <<<"$required_workflows" | tr -d ' ')"
-if [ "$nreq" -ge 12 ]; then ok "the deed names $nreq distinct required workflow files (the check is not vacuous)"; else bad "expected at least 12 required workflow files, found $nreq"; fi
+# Whitespace-insensitive like check-merge-group-ready.sh (\s+ between tokens): newlines are folded to spaces first, so a deed with wrapped entries is read the way the checker reads it.
+required_workflows="$(cat "$ROOT"/*_chora.deed | tr '\n' ' ' | grep -oE '\(check[[:space:]]+:job[[:space:]]+"[^"]*"[[:space:]]+:workflow[[:space:]]+"[^"]*"[[:space:]]*\)' | sed -E 's/.*:workflow[[:space:]]+"([^"]*)".*/\1/' | sort -u)"
+nreq="$(grep -c . <<<"$required_workflows" || true)"
+# A floor, not a count: the set comes from the suite profile, so a child that pruned workflows (10 in trope-studio, nextgen-particularity) is legitimate. Only an empty set is vacuous.
+if [[ "$nreq" -ge 1 ]]; then ok "the deed names $nreq distinct required workflow files (the check is not vacuous)"; else bad "the deed names no required workflow files, so the queue-ready check would pass vacuously"; fi
 
 # --- 3. negative controls on a copy of this tree --------------------------------
 echo "--- negative controls on a copy of this tree ---"

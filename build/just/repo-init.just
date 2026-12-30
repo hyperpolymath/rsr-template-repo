@@ -897,9 +897,15 @@ repo-init archetype="":
         # site stops the mint (scripts/drop-pruned-seam-claims.sh).
         # It also removes the pages that exist only to document the seam, and prints their
         # paths: they are declared removed, as the seam itself is.
+        # Captured, not read through < <(…): a process substitution's exit status is lost, so a
+        # stale site (exit 1, nothing written) would let the mint go on with the claims still in
+        # place (Codex review of catachresis-colloquium/Cytoville#44). The helper's own message
+        # names the site.
+        _seam_pages="$(bash scripts/drop-pruned-seam-claims.sh .)" \
+            || { echo "ERROR: scripts/drop-pruned-seam-claims.sh failed (above); the mint stops with the seam claims in place" >&2; exit 1; }
         while IFS= read -r _seam_page; do
             [ -n "$_seam_page" ] && MINT_REMOVES+=("$_seam_page")
-        done < <(bash scripts/drop-pruned-seam-claims.sh .)
+        done <<< "$_seam_pages"
         # The energy/carbon manifest budgets functions sourced from the Zig FFI. Entries whose
         # source is gone are dropped; with none left the manifest is invalid for the estate's
         # own validator (it requires one), so it is removed and declared.
