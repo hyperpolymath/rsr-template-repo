@@ -143,6 +143,10 @@ if [[ "$PROVER" == idris2 ]]; then
   for dir in src/interface .machine_readable/coaptation/core; do
     if [[ -d "$dir" ]]; then proof_roots+=("$dir"); fi
   done
+  # An ABI directory anywhere is a proof root too, so removing the MANIFEST (or
+  # its last entry for that directory) cannot leave the sources unchecked.
+  while IFS= read -r dir; do proof_roots+=("${dir#./}"); done < <(
+    find . \( -name .git -o -name build -o -name node_modules \) -prune -o -type d -iname abi -print | sort)
 fi
 if [[ ! -e "$MANIFEST_FILE" && ! -L "$MANIFEST_FILE" ]]; then
   for dir in "${proof_roots[@]}"; do
@@ -181,7 +185,7 @@ listed_tmp="$(mktemp)"
 roots_tmp="$(mktemp)"
 trap 'rm -f "$listed_tmp" "$roots_tmp"' EXIT
 
-while IFS='|' read -r root rel status note; do
+while IFS='|' read -r root rel status note || [[ -n "$root" ]]; do
   # skip blank lines and comments
   [[ -z "${root//[[:space:]]/}${rel//[[:space:]]/}${status//[[:space:]]/}${note//[[:space:]]/}" ]] && continue
   case "${root#"${root%%[![:space:]]*}"}" in \#*) continue ;; esac
