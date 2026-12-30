@@ -24,6 +24,8 @@
 #                   D  a file the child edited, then deleted     -> MODIFY-DELETE, kept
 #                   D2 a file the child never touched, deleted   -> DELETE
 #                   N  a new file                                -> ADD
+#                   I  a new file the child's ignore rules match -> ADD, committed
+#                   Q  a new root file named with a leading "      -> ADD, committed
 #                 and the child's own file and its declared (paths) are untouched.
 #
 # The negative test the owner asked for is B's LICENSE rows: the template DID
@@ -213,6 +215,10 @@ mkdir -p "$T/$D2" && printf 'inner\n' > "$T/$D2/inner.txt"
 sedl "s|^\(.*SPDX-License-Identifier:\).*|\1 MPL-2.0 AND template-claim|" "$W"
 printf '#!/usr/bin/env bash\necho occupied\n' > "$T/scripts/zz-occupied.sh"
 printf '#!/usr/bin/env bash\n# SPDX-License-Identifier: MPL-2.0\necho synthetic new file\n' > "$T/scripts/zz-upgrade-fixture-new.sh"
+# a new file on an empty path that the child's ignore rules happen to match: still an ADD, and committed
+printf 'synthetic ignored addition\n' > "$T/scripts/zz-ignored-add.zzcache"
+# a new ROOT file whose name starts with a double quote: a line-based pathspec file would C-unquote it
+printf 'synthetic quoted name\n' > "$T/\"zz-quoted-add.txt"
 g -C "$T" add -A; g -C "$T" commit -q -m "synthetic template change"
 SYN=$(g -C "$T" rev-parse HEAD); g -C "$T" checkout -q main
 # the premise of the negative test: the template really did change them
@@ -233,6 +239,7 @@ sedl2 "3s|.*|# the child's own edit of the file the template deletes|" "$D"
 printf 'owner content\n' > "$B/OWNER-NOTES.txt"
 sedl2 "s|^\(.*SPDX-License-Identifier:\).*|\1 MPL-2.0 AND child-claim|" "$W"
 printf 'mine\n' > "$B/scripts/zz-occupied.sh"; echo "scripts/zz-occupied.sh" >> "$B/.git/info/exclude"
+echo "*.zzcache" >> "$B/.git/info/exclude"
 g -C "$B" add -A; g -C "$B" commit -q -m "child's own work"
 sums() { (cd "$B" && sha256sum "$LIC" "$LICDIR" "$ST1" "$ST2" OWNER-NOTES.txt "$Z" "$D" "$Y" "$W" scripts/zz-occupied.sh); }
 sums_before="$(sums)"
@@ -242,7 +249,7 @@ bash "$UP" --template "$T" --to "$SYN" --child "$B" > "$work/b.dry" 2> "$work/b.
 row() { grep -q "^$1	$2	" "$work/b.dry" || { cat "$work/b.dry" >&2; fail "B: expected $1 for $2"; }; }
 row MERGED "$X"; row CONFLICT "$Y"; row LICENCE-HELD "$Z"; row PROTECTED "$LIC"; row PROTECTED "$LICDIR"; row PROTECTED "$ST1"; row PROTECTED "$ST2"
 row MODIFY-DELETE "$D"; row DELETE "$D2"; row ADD scripts/zz-upgrade-fixture-new.sh
-row LICENCE-HELD "$W"; row OCCUPIED scripts/zz-occupied.sh; row ADD "$D2/inner.txt"
+row LICENCE-HELD "$W"; row OCCUPIED scripts/zz-occupied.sh; row ADD "$D2/inner.txt"; row ADD scripts/zz-ignored-add.zzcache; row ADD '"zz-quoted-add.txt'
 ! grep -q "OWNER-NOTES" "$work/b.dry" || fail "B: the owner's own file appears in the plan"
 if [ "$(g -C "$B" rev-parse HEAD)" = "$head_before" ] && [ -z "$(g -C "$B" status --porcelain)" ]; then :; else fail "B: the dry run wrote to the child"; fi
 pass "B: dry run classifies MERGED, CONFLICT, LICENCE-HELD, PROTECTED (licence, licence text, status doc, receipt), MODIFY-DELETE, DELETE, ADD, and exits 3"
@@ -266,6 +273,11 @@ fi
 grep -q "the child's own edit of the file the template deletes" "$B/$D" || fail "B: the child's edited $D was not kept"
 if [ ! -f "$B/$D2" ] && [ -f "$B/$D2/inner.txt" ]; then :; else fail "B: the file-to-directory transition did not land (delete the file first, then add the directory)"; fi
 [ -f "$B/scripts/zz-upgrade-fixture-new.sh" ] || fail "B: the new file was not added"
+# an ADD the child's ignore rules match is in the upgrade COMMIT, not only on disk (Codex review of
+# catachresis-colloquium/Cytoville#44): otherwise the pin advances without it and a fresh checkout lacks it
+g -C "$B" cat-file -e "HEAD:scripts/zz-ignored-add.zzcache" 2>/dev/null || fail "B: an added file the child's ignore rules match was written but not committed"
+# and a name starting with a double quote is staged as itself (Codex review of #612: exit 128 before)
+g -C "$B" cat-file -e 'HEAD:"zz-quoted-add.txt' 2>/dev/null || fail "B: an added file whose name starts with a double quote was not committed"
 if grep -q "child-claim" "$B/$W" && ! grep -q -e "template-claim" -e '^<<<<<<<' "$B/$W"; then :; else fail "B: a conflicted licence claim was written (it must be held, file untouched)"; fi
 [ "$(cat "$B/scripts/zz-occupied.sh")" = mine ] || fail "B: an ignored file occupying a path the template adds was overwritten"
 # THE NEGATIVE TEST: licence files, licence line, the deed's identity, owner content: bytes unchanged

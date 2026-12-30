@@ -6,6 +6,7 @@
 # says it has one. docs, rust-cli and julia-library are each minted for real and must carry no
 # "Typed ABI/FFI seam" claim and no seam path in the files scripts/drop-pruned-seam-claims.sh
 # cleans; a plain mint (which keeps the seam) is the control and keeps every one of those lines.
+# A mint from a template whose cleanup site is stale must STOP, naming the site (fail closed).
 # Needs just, rustc, nickel, yq, uuidgen, bun and git; a missing one is a FAIL, never a skip.
 # Usage: bash tests/e2e/pruned_seam_claims_test.sh
 set -uo pipefail
@@ -26,13 +27,13 @@ T="$work/template"; mkdir -p "$T"
     | tar --null -T - -cf -) | tar -xf - -C "$T" || { echo "FAIL: cannot snapshot the template" >&2; exit 1; }
 if ! { g -C "$T" init -qb main && g -C "$T" add -A && g -C "$T" commit -qm "template under test"; }; then echo "FAIL: cannot commit the snapshot" >&2; exit 1; fi
 
-mint() { # NAME [ARCHETYPE]
-    local name="$1" arch="${2:-}" dir="$work/$1"
+mint() { # NAME [ARCHETYPE]   (TPL=DIR mints from another template snapshot; default $T)
+    local name="$1" arch="${2:-}" dir="$work/$1" tpl="${TPL:-$T}"
     mkdir -p "$dir"
-    g -C "$T" checkout-index -a --prefix="$dir/" || return 1
+    g -C "$tpl" checkout-index -a --prefix="$dir/" || return 1
     g -C "$dir" init -qb main && g -C "$dir" add -A && g -C "$dir" commit -qm "Initial commit" || return 1
     g -C "$dir" remote add origin https://github.com/hyperpolymath/mintcheck.git
-    (cd "$dir" && OWNER=hyperpolymath REPO=mintcheck PROJECT_NAME=MintCheck RSR_TEMPLATE_URL="$T" RSR_NON_INTERACTIVE=1 \
+    (cd "$dir" && OWNER=hyperpolymath REPO=mintcheck PROJECT_NAME=MintCheck RSR_TEMPLATE_URL="$tpl" RSR_NON_INTERACTIVE=1 \
         RSR_MINT_TOOL_CACHE="$work/tools" AUTHOR="Fixture Author" AUTHOR_EMAIL=fixture@example.org \
         PROJECT_DESCRIPTION="seam claims control" just repo-init ${arch:+"$arch"} </dev/null) > "$work/$name.log" 2>&1
 }
@@ -77,6 +78,19 @@ if mint plain; then
     done
     if (cd "$work/plain" && bash scripts/deed-field.sh --list "$work/plain/mintcheck_chora.deed" variant/paths removed 2>/dev/null) | grep -q 'ABI-FFI-README\|eclexiaiser'; then bad "control: plain mint declares them removed"; else ok "control: plain mint does not declare them removed"; fi
 else bad "plain mint failed"; tail -10 "$work/plain.log" >&2; fi
+
+echo "── stale site (fail closed: the MINT stops, not only the helper) ──"
+# A cleanup site that no longer matches makes the helper exit 1 without writing. The recipe once read
+# it through < <(…), which loses that status, so the mint went on with every claim in place (Codex
+# review of catachresis-colloquium/Cytoville#44). Here a real docs mint meets a real stale site.
+T2="$work/template-stale"; mkdir -p "$T2"
+g -C "$T" archive HEAD | tar -xf - -C "$T2"
+sed -i 's|^\* \*Typed ABI/FFI seam\*|* *Typed seam*|' "$T2/README.adoc"
+if grep -q '^\* \*Typed seam\*' "$T2/README.adoc" && { g -C "$T2" init -qb main && g -C "$T2" add -A && g -C "$T2" commit -qm "template with a stale seam site"; }; then
+    if TPL="$T2" mint stale docs; then bad "a mint with a stale seam-cleanup site succeeded (the failure was swallowed)"
+    elif grep -q 'stale entry' "$work/stale.log" && grep -q 'drop-pruned-seam-claims.sh failed' "$work/stale.log"; then ok "a stale seam-cleanup site stops the mint, naming the site"
+    else bad "the stale mint failed, but not at the seam cleanup (see $work/stale.log)"; tail -10 "$work/stale.log" >&2; fi
+else bad "could not make the README site stale (the fixture proves nothing)"; fi
 
 echo; echo "pruned_seam_claims_test: $pass checks passed, $failed failed"
 [ "$failed" -eq 0 ]
