@@ -16,7 +16,11 @@
 # Cases (each under each awk): valid -> pass; present but invalid (no [project], no name, no function)
 # -> fail; absent and undeclared -> FAIL; absent and declared removed -> explicit SKIP; absent and the
 # deed names another path -> FAIL; absent and no readable deed -> FAIL; present AND declared removed ->
-# FAIL; the real tree (the template: pass on the real file; a mint that pruned it: the declared SKIP);
+# FAIL; a directory declaration (entry ending in /) that holds the manifest declares it, as
+# check-mint-drift.sh reads it: the configs directory or an ancestor -> SKIP, a near-miss directory or
+# a bare name without / -> FAIL, present under it -> FAIL, a more specific :diverged or :added entry for
+# the manifest outranks the directory -> FAIL; the real tree (the template: pass on the real file; a mint
+# that pruned it: the declared SKIP);
 # the workflows and scorecards call the shared script and no longer test a root file.
 #
 # Usage: bash tests/workflows/check_eclexiaiser_manifest_test.sh   Exit: 0 all hold | 1 a case failed
@@ -52,6 +56,8 @@ fixture() {
     printf '%s' "$d"
 }
 deed_removing() { printf '(repo-deed\n  :schema-version "1.0.0"\n  (variant\n    (paths\n      :removed (%s))))\n' "$1"; }
+# deed_paths SECTION LIST SECTION LIST — a deed with two (variant (paths …)) sections.
+deed_paths() { printf '(repo-deed\n  :schema-version "1.0.0"\n  (variant\n    (paths\n      :%s (%s)\n      :%s (%s))))\n' "$1" "$2" "$3" "$4"; }
 
 # run FLAVOUR DIR [ARGS…] — sets OUT (stdout+stderr) and RC.
 run() { local fl="$1" dir="$2"; shift 2; OUT="$(PATH="$WORK/awk-$fl:$PATH" bash "$CHECK" "$@" "$dir" 2>&1)"; RC=$?; }
@@ -86,6 +92,22 @@ name = "demo"
     expect "absent and declared removed: an explicit SKIP naming the declaration, exit 0" 0 declared-removed '^SKIP: .*declares it removed in \(variant \(paths :removed\)\).*NOT a pass'
     DIR=$(fixture other-path - "$(deed_removing '".machine_readable/configs/eclexiaiser.toml.bak" "eclexiaiser.toml"')"); run "$FL" "$DIR"; expect "a deed naming only other paths (a near miss) does not declare it: FAILS" 1 absent
     DIR=$(fixture contradiction "$VALID" "$(deed_removing '".machine_readable/configs/eclexiaiser.toml"')"); run "$FL" "$DIR"; expect "present AND declared removed is a contradiction: FAILS" 1 contradiction 'declares it removed'
+    # Directory declarations, as check-mint-drift.sh --write-paths emits them (Codex review of
+    # catachresis-colloquium/Cytoville#44): the rule is the drift gate's, most specific entry wins.
+    DIR=$(fixture dir-removed - "$(deed_removing '".machine_readable/configs/"')"); run "$FL" "$DIR"
+    expect "absent and its directory declared removed (configs/): the explicit SKIP" 0 declared-removed '^SKIP: '
+    DIR=$(fixture ancestor-removed - "$(deed_removing '".machine_readable/"')"); run "$FL" "$DIR"
+    expect "absent and an ancestor directory declared removed: the explicit SKIP" 0 declared-removed '^SKIP: '
+    DIR=$(fixture dir-near-miss - "$(deed_removing '".machine_readable/config/" ".machine_readable/configs.bak/"')"); run "$FL" "$DIR"
+    expect "a near-miss directory does not declare it: FAILS" 1 absent
+    DIR=$(fixture dir-no-slash - "$(deed_removing '".machine_readable/configs"')"); run "$FL" "$DIR"
+    expect "a directory name without the trailing / is an exact path, not a directory: FAILS" 1 absent
+    DIR=$(fixture dir-contradiction "$VALID" "$(deed_removing '".machine_readable/configs/"')"); run "$FL" "$DIR"
+    expect "present under a directory declared removed is a contradiction: FAILS" 1 contradiction 'declares it removed'
+    DIR=$(fixture dir-outranked - "$(deed_paths removed '".machine_readable/configs/"' diverged '".machine_readable/configs/eclexiaiser.toml"')"); run "$FL" "$DIR"
+    expect "a more specific :diverged entry outranks the removed directory: absent FAILS" 1 absent
+    DIR=$(fixture dir-added - "$(deed_paths removed '".machine_readable/"' added '".machine_readable/configs/"')"); run "$FL" "$DIR"
+    expect "a more specific :added directory outranks the removed ancestor: absent FAILS" 1 absent
     # a ROOT manifest is not the manifest: the old workflows passed on it, this script does not look at it
     DIR=$(fixture root-only - "$(deed_removing '"docs/x.adoc"')"); printf '%s' "$VALID" > "$DIR/eclexiaiser.toml"; run "$FL" "$DIR"; expect "a manifest at the repo ROOT is not the manifest: absent FAILS" 1 absent
 done

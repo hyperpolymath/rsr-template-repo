@@ -372,6 +372,16 @@ if bash "$READ" --has "$DEED" variant 2>/dev/null && [ -n "$(bash "$READ" "$DEED
 fi
 [ "$(bash "$READ" "$DEED" provenance template-commit)" = "$NEW" ] || die "the pin did not record; $BRANCH holds an uncommitted partial write. Discard it: git reset --hard && git switch $ORIG_BRANCH && git branch -D $BRANCH"
 git -C "$CDIR" add -A
+# `add -A` skips a path the repo's ignore rules match, so a new template file such a rule
+# happens to cover would be written but never committed: the pin advances without it, a fresh
+# checkout lacks it, and the next upgrade reads it as removed by the repo (Codex review of
+# catachresis-colloquium/Cytoville#44). Stage every planned ADD explicitly; each is a path
+# the plan found empty (an ignored file already there is OCCUPIED, never ADD), so nothing of
+# the repo's is taken. Tracked, it is the repo's file, as check-mint-drift.sh counts files.
+awk -F'\t' '$1 == "ADD" { print $2 }' "$SCRATCH/plan.sorted" > "$SCRATCH/added.paths"
+if [ -s "$SCRATCH/added.paths" ]; then
+    git -C "$CDIR" --literal-pathspecs add -f --pathspec-from-file="$SCRATCH/added.paths"
+fi
 if [ "$NOCOMMIT" = 1 ]; then
     echo "upgrade-mint: written and staged on $BRANCH (--no-commit). Undo: git switch $ORIG_BRANCH && git branch -D $BRANCH (after git reset --hard)." >&2
 else
