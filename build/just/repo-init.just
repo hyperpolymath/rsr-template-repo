@@ -275,26 +275,15 @@ repo-init archetype="":
 
     ask "Repository slug (e.g. my-project): " REPO
     [ -z "$REPO" ] && echo "Error: repo slug required" && exit 1
-    # A Julia package repo is named after its package: `<Name>.jl`, where
-    # <Name> is the package's own identifier (UpperCamelCase by Julia
-    # convention). The julia-library archetype accepts that form as well as
-    # the estate slug; every other mint takes the estate slug only.
-    if [[ "$MINT_ARCH" = "julia-library" && "$REPO" =~ ^[A-Z][A-Za-z0-9]*\.jl$ ]]; then
-        :
-    elif [[ ! "$REPO" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]]; then
-        echo "Error: repo slug must be lowercase alphanumeric words separated by single hyphens, starting with a letter (it becomes C and Zig identifiers, which cannot start with a digit)"
-        [ "$MINT_ARCH" = "julia-library" ] && echo "       (or, for a Julia package, <Name>.jl with <Name> in UpperCamelCase)"
-        exit 1
-    fi
 
     ask "Owner [${OWNER:-}]: " _OWNER
     OWNER="${_OWNER:-${OWNER:-}}"
     [ -z "$OWNER" ] && echo "Error: owner required" && exit 1
 
-    # Slug rule: scripts/check-repo-slug.sh (one definition, also run by its test).
-    # It runs here, not at the slug prompt, because the user/org Pages site name
-    # <owner>.github.io is only valid against OWNER, which is asked for after the
-    # slug. A Julia package repo is `<Name>.jl` (julia-library archetype only).
+    # Slug rule: scripts/check-repo-slug.sh is the only one (its test checks no
+    # second rule creeps back in here). It runs after the owner prompt, not at the
+    # slug prompt, because the user/org Pages site name <owner>.github.io is only
+    # valid against OWNER. A Julia package repo is `<Name>.jl` (julia-library only).
     bash scripts/check-repo-slug.sh "$MINT_ARCH" "$OWNER" "$REPO" || exit 1
 
     ask "Author full name [${AUTHOR:-}]: " _AUTHOR
@@ -908,9 +897,15 @@ repo-init archetype="":
         # site stops the mint (scripts/drop-pruned-seam-claims.sh).
         # It also removes the pages that exist only to document the seam, and prints their
         # paths: they are declared removed, as the seam itself is.
+        # Captured, not read through < <(…): a process substitution's exit status is lost, so a
+        # stale site (exit 1, nothing written) would let the mint go on with the claims still in
+        # place (Codex review of catachresis-colloquium/Cytoville#44). The helper's own message
+        # names the site.
+        _seam_pages="$(bash scripts/drop-pruned-seam-claims.sh .)" \
+            || { echo "ERROR: scripts/drop-pruned-seam-claims.sh failed (above); the mint stops with the seam claims in place" >&2; exit 1; }
         while IFS= read -r _seam_page; do
             [ -n "$_seam_page" ] && MINT_REMOVES+=("$_seam_page")
-        done < <(bash scripts/drop-pruned-seam-claims.sh .)
+        done <<< "$_seam_pages"
         # The energy/carbon manifest budgets functions sourced from the Zig FFI. Entries whose
         # source is gone are dropped; with none left the manifest is invalid for the estate's
         # own validator (it requires one), so it is removed and declared.

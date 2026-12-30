@@ -326,7 +326,7 @@ jobs:
         run: |
           set -euo pipefail
           URL="https://github.com/tweag/nickel/releases/download/${NICKEL_VERSION}/nickel-x86_64-linux"
-          curl --connect-timeout 15 --max-time 90 --retry 2 -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 -o "$RUNNER_TEMP/nickel" "$URL"
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 -sSfL --proto '=https' --proto-redir '=https' --tlsv1.2 -o "$RUNNER_TEMP/nickel" "$URL"
           echo "${NICKEL_SHA256}  ${RUNNER_TEMP}/nickel" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/nickel"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"

@@ -28,6 +28,7 @@ step() { yq -r ".jobs[\"$2\"].steps[$3].run" "$WF/$1"; } # file job index
 # Fake credentials assembled at run time so this file carries none.
 TOK="abcdefghij""klmnopqrst""uvwxyz12"
 GH="ghp_""$(printf 'A%.0s' $(seq 36))"
+PW="hunter2""hunter2"
 
 echo "== 6 shell-secrets"
 step secret-scanner.yml shell-secrets 1 > "$WORK/shell.sh"
@@ -37,7 +38,7 @@ run_shell() { # <file content> -> rc
     RUNNER_TEMP="$d/tmp" bash -e -o pipefail "$WORK/shell.sh" >"$d/out" 2>&1 ); local rc=$?
   cp "$d/out" "$WORK/last.out"; return $rc; }
 run_shell "export API_TOKEN=\"$TOK\"";           expect "quoted _TOKEN literal blocks" 1 $?
-run_shell "DB_PASSWORD='hunter2hunter2'";        expect "quoted PASSWORD literal blocks" 1 $?
+run_shell "DB_PASSWORD='$PW'";                   expect "quoted PASSWORD literal blocks" 1 $?
 run_shell "MY_SECRET=\"$TOK\"";                  expect "quoted _SECRET literal blocks" 1 $?
 run_shell "export X=\"$GH\"";                    expect "provider pattern still blocks" 1 $?
 run_shell "API_TOKEN=\"\${API_TOKEN}\"";            expect "param expansion is not flagged" 0 $?
@@ -86,9 +87,36 @@ done
 if grep -q 'yq -r' "$WF/main-estate-audit.yml" && ok "runs pinned action.yml script"; then :; else bad "no pinned-script runner"; fi
 
 echo "== 4 rust-ci"
-if grep -qF 'cargo fmt --all -- --check' "$WF/rust-ci.yml" && ok "fmt check"; then :; else bad "fmt check missing"; fi
-if grep -qF 'cargo clippy --locked --all-targets -- -D warnings' "$WF/rust-ci.yml" && ok "clippy -D warnings"; then :; else bad "clippy missing"; fi
-if grep -qF 'rustup component add rustfmt clippy' "$WF/rust-ci.yml" && ok "components ensured"; then :; else bad "components not ensured"; fi
+# The rule, not one spelling of it: some line runs `cargo fmt --all` with
+# --check, some line runs `cargo clippy` with --locked and --all-targets and
+# ends its arguments with `-- -D warnings` (a workspace whose default-members
+# leave crates out adds --workspace or -p), and rustfmt and clippy are
+# installed. A child that diverged rust-ci.yml is judged on that substance.
+rust_ci_rule() { # <file> <fmt|clippy|components>; rc 0 when the rule holds, 2 on misuse
+  local file="$1" rule="$2"
+  case "$rule" in
+    fmt)        grep -E 'cargo fmt( [^ ]+)* --all( [^ ]+)*' "$file" | grep -qE -- '(^| )--check( |$)' ;;
+    clippy)     grep -E 'cargo clippy( |$)' "$file" | grep -E -- '(^| )--locked( |$)' \
+                  | grep -E -- '(^| )--all-targets( |$)' | grep -qE -- ' -- (.* )?-D warnings( |$)' ;;
+    components) grep -qE 'rustup component add rustfmt clippy|--component rustfmt,clippy' "$file" ;;
+    *)          echo "rust_ci_rule: unknown rule '$rule'" >&2; return 2 ;;
+  esac
+}
+printf '%s\n' 'rustup component add rustfmt clippy' 'cargo fmt --all -- --check' \
+  'cargo clippy --locked --all-targets -- -D warnings' > "$WORK/rc-template"
+printf '%s\n' 'rustup toolchain install 1.99.1 --component rustfmt,clippy' 'cargo fmt --all --check' \
+  'cargo clippy --workspace --locked --all-targets -- -D warnings' > "$WORK/rc-workspace"
+printf '%s\n' 'rustup component add rustfmt' 'cargo fmt --all' \
+  'cargo clippy --all-targets -- -D warnings' 'cargo clippy --locked --all-targets' > "$WORK/rc-weak"
+for r in fmt clippy components; do
+  rust_ci_rule "$WORK/rc-template" "$r"; expect "control: template spelling satisfies $r" 0 $?
+  rust_ci_rule "$WORK/rc-workspace" "$r"; expect "control: --workspace spelling satisfies $r" 0 $?
+  rust_ci_rule "$WORK/rc-weak" "$r"; expect "control: weakened $r is refused" 1 $?
+done
+rust_ci_rule "$WORK/rc-template" bogus 2>/dev/null; expect "control: an unknown rule name is misuse, not a pass" 2 $?
+if rust_ci_rule "$WF/rust-ci.yml" fmt && ok "fmt check"; then :; else bad "fmt check missing"; fi
+if rust_ci_rule "$WF/rust-ci.yml" clippy && ok "clippy -D warnings"; then :; else bad "clippy missing"; fi
+if rust_ci_rule "$WF/rust-ci.yml" components && ok "components ensured"; then :; else bad "components not ensured"; fi
 
 echo; [ "$fail" -eq 0 ] && { echo "PASS: workflow gap fixes ($pass checks)"; exit 0; }
 echo "FAIL: workflow gap fixes ($pass passed, $fail failed)" >&2; exit 1

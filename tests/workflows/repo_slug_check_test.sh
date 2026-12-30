@@ -29,6 +29,15 @@ grep -q 'scripts/check-repo-slug.sh' "$recipe" || bad "repo-init.just does not c
 o="$(grep -n '"Owner \[' "$recipe" | head -1 | cut -d: -f1)"
 c="$(grep -n 'scripts/check-repo-slug.sh "' "$recipe" | head -1 | cut -d: -f1)"
 if [[ -n "$o" && -n "$c" && "$c" -gt "$o" ]]; then ok "slug check runs after the owner prompt"; else bad "slug check does not run after the owner prompt"; fi
+# It must be the only slug rule. A second, inline test of REPO in the recipe
+# runs at the slug prompt, before OWNER is known, and rejects <owner>.github.io
+# before this script can admit it (the defect fixed here).
+second_rule() { # second_rule FILE: rc 0 when it holds a test of REPO
+    local file="$1"
+    grep -nE '"\$\{?REPO\}?" =~' "$file"
+}
+if second_rule "$recipe" >/dev/null; then bad "repo-init.just tests REPO itself: $(second_rule "$recipe" | head -1)"
+else ok "check-repo-slug.sh is the recipe's only slug rule"; fi
 
 accept() { # accept LABEL ARCH OWNER REPO
     if bash "$rule" "$2" "$3" "$4" >/dev/null 2>&1; then ok "$1"; else bad "$1: '$4' (owner '$3') was rejected"; fi
@@ -51,6 +60,9 @@ reject "doubled hyphen" "" acme my--project
 reject "<Name>.jl outside julia-library" "" acme Apodeixis.jl
 accept "<Name>.jl for julia-library" julia-library acme Apodeixis.jl
 reject "lowercase .jl for julia-library" julia-library acme apodeixis.jl
+reject "slug starting with a digit" "" acme 9lives
+accept "digits after the first letter" "" acme a1-b2
+reject "user site of a digit-led owner" "" 9acme 9acme.github.io
 
 # Negative control: the previous inline rule (no OWNER comparison) rejects the
 # user-site name, which is the defect this test guards against.
@@ -60,6 +72,12 @@ old_rule() { # old_rule ARCH REPO
 }
 if old_rule "" acme.github.io; then bad "control: the old rule unexpectedly accepted acme.github.io"
 else ok "control: the old rule rejects acme.github.io"; fi
+# Control for the only-rule check: the inline rule this change removed is found.
+removed="$(mktemp)"; trap 'rm -f "$removed"' EXIT
+# shellcheck disable=SC2016 # the literal removed line, kept unexpanded on purpose
+printf '%s\n' '    elif [[ ! "$REPO" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]]; then' >"$removed"
+if second_rule "$removed" >/dev/null; then ok "control: the removed inline rule is detected"
+else bad "control: the removed inline rule was not detected"; fi
 
 if [[ "$fail" -ne 0 ]]; then echo "FAIL: repo slug check" >&2; exit 1; fi
-echo "PASS: repo slug check (14 cases, 1 control)"
+echo "PASS: repo slug check (17 cases, 2 controls)"

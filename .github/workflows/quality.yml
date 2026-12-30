@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp=$(mktemp -d)
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --tlsv1.2 -fsSL -o "$tmp/yq" \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --tlsv1.2 -fsSL -o "$tmp/yq" \
             "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
           echo "${YQ_SHA256}  $tmp/yq" | sha256sum -c -
           chmod +x "$tmp/yq"
@@ -86,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp=$(mktemp -d)
-          curl --connect-timeout 15 --max-time 90 --retry 2 --proto '=https' --tlsv1.2 -fsSL -o "$tmp/ec.tgz" \
+          curl --connect-timeout 15 --speed-limit 32768 --speed-time 30 --max-time 300 --retry 2 --proto '=https' --tlsv1.2 -fsSL -o "$tmp/ec.tgz" \
             "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/${EC_VERSION}/editorconfig-checker-linux-amd64.tar.gz"
           echo "${EC_SHA256}  $tmp/ec.tgz" | sha256sum -c -
           tar -xzf "$tmp/ec.tgz" -C "$tmp" editorconfig-checker
