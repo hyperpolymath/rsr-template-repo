@@ -378,9 +378,12 @@ git -C "$CDIR" add -A
 # catachresis-colloquium/Cytoville#44). Stage every planned ADD explicitly; each is a path
 # the plan found empty (an ignored file already there is OCCUPIED, never ADD), so nothing of
 # the repo's is taken. Tracked, it is the repo's file, as check-mint-drift.sh counts files.
-awk -F'\t' '$1 == "ADD" { print $2 }' "$SCRATCH/plan.sorted" > "$SCRATCH/added.paths"
-if [ -s "$SCRATCH/added.paths" ]; then
-    git -C "$CDIR" --literal-pathspecs add -f --pathspec-from-file="$SCRATCH/added.paths"
+# NUL-separated: a line-based pathspec file C-unquotes a line that starts with a double quote
+# (a template file named "x is refused, exit 128, after the pin is written; Codex review of
+# #612). Paths here never hold a newline (the plan refuses them), so newline -> NUL is exact.
+awk -F'\t' '$1 == "ADD" { print $2 }' "$SCRATCH/plan.sorted" | tr '\n' '\0' > "$SCRATCH/added.paths"
+if [[ -s "$SCRATCH/added.paths" ]]; then
+    git -C "$CDIR" --literal-pathspecs add -f --pathspec-file-nul --pathspec-from-file="$SCRATCH/added.paths"
 fi
 if [ "$NOCOMMIT" = 1 ]; then
     echo "upgrade-mint: written and staged on $BRANCH (--no-commit). Undo: git switch $ORIG_BRANCH && git branch -D $BRANCH (after git reset --hard)." >&2

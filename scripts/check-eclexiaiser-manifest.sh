@@ -52,7 +52,7 @@ finish() { # STATUS EXIT
 # (Codex review of catachresis-colloquium/Cytoville#44: --write-paths collapses a removed
 # configs directory to .machine_readable/configs/, which an exact match did not see).
 match_len() {
-    local p="$1" e best=0 n
+    local p="$1" list="$2" e best=0 n
     while IFS= read -r e; do
         [[ -n "$e" ]] || continue
         case "$e" in
@@ -60,7 +60,7 @@ match_len() {
             *) [[ "$p" == "$e" ]] || continue; n=$(( ${#e} + 1 )) ;;
         esac
         (( n > best )) && best=$n
-    done <<< "$2"
+    done <<< "$list"
     echo "$best"
 }
 
