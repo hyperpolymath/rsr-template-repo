@@ -264,6 +264,15 @@ blocked_parent() { # P — a parent directory of P is a file or link in the repo
     return 1
 }
 mfile() { printf '%s/%s' "$OUTF" "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"; }   # one result file per path, never shared
+# The executable bit, merged three ways and apart from the contents (git records only 100644 or
+# 100755). Where the repo still has the old mint's bit, the new mint's bit wins; where the repo
+# changed it, the repo's stays. With no old mint (both added) there is no base: the repo's stays.
+merge_mode() { # P, after its merged contents are written
+    local O="$OLD_DIR/$1" N="$NEW_DIR/$1" C="$CDIR/$1"
+    [ -e "$O" ] && [ ! -L "$O" ] || return 0
+    if ux "$C"; then ux "$O" || return 0; else ! ux "$O" || return 0; fi   # the repo changed the bit: keep it
+    if ux "$N"; then chmod +x "$C"; else chmod -x "$C"; fi
+}
 note() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$PLAN"; }
 
 # the file's version in each tree, or absent: o=OLD, n=NEW, c=repo
@@ -361,7 +370,8 @@ while IFS=$'\t' read -r st p _; do
             if [ "$st" = FAST-FORWARD ]; then rm -f "$CDIR/$p"; fi   # an ADD never replaces: the plan refused an occupied path
             cp -P -p "$NEW_DIR/$p" "$CDIR/$p" ;;
         MERGED|CONFLICT)
-            cat "$(mfile "$p")" > "$CDIR/$p" ;;      # keeps the repo file's own mode
+            cat "$(mfile "$p")" > "$CDIR/$p"         # keeps the repo file's own mode, then
+            merge_mode "$p" ;;                       # the executable bit gets its own three-way merge
     esac
 done < "$SCRATCH/plan.sorted"
 # the one deed edit: record the pin the repo now stands on
