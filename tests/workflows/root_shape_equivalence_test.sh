@@ -46,9 +46,9 @@ NEW="$REPO/scripts"
 CASES=0
 # run_one <out-prefix> <script> <tree>
 run_one() {
-    local rc=0
-    bash "$2" "$3" > "$1.out" 2> "$1.err" || rc=$?
-    echo "$rc" > "$1.rc"
+    local prefix="$1" script="$2" tree="$3" rc=0
+    bash "$script" "$tree" > "$prefix.out" 2> "$prefix.err" || rc=$?
+    echo "$rc" > "$prefix.rc"
 }
 # same_gate <label> <tree> <expected rc> [new script dir]
 same_gate() {
@@ -64,7 +64,7 @@ same_gate() {
             }
         done
         read -r rc < "$WORK/a.rc"
-        [ "$rc" = "$want" ] || { cat "$WORK/a.err" >&2; fail "$label: fixture gave exit $rc, expected $want"; }
+        [[ "$rc" = "$want" ]] || { cat "$WORK/a.err" >&2; fail "$label: fixture gave exit $rc, expected $want"; }
     done
     CASES=$((CASES + 1))
 }
@@ -73,7 +73,7 @@ same_gate() {
 T="$WORK/template"
 mkdir -p "$T"
 (cd "$REPO" && git ls-files -z --cached --others --exclude-standard \
-    | while IFS= read -r -d '' f; do { [ -e "$f" ] || [ -L "$f" ]; } && printf '%s\0' "$f"; done \
+    | while IFS= read -r -d '' f; do { [[ -e "$f" ]] || [[ -L "$f" ]]; } && printf '%s\0' "$f"; done \
     | tar --null -T - -cf -) | tar -x -C "$T"
 g -C "$T" init -q -b main
 g -C "$T" add -f -A
@@ -93,11 +93,11 @@ mkdir -p "$WORK/cfg"
     PROJECT_DESCRIPTION="Equivalence fixture" \
     timeout 900 just repo-init </dev/null) > "$WORK/mint.log" 2>&1 \
     || { tail -30 "$WORK/mint.log" >&2; fail "the mint failed"; }
-[ -f "$M/mint-check_chora.deed" ] || fail "the mint left no mint-check_chora.deed"
+[[ -f "$M/mint-check_chora.deed" ]] || fail "the mint left no mint-check_chora.deed"
 
 # copy <src> — a fresh copy of a tree, its path in C
-copy() { C="$WORK/case"; rm -rf "$C"; cp -a "$1" "$C"; }
-deed_of() { bash "$WORK/ref/deed-field.sh" --find "$1"; }
+copy() { local src="$1"; C="$WORK/case"; rm -rf "$C"; cp -a "$src" "$C"; }
+deed_of() { local dir="$1"; bash "$WORK/ref/deed-field.sh" --find "$dir"; }
 
 for base in "$T" "$M"; do
     name="${base##*/}"
@@ -123,11 +123,12 @@ PIN="$(sha256sum "$T/.machine_readable/template-capability-gates.toml" | cut -d'
 # exit code says whether the capability was read.
 # shape <label> <rc> <deed text> [a2ml capability list]
 shape() {
+    local label="$1" rc="$2" text="$3" caps="${4:-}"
     copy "$T"
-    printf '%s\n' "$3" > "$(deed_of "$C")"
-    [ -z "${4:-}" ] || printf '[rsr-profile]\ncapabilities = [%s]\n' "$4" > "$C/.machine_readable/rsr-profile.a2ml"
+    printf '%s\n' "$text" > "$(deed_of "$C")"
+    [[ -z "$caps" ]] || printf '[rsr-profile]\ncapabilities = [%s]\n' "$caps" > "$C/.machine_readable/rsr-profile.a2ml"
     mkdir "$C/affinescript"; : > "$C/affinescript/x"
-    same_gate "deed: $1" "$C" "$2"
+    same_gate "deed: $label" "$C" "$rc"
 }
 canon="(canon :gates-sha256 \"$PIN\")"
 shape "declared rust" 0 "(repo-deed $canon (rsr-profile :capabilities (\"affinescript\")))"
@@ -163,7 +164,7 @@ printf '(repo-deed %s (rsr-profile :why "x\nA:capabilities\n(\nSaffinescript\n)"
 mkdir "$C/affinescript"; : > "$C/affinescript/x"
 run_one "$WORK/a" "$WORK/ref/check-root-shape.sh" "$C"
 run_one "$WORK/b" "$NEW/check-root-shape.sh" "$C"
-[ "$(cat "$WORK/a.rc") $(cat "$WORK/b.rc")" = "0 1" ] \
+[[ "$(cat "$WORK/a.rc") $(cat "$WORK/b.rc")" = "0 1" ]] \
     || fail "string-injection case: expected REF to admit (0) and the new reader to refuse (1)"
 
 # ── every existing deed-field.sh mode is byte identical ─────────────────────
@@ -174,7 +175,7 @@ same_mode() {
         ra=0; rb=0
         PATH="$WORK/awk-$fl:$PATH" bash "$WORK/ref/deed-field.sh" "$@" > "$WORK/a.out" 2> "$WORK/a.err" || ra=$?
         PATH="$WORK/awk-$fl:$PATH" bash "$NEW/deed-field.sh" "$@" > "$WORK/b.out" 2> "$WORK/b.err" || rb=$?
-        { [ "$ra" = "$rb" ] && cmp -s "$WORK/a.out" "$WORK/b.out" && cmp -s "$WORK/a.err" "$WORK/b.err"; } \
+        { [[ "$ra" = "$rb" ]] && cmp -s "$WORK/a.out" "$WORK/b.out" && cmp -s "$WORK/a.err" "$WORK/b.err"; } \
             || fail "deed-field.sh $* diverged ($fl)"
     done
     MODES=$((MODES + 1))

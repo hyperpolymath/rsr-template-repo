@@ -93,10 +93,10 @@ esac
 
 deed="${1:-}"; path="${2-}"; key="${3:-}"
 queries=""
-if [ "$mode" = multi ]; then
+if [[ "$mode" = multi ]]; then
   path=""; key=""
-  [ "$#" -lt 2 ] || { shift; queries="$*"; set -- "$deed"; }
-  [ -n "$queries" ] || { echo "deed-field.sh: QUERY is required" >&2; exit 2; }
+  [[ "$#" -lt 2 ]] || { shift; queries="$*"; set -- "$deed"; }
+  [[ -n "$queries" ]] || { echo "deed-field.sh: QUERY is required" >&2; exit 2; }
 fi
 [ "$mode" != uuid ] || { path=""; key=repo-uuid; }
 if [ -z "$deed" ] || [ ! -r "$deed" ]; then
@@ -108,7 +108,8 @@ fi
 
 # read_deed MODE -> run the clause reader over $deed for $path / $key
 read_deed() {
-awk -v mode="$1" -v path="$path" -v key="$key" -v queries="$queries" '
+local as="$1"
+awk -v mode="$as" -v path="$path" -v key="$key" -v queries="$queries" '
 BEGIN { RS = "\001" }
 {
   # Tokenise: "(" ")" , S<string> , A<atom>. Comments are dropped here.
