@@ -233,6 +233,11 @@ jobs:
         run: bash tests/workflows/rhodibot_canary_test.sh
       - name: Non-interactive mint resolves every prompt from the environment
         run: bash tests/workflows/non_interactive_mint_test.sh
+      # check-root-shape.sh reads the deed once, through deed-field.sh --multi.
+      - name: Deed reader --multi answers as the single-query modes do (mawk, gawk)
+        run: bash tests/workflows/deed_field_multi_test.sh
+      - name: Root-shape gate and deed reader behave as before the one-pass read
+        run: bash tests/workflows/root_shape_equivalence_test.sh
       - name: Mint refuses before writing when just, nickel or a KYAML yq is missing or too old
         run: bash tests/workflows/mint_tools_preflight_test.sh
       - name: Mint removes :removed-at-mint documents before the map is regenerated

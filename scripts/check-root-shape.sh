@@ -171,74 +171,34 @@ scalar_on_key() {
 
 PROFILE_DIRECT="" PROFILE_PRESET="" PROFILE_ADD="" PROFILE_REMOVE="" GATES_PIN="" PROFILE_SOURCE=""
 
-# The (rsr-profile …) clause is read ONCE with `deed-field.sh --clause`, which
-# prints its tokens one per line ("(" ")" A<atom> S<string>), and the four
-# fields are then taken from those tokens in-process. This replaces `--has`
-# plus four per-field calls, each of which was a bash and an awk process. The
-# readers below mirror deed-field.sh's own rules exactly: a key matches only at
-# the top level of the clause, the first match wins, a tagged literal prints its
-# string, #t/#f print as true/false. deed-field.sh itself is unchanged.
-CT=()          # the clause's tokens
-CT_AT=-1       # index of the :key last found by ct_find
-ct_find() {
-    local key="$1" i t d=0 last=$(( ${#CT[@]} - 1 ))
-    CT_AT=-1
-    for (( i = 1; i < last; i++ )); do
-        t="${CT[i]}"
-        if [ "$t" = "(" ]; then d=$(( d + 1 ))
-        elif [ "$t" = ")" ]; then d=$(( d - 1 ))
-        elif [ "$d" -eq 0 ] && [ "$t" = "A:$key" ]; then CT_AT=$i; return 0
-        fi
+# The deed is read ONCE, with `deed-field.sh --multi`: one awk pass answers for
+# the (rsr-profile …) clause and for (canon :gates-sha256). The profile fields
+# are literal-* queries: the token right after the key, so a quoted list is not
+# read as a list here, as this gate has always treated it.
+DEED_QUERIES=(
+    has:rsr-profile
+    literal-list:rsr-profile:capabilities
+    literal-value:rsr-profile:preset
+    literal-list:rsr-profile:add
+    literal-list:rsr-profile:remove
+    value:canon:gates-sha256
+)
+PICK=() # PICK[n]: the answer to query n, one item per line; unset if none
+read_deed_once() {
+    local out lines line n v
+    out="$(bash "$DEED_FIELD" --multi "$1" "${DEED_QUERIES[@]}")" || return 0
+    [ -n "$out" ] || return 0
+    mapfile -t lines <<<"$out"
+    for line in "${lines[@]}"; do
+        n="${line%%$'\t'*}" v="${line#*$'\t'}"
+        # Undo the reader's \\ \n \r \t; every backslash in v starts one of them.
+        [[ "$v" != *\\* ]] || printf -v v '%b' "$v"
+        PICK[n]+="$v"$'\n'
     done
-    return 1
-}
-# A value token as deed-field.sh shows it: type tag dropped, #t/#f as words.
-ct_show() {
-    SHOWN="${1:1}"
-    if [ "$SHOWN" = "#t" ]; then SHOWN=true; elif [ "$SHOWN" = "#f" ]; then SHOWN=false; fi
-}
-# ct_scalar KEY: first value of :KEY into REPLY; returns 1 when absent or not a value.
-ct_scalar() {
-    REPLY=""
-    ct_find "$1" || return 1
-    local nx="${CT[CT_AT+1]-}" after="${CT[CT_AT+2]-}"
-    { [ -z "$nx" ] || [ "$nx" = "(" ] || [ "$nx" = ")" ]; } && return 1
-    if [[ "$nx" =~ ^A#[a-z0-9]+$ ]] && [ "${after:0:1}" = "S" ]; then
-        nx="$after"
-    fi
-    ct_show "$nx"
-    REPLY="$SHOWN"
-}
-# ct_list KEY: the items of the list :KEY ( … ), newline-joined, into REPLY;
-# returns 1 when absent or not a list. Trailing newlines are dropped, as `$(…)`
-# dropped them for the old per-field calls.
-ct_list() {
-    REPLY=""
-    ct_find "$1" || return 1
-    [ "${CT[CT_AT+1]-}" = "(" ] || return 1
-    local u t ld=0 out=""
-    for (( u = CT_AT + 2; u < ${#CT[@]}; u++ )); do
-        t="${CT[u]}"
-        if [ "$t" = "(" ]; then ld=$(( ld + 1 ))
-        elif [ "$t" = ")" ]; then
-            [ "$ld" -eq 0 ] && break
-            ld=$(( ld - 1 ))
-        elif [ "$ld" -eq 0 ]; then
-            ct_show "$t"
-            out+="$SHOWN"$'\n'
-        fi
+    # Trailing newlines are dropped, as `$(…)` around a single read drops them.
+    for n in "${!PICK[@]}"; do
+        while [[ "${PICK[n]}" == *$'\n' ]]; do PICK[n]="${PICK[n]%$'\n'}"; done
     done
-    while [[ "$out" == *$'\n' ]]; do out="${out%$'\n'}"; done
-    REPLY="$out"
-}
-# The token stream is one token per line, so a string holding a newline cannot
-# be told from tokens. Such a clause (a line that is not "(", ")", A… or S…)
-# is read with the per-field calls instead, which are exact.
-profile_from_deed_slow() {
-    PROFILE_DIRECT="$(bash "$DEED_FIELD" --list "$1" rsr-profile capabilities || true)"
-    PROFILE_PRESET="$(bash "$DEED_FIELD" "$1" rsr-profile preset || true)"
-    PROFILE_ADD="$(bash "$DEED_FIELD" --list "$1" rsr-profile add || true)"
-    PROFILE_REMOVE="$(bash "$DEED_FIELD" --list "$1" rsr-profile remove || true)"
 }
 
 deeds=()
@@ -253,30 +213,17 @@ if [ "${#deeds[@]}" -gt 1 ]; then
 elif [ "${#deeds[@]}" -eq 1 ]; then
     if [ ! -f "$DEED_FIELD" ]; then
         derive_note "${deeds[0]#"$REPO_ROOT"/} found but $DEED_FIELD is absent; no capabilities read, static allowlist only"
-    elif clause="$(bash "$DEED_FIELD" --clause "${deeds[0]}" rsr-profile)"; then
-        PROFILE_SOURCE="${deeds[0]#"$REPO_ROOT"/} (rsr-profile …)"
-        mapfile -t CT <<<"$clause"
-        clause_ok=1
-        for t in "${CT[@]}"; do
-            case "$t" in '('|')'|A*|S*) ;; *) clause_ok=0; break ;; esac
-        done
-        if [ "$clause_ok" -eq 1 ]; then
-            ! ct_list capabilities || PROFILE_DIRECT="$REPLY"
-            ! ct_scalar preset || PROFILE_PRESET="$REPLY"
-            ! ct_list add || PROFILE_ADD="$REPLY"
-            ! ct_list remove || PROFILE_REMOVE="$REPLY"
-        else
-            profile_from_deed_slow "${deeds[0]}"
+    else
+        read_deed_once "${deeds[0]}"
+        if [ -n "${PICK[1]+x}" ]; then
+            PROFILE_SOURCE="${deeds[0]#"$REPO_ROOT"/} (rsr-profile …)"
+            PROFILE_DIRECT="${PICK[2]-}"
+            PROFILE_PRESET="${PICK[3]-}"
+            PROFILE_ADD="${PICK[4]-}"
+            PROFILE_REMOVE="${PICK[5]-}"
         fi
     fi
 fi
-# The pin is the deed's statement of which gate table this repo implements. It
-# is only consulted when capabilities are declared against a vendored table
-# (below), so it is read there, not on every run.
-gates_pin() {
-    [ "${#deeds[@]}" -eq 1 ] && [ -f "$DEED_FIELD" ] || return 0
-    bash "$DEED_FIELD" "${deeds[0]}" canon gates-sha256 || true
-}
 if [ -z "$PROFILE_SOURCE" ]; then
     for p in "$REPO_ROOT/.machine_readable/rsr-profile.a2ml" "$REPO_ROOT/machine-readable/rsr-profile.a2ml"; do
         [ -f "$p" ] || continue
@@ -344,7 +291,9 @@ elif [ ! -f "$GATES_FILE" ]; then
     derive_note "capabilities declared in $PROFILE_SOURCE but no gate table at ${GATES_FILE#"$REPO_ROOT"/}; static allowlist only"
     CAP_NOTE="capabilities declared but no gate table at ${GATES_FILE#"$REPO_ROOT"/}; static allowlist only"
 else
-    GATES_PIN="$(gates_pin)"
+    # The pin is the deed's statement of which gate table this repo implements;
+    # it was read with the profile above and is consulted only here.
+    GATES_PIN="${PICK[6]-}"
     if [ -n "$GATES_PIN" ]; then
         have="$(sha256sum "$GATES_FILE" 2>/dev/null || shasum -a 256 "$GATES_FILE" || true)"
         have="${have%%[[:space:]]*}"
