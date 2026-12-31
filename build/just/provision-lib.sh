@@ -327,7 +327,7 @@ lang_cmd() { # $1 lang, $2 verb  -> prints a shell command, or nothing (= N/A)
       esac ;;
 
     julia:*)
-      # Project.toml may sit in src/julia/; run in the package detect_langs found, not at the root.
+      # Project.toml may sit below the root; run in the package detect_langs found, not at the root.
       local jd cdj=""; jd=$(julia_dir); if [[ $jd != . ]]; then cdj="cd '$jd' && "; fi
       case "$v" in
         deps)  echo "${cdj}julia --project=. -e 'using Pkg; Pkg.instantiate()'" ;;
