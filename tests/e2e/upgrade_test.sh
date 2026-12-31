@@ -206,7 +206,7 @@ sedl "12s|.*|# synthetic template edit of line 12|" "$X"
 sedl "5s|.*|# synthetic template edit of line 5|" "$Y"
 # X also flips its executable bit: a MERGED file takes the template's new bit (Codex review of
 # catachresis-colloquium/Cytoville#44: the merge kept the repo's old mode)
-if [ -x "$T/$X" ]; then chmod -x "$T/$X"; else chmod +x "$T/$X"; fi
+if [[ -x $T/$X ]]; then chmod -x "$T/$X"; else chmod +x "$T/$X"; fi
 sedl "s|^\(.*SPDX-License-Identifier:\).*|\1 MPL-2.0 AND CC-BY-SA-4.0|" "$Z"
 printf '\n(synthetic template edit of the licence text)\n' >> "$T/$LIC"
 printf '\n(synthetic template edit of a licence text file)\n' >> "$T/$LICDIR"
@@ -239,7 +239,7 @@ sedl2() { sed -i "$1" "$B/$2"; }
 sedl2 "30s|.*|# the child's own edit of line 30|" "$X"          # far from the template's line 12
 sedl2 "5s|.*|# the child's own, different, edit of line 5|" "$Y" # the same line
 # the child flips Y's executable bit and the template does not: the repo's bit stays
-if [ -x "$B/$Y" ]; then chmod -x "$B/$Y"; else chmod +x "$B/$Y"; fi
+if [[ -x $B/$Y ]]; then chmod -x "$B/$Y"; else chmod +x "$B/$Y"; fi
 sedl2 "3s|.*|# the child's own edit of the file the template deletes|" "$D"
 printf 'owner content\n' > "$B/OWNER-NOTES.txt"
 sedl2 "s|^\(.*SPDX-License-Identifier:\).*|\1 MPL-2.0 AND child-claim|" "$W"
@@ -275,11 +275,11 @@ else
     fail "B: $X did not merge both edits cleanly"
 fi
 # the executable bit, merged apart from the contents
-mode() { g -C "$1" ls-tree "$2" -- "$3" | cut -d' ' -f1; }
-[ "$(mode "$T" "$SYN" "$X")" != "$(mode "$T" "$TIP" "$X")" ] || fail "B: the synthetic commit did not change the mode of $X (the mode test would prove nothing)"
-[ "$(mode "$B" HEAD "$X")" = "$(mode "$T" "$SYN" "$X")" ] || fail "B: MERGED $X kept the repo's old mode, not the template's new one"
-[ "$(mode "$B" HEAD "$Y")" = "$(mode "$B" "$head_before" "$Y")" ] || fail "B: $Y lost the executable bit the repo set"
-[ "$(mode "$B" HEAD "$Y")" != "$(mode "$T" "$SYN" "$Y")" ] || fail "B: the repo's bit on $Y equals the template's (the keep test would prove nothing)"
+mode() { local repo=$1 rev=$2 path=$3; g -C "$repo" ls-tree "$rev" -- "$path" | cut -d' ' -f1; }
+[[ "$(mode "$T" "$SYN" "$X")" != "$(mode "$T" "$TIP" "$X")" ]] || fail "B: the synthetic commit did not change the mode of $X (the mode test would prove nothing)"
+[[ "$(mode "$B" HEAD "$X")" = "$(mode "$T" "$SYN" "$X")" ]] || fail "B: MERGED $X kept the repo's old mode, not the template's new one"
+[[ "$(mode "$B" HEAD "$Y")" = "$(mode "$B" "$head_before" "$Y")" ]] || fail "B: $Y lost the executable bit the repo set"
+[[ "$(mode "$B" HEAD "$Y")" != "$(mode "$T" "$SYN" "$Y")" ]] || fail "B: the repo's bit on $Y equals the template's (the keep test would prove nothing)"
 # modify/delete: the child's edited file is kept as the child has it; unchanged one is gone; new one is there
 grep -q "the child's own edit of the file the template deletes" "$B/$D" || fail "B: the child's edited $D was not kept"
 if [ ! -f "$B/$D2" ] && [ -f "$B/$D2/inner.txt" ]; then :; else fail "B: the file-to-directory transition did not land (delete the file first, then add the directory)"; fi

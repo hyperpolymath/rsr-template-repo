@@ -268,10 +268,10 @@ mfile() { printf '%s/%s' "$OUTF" "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1
 # 100755). Where the repo still has the old mint's bit, the new mint's bit wins; where the repo
 # changed it, the repo's stays. With no old mint (both added) there is no base: the repo's stays.
 merge_mode() { # P, after its merged contents are written
-    local O="$OLD_DIR/$1" N="$NEW_DIR/$1" C="$CDIR/$1"
-    [ -e "$O" ] && [ ! -L "$O" ] || return 0
-    if ux "$C"; then ux "$O" || return 0; else ! ux "$O" || return 0; fi   # the repo changed the bit: keep it
-    if ux "$N"; then chmod +x "$C"; else chmod -x "$C"; fi
+    local old="$OLD_DIR/$1" new="$NEW_DIR/$1" cur="$CDIR/$1"
+    [[ -e $old && ! -L $old ]] || return 0
+    if ux "$cur"; then ux "$old" || return 0; else ! ux "$old" || return 0; fi   # the repo changed the bit: keep it
+    if ux "$new"; then chmod +x "$cur"; else chmod -x "$cur"; fi
 }
 note() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$PLAN"; }
 

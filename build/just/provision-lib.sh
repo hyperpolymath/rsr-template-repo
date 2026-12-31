@@ -171,8 +171,9 @@ first() {
 }
 # The Julia package's directory: the shallowest Project.toml within detect_langs' depth (three), else ".".
 julia_dir() {
-  local jp; jp=$(first Project.toml 1); [ -z "$jp" ] && jp=$(first Project.toml 2); [ -z "$jp" ] && jp=$(first Project.toml 3)
-  if [ -n "$jp" ]; then dirname "${jp#./}"; else echo .; fi
+  local jp="" depth
+  for depth in 1 2 3; do jp=$(first Project.toml "$depth"); [[ -n $jp ]] && break; done
+  if [[ -n $jp ]]; then dirname "${jp#./}"; else echo .; fi
 }
 # Print detected languages, one per line; use docs when no language marker exists.
 detect_langs() {
@@ -327,12 +328,13 @@ lang_cmd() { # $1 lang, $2 verb  -> prints a shell command, or nothing (= N/A)
 
     julia:*)
       # Project.toml may sit in src/julia/; run in the package detect_langs found, not at the root.
-      local jd cdj=""; jd=$(julia_dir); [ "$jd" != . ] && cdj="cd '$jd' && "
+      local jd cdj=""; jd=$(julia_dir); if [[ $jd != . ]]; then cdj="cd '$jd' && "; fi
       case "$v" in
         deps)  echo "${cdj}julia --project=. -e 'using Pkg; Pkg.instantiate()'" ;;
         build) echo "${cdj}julia --project=. -e 'using Pkg; Pkg.precompile()'" ;;
         test)  echo "${cdj}julia --project=. -e 'using Pkg; Pkg.test()'" ;;
-        bench) [ -f "$jd/benchmark/benchmarks.jl" ] && echo "${cdj}julia --project=benchmark -e 'using Pkg; Pkg.develop(path=\".\"); Pkg.instantiate(); include(\"benchmark/benchmarks.jl\")'" ;;
+        bench) [[ -f $jd/benchmark/benchmarks.jl ]] && echo "${cdj}julia --project=benchmark -e 'using Pkg; Pkg.develop(path=\".\"); Pkg.instantiate(); include(\"benchmark/benchmarks.jl\")'" ;;
+        *) ;;   # no Julia command for this verb
       esac ;;
 
     zig:*)
