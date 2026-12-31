@@ -17,6 +17,11 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Fixed
 
+* **`upgrade-mint.sh` takes the template's new executable bit on a merged file.** A file that both sides changed was written with the repo's old mode, so a script the
+  template made executable stayed non-executable while the upgrade reported success. The bit now gets its own three-way merge: where the repo still has the old mint's bit,
+  the template's new bit wins; where the repo changed it, the repo's stays. `tests/e2e/upgrade_test.sh` checks both directions.
+* **Julia verbs run in the package that was detected.** `provision-lib.sh` finds a `Project.toml` down to `src/julia/`, but ran `deps`, `build`, `test` and `bench` from the root
+  with `--project=.`, the wrong environment. They now `cd` into the package first, as Zig already does, and so does `heal`. `tests/workflows/mint_gates_test.sh` checks it with a stub.
 * **Hypatia lanes run OTP 27.3.4.21.** OTP 27.3.4.19 miscompiles the scanner and the VM segfaults (CVE-2026-133560; standards#1900). The cache keys name the new release, so no old BEAM is restored, and a scanner crash is now named. A repository minted earlier keeps its old copy until it takes these files.
 
 ==== Changed
