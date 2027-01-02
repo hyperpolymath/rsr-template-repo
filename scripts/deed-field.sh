@@ -22,6 +22,17 @@
 #                                         A value is one field: a backslash, line break, carriage
 #                                         return or tab in it is written \\ \n \r \t (the plain
 #                                         form and --list print the decoded value).
+#   deed-field.sh --multi DEED QUERY…     several questions in ONE pass. QUERY is has:PATH,
+#                                         value:PATH:KEY or list:PATH:KEY (as the plain form
+#                                         and --list answer them), or literal-value: /
+#                                         literal-list:, which take the token right after the
+#                                         key and so do not step over the quote of a quoted
+#                                         list. Prints N<TAB>item, N being the query's place
+#                                         (from 1); items are escaped as --kv writes them, and
+#                                         has: prints N<TAB>. A query with no answer (absent,
+#                                         wrong shape, clause never closed) prints nothing.
+#                                         PATH and KEY hold no space or ':'. Exit 0 if the
+#                                         deed has a root form, whatever the queries found
 #   deed-field.sh --has DEED PATH         exit 0 iff the clause exists
 #   deed-field.sh --strict DEED           exit 0 iff the deed is exactly one balanced form:
 #                                         nothing but whitespace and comments before or after
@@ -71,7 +82,7 @@ set -euo pipefail
 
 mode=value
 case "${1:-}" in
-  --list|--clause|--has|--uuid|--typed|--kv|--strict) mode="${1#--}"; shift ;;
+  --list|--clause|--has|--uuid|--typed|--kv|--multi|--strict) mode="${1#--}"; shift ;;
   --find)
     shopt -s nullglob
     deeds=("${2:-.}"/*_chora.deed)
@@ -81,6 +92,12 @@ case "${1:-}" in
 esac
 
 deed="${1:-}"; path="${2-}"; key="${3:-}"
+queries=""
+if [[ "$mode" = multi ]]; then
+  path=""; key=""
+  [[ "$#" -lt 2 ]] || { shift; queries="$*"; set -- "$deed"; }
+  [[ -n "$queries" ]] || { echo "deed-field.sh: QUERY is required" >&2; exit 2; }
+fi
 [ "$mode" != uuid ] || { path=""; key=repo-uuid; }
 if [ -z "$deed" ] || [ ! -r "$deed" ]; then
   echo "deed-field.sh: no readable deed: '${deed}'" >&2; exit 2
@@ -91,7 +108,8 @@ fi
 
 # read_deed MODE -> run the clause reader over $deed for $path / $key
 read_deed() {
-awk -v mode="$1" -v path="$path" -v key="$key" '
+local as="$1"
+awk -v mode="$as" -v path="$path" -v key="$key" -v queries="$queries" '
 BEGIN { RS = "\001" }
 {
   # Tokenise: "(" ")" , S<string> , A<atom>. Comments are dropped here.
@@ -176,15 +194,63 @@ function rec(x) {
   x = swap(show(x), "\\", "\\\\")
   return swap(swap(swap(x, "\n", "\\n"), "\r", "\\r"), "\t", "\\t")
 }
+# The clause at path p below the root form, or 0.
+function locate(o, p,   np, part, i) {
+  if (p == "") return o
+  np = split(p, part, "/")
+  for (i = 1; i <= np; i++) { o = child(o, part[i]); if (!o) return 0 }
+  return o
+}
+# Print the first field `want` of the clause o..e as `how` (value, typed or list)
+# asks; returns the exit status. step: a quoted list is read as its list. With
+# a prefix (--multi), each line is that prefix and the item escaped by rec().
+function field(o, e, want, how, step, pre,   d, t, u, vt, nx, le, ld) {
+  d = 0
+  for (t = o + 1; t < e; t++) {
+    if (tok[t] == "(") { d++; continue }
+    if (tok[t] == ")") { d--; continue }
+    if (d != 0 || tok[t] != "A:" want) continue
+    vt = step ? value_at(t) : t + 1; nx = tok[vt]
+    if (how == "value" || how == "typed") {
+      if (nx == "(" || nx == ")" || nx == "") return 1
+      # A tagged literal such as #u5"github.com/o/r" prints its string.
+      if (nx ~ /^A#[a-z0-9]+$/ && substr(tok[t + 2], 1, 1) == "S") {
+        if (how == "typed") { print substr(nx, 2) "\"" substr(tok[t + 2], 2) "\""; return 0 }
+        nx = tok[t + 2]
+      }
+      print (pre == "" ? show(nx) : pre rec(nx)); return 0
+    }
+    if (nx != "(") return 1
+    le = close_of(vt); ld = 0
+    for (u = vt + 1; u < le; u++) {
+      if (tok[u] == "(") ld++
+      else if (tok[u] == ")") ld--
+      else if (ld == 0) print (pre == "" ? show(tok[u]) : pre rec(tok[u]))
+    }
+    return 0
+  }
+  return 1
+}
 END {
   o = 0
   for (t = 1; t <= nt; t++)
     if (tok[t] == "(" && tok[t + 1] ~ /^A(repo-deed|praxis-deed|estate-deed|estate-atlas-deed)$/) { o = t; break }
   if (!o) exit 1
-  if (path != "") {
-    np = split(path, part, "/")
-    for (p = 1; p <= np; p++) { o = child(o, part[p]); if (!o) exit 1 }
+  if (mode == "multi") {
+    nq = split(queries, q, " ")
+    for (i = 1; i <= nq; i++) {
+      split("", f); split(q[i], f, ":")
+      # Each clause is looked up once: finding it walks the whole token stream.
+      p = f[2]
+      if (!(p in at)) { at[p] = locate(o, p); till[p] = at[p] ? close_of(at[p]) : 0 }
+      c = at[p]; ce = till[p]; if (!c || !ce) continue
+      if (f[1] == "has") { print i "\t"; continue }
+      step = sub(/^literal-/, "", f[1]) ? 0 : 1
+      if (f[1] == "value" || f[1] == "list") field(c, ce, f[3], f[1], step, i "\t")
+    }
+    exit 0
   }
+  o = locate(o, path); if (!o) exit 1
   e = close_of(o)
   if (!e) exit 2
   if (mode == "strict") exit (o == 1 && e == nt) ? 0 : 1
@@ -211,31 +277,7 @@ END {
     }
     exit 0
   }
-  d = 0
-  for (t = o + 1; t < e; t++) {
-    if (tok[t] == "(") { d++; continue }
-    if (tok[t] == ")") { d--; continue }
-    if (d != 0 || tok[t] != "A:" key) continue
-    vt = value_at(t); nx = tok[vt]
-    if (mode == "value" || mode == "typed") {
-      if (nx == "(" || nx == ")" || nx == "") exit 1
-      # A tagged literal such as #u5"github.com/o/r" prints its string.
-      if (nx ~ /^A#[a-z0-9]+$/ && substr(tok[t + 2], 1, 1) == "S") {
-        if (mode == "typed") { print substr(nx, 2) "\"" substr(tok[t + 2], 2) "\""; exit 0 }
-        nx = tok[t + 2]
-      }
-      print show(nx); exit 0
-    }
-    if (nx != "(") exit 1
-    le = close_of(vt); ld = 0
-    for (u = vt + 1; u < le; u++) {
-      if (tok[u] == "(") ld++
-      else if (tok[u] == ")") ld--
-      else if (ld == 0) print show(tok[u])
-    }
-    exit 0
-  }
-  exit 1
+  exit field(o, e, key, mode, 1, "")
 }
 ' "$deed"
 }
