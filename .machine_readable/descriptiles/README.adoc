@@ -42,6 +42,28 @@ separate files; no `.a2ml` file may be recreated anywhere
 * `docs/status/ROADMAP.adoc`: milestones, blockers, next actions and
   maintenance runs.
 
+
+== AGENTIC descriptile, BoJ agentic cartridge, and NeSy
+
+`AGENTIC.deed` in this directory is the descriptile target for agent
+permissions and gating (Hypatia SD007; A2ML is retired). It is not the BoJ
+agentic cartridge: `stuff-of-awe/boj-server-cartridges`
+`cartridges/cross-cutting/agentic/agent-mcp/` is an OODA session enforcer
+(`cartridge.json` tools `agent_new_session`/`agent_transition`/
+`agent_validate_ooda`, Idris ABI `abi/AgentMcp/Protocol.idr` with
+`ToolCall`, `PlanStep`, `Coordination`, `SafetyCheck` and `MemoryType`).
+Recognise that cartridge form on its own terms; do not flatten it into a
+generic AGENTIC descriptile, and do not read this descriptile as configuring
+it.
+
+Likewise, when the neurosym descriptile is migrated, it is not the BoJ NeSy
+cartridge: `cartridges/cross-cutting/nesy/nesy-mcp/` is a neural-symbolic
+harmonisation engine (`nesy_harmonize`, symbolic truth overrides neural
+probability; `abi/NesyMcp/Protocol.idr` with `ReasoningMode`, `ProofStatus`,
+`DriftKind` and `MergeStrategy`). The NEUROSYM descriptile records Hypatia
+scan configuration; the cartridge exposes NeSy tooling to a host. Keep the
+forms distinct.
+
 == Other files in this directory
 
 This directory also carries files whose classification is settled elsewhere
