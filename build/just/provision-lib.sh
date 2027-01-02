@@ -169,6 +169,12 @@ first() {
   while IFS=$'\t' read -r w _; do [ -n "$w" ] && x+=(-not -path "./${w%/}/*"); done <<< "$WS_EXCLUDE"
   find . -maxdepth "${2:-2}" -not -path './.git/*' -not -path '*/node_modules/*' -not -path './target/*' ${x[@]+"${x[@]}"} -name "$1" -print -quit 2>/dev/null
 }
+# The Julia package's directory: the shallowest Project.toml within detect_langs' depth (three), else ".".
+julia_dir() {
+  local jp="" depth
+  for depth in 1 2 3; do jp=$(first Project.toml "$depth"); [[ -n $jp ]] && break; done
+  if [[ -n $jp ]]; then dirname "${jp#./}"; else echo .; fi
+}
 # Print detected languages, one per line; use docs when no language marker exists.
 detect_langs() {
   local out=()
@@ -320,10 +326,16 @@ lang_cmd() { # $1 lang, $2 verb  -> prints a shell command, or nothing (= N/A)
         run)   grep -qs '^[[:space:]]*executable' "$ipkg" && { have pack && echo "pack run $ipkg" || echo "idris2 --build $ipkg && ./build/exec/*"; } ;;
       esac ;;
 
-    julia:deps)  echo "julia --project=. -e 'using Pkg; Pkg.instantiate()'" ;;
-    julia:build) echo "julia --project=. -e 'using Pkg; Pkg.precompile()'" ;;
-    julia:test)  echo "julia --project=. -e 'using Pkg; Pkg.test()'" ;;
-    julia:bench) [ -f benchmark/benchmarks.jl ] && echo "julia --project=benchmark -e 'using Pkg; Pkg.develop(path=\".\"); Pkg.instantiate(); include(\"benchmark/benchmarks.jl\")'" ;;
+    julia:*)
+      # Project.toml may sit below the root; run in the package detect_langs found, not at the root.
+      local jd cdj=""; jd=$(julia_dir); if [[ $jd != . ]]; then cdj="cd '$jd' && "; fi
+      case "$v" in
+        deps)  echo "${cdj}julia --project=. -e 'using Pkg; Pkg.instantiate()'" ;;
+        build) echo "${cdj}julia --project=. -e 'using Pkg; Pkg.precompile()'" ;;
+        test)  echo "${cdj}julia --project=. -e 'using Pkg; Pkg.test()'" ;;
+        bench) [[ -f $jd/benchmark/benchmarks.jl ]] && echo "${cdj}julia --project=benchmark -e 'using Pkg; Pkg.develop(path=\".\"); Pkg.instantiate(); include(\"benchmark/benchmarks.jl\")'" ;;
+        *) ;;   # no Julia command for this verb
+      esac ;;
 
     zig:*)
       # build.zig may sit in ffi/zig/; run there, not at the root.
@@ -762,7 +774,7 @@ cmd_heal() {
   fi
   if printf '%s\n' "${LANGS[@]}" | grep -qx elixir && have mix; then mix deps.get >/dev/null 2>&1 && info "mix deps fetched"; fi
   if printf '%s\n' "${LANGS[@]}" | grep -qx bun && have bun; then bun install --ignore-scripts >/dev/null 2>&1 && info "bun deps installed"; fi
-  if printf '%s\n' "${LANGS[@]}" | grep -qx julia && have julia; then julia --project=. -e 'using Pkg; Pkg.instantiate()' >/dev/null 2>&1 && info "julia deps instantiated"; fi
+  if printf '%s\n' "${LANGS[@]}" | grep -qx julia && have julia; then (cd "$(julia_dir)" && julia --project=. -e 'using Pkg; Pkg.instantiate()') >/dev/null 2>&1 && info "julia deps instantiated"; fi
   local hook=build/just/heal-local.sh
   [ -f "$hook" ] && { info "running $hook"; bash "$hook" || true; }
   has_recipe heal-local && { info "running just heal-local"; just heal-local || true; }

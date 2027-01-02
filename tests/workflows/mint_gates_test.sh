@@ -254,6 +254,25 @@ cp "$REPO_DIR/build/just/provision-lib.sh" "$JD/build/just/"
 printf 'name = "Demo"\n' > "$JD/src/julia/Project.toml"
 printf '[tools]\njust = "latest"\nshellcheck = "latest"\nyq = "latest"\njulia = "latest"\n' > "$JD/mise.toml"
 expect_pass "mise gate (engine) detects julia at src/julia/Project.toml" mise --root "$JD"
+# ... and its verbs run IN that package, not at the root (Codex review of
+# catachresis-colloquium/Cytoville#44: `--project=.` from the root tested the wrong environment).
+# A stub julia records where it ran and with what.
+JB="$WORK/julia-stub-bin"; mkdir -p "$JB"; JLOG="$WORK/julia-stub.log"
+# shellcheck disable=SC2016  # $PWD and $* are the stub's own, expanded when it runs
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s\\n" "$PWD" "$*" >> "%s"\n' "$JLOG" > "$JB/julia"; chmod +x "$JB/julia"
+for verb in deps build test; do
+    : > "$JLOG"
+    (cd "$JD" && PATH="$JB:$PATH" PROVISION_ROOT="$JD" bash build/just/provision-lib.sh lang-run "$verb" >/dev/null 2>&1) || true
+    if grep -q "^$JD/src/julia|--project=\. " "$JLOG" && ! grep -q "^$JD|" "$JLOG"; then
+        pass "julia $verb runs in src/julia with --project=."
+    else bad "julia $verb runs in src/julia with --project=. (got: $(tr '\n' ';' < "$JLOG"))"; fi
+done
+# the negative control: with Project.toml at the root, the verbs still run at the root
+JR="$WORK/julia-root"; mkdir -p "$JR/build/just"; cp "$REPO_DIR/build/just/provision-lib.sh" "$JR/build/just/"
+printf 'name = "Demo"\n' > "$JR/Project.toml"; : > "$JLOG"
+(cd "$JR" && PATH="$JB:$PATH" PROVISION_ROOT="$JR" bash build/just/provision-lib.sh lang-run test >/dev/null 2>&1) || true
+if grep -q "^$JR|--project=\. " "$JLOG"; then pass "julia test at a root Project.toml runs at the root"
+else bad "julia test at a root Project.toml runs at the root (got: $(tr '\n' ';' < "$JLOG"))"; fi
 rm -rf "$JD/build"
 printf '[tools]\njust = "latest"\nshellcheck = "latest"\nyq = "latest"\ntrivy = "latest"\njulia = "latest"\n' > "$JD/mise.toml"
 expect_pass "mise gate (--detect mirror) detects julia at src/julia/Project.toml" mise --root "$JD" --detect
