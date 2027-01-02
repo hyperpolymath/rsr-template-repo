@@ -13,20 +13,21 @@ on:
     types: [completed, in_progress]
   schedule:
     - cron: "7,22,37,52 * * * *"
+    - cron: "43 */6 * * *"
   workflow_dispatch: {}
 
 permissions: {}
 
 jobs:
   gate:
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate' && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))) && (github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || (github.event.workflow_run.name != 'CI gate' && (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))) && (github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) && (github.event_name != 'schedule' || (github.event.schedule == '43 */6 * * *') == (github.event.repository.private == true))
     permissions:
       statuses: write
       actions: read
       contents: read
       pull-requests: read
       checks: read
-    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@7228d7b0e70d5f34cd590be4c5f19624c240dffc # cicd-suite ci-gate
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@d1f99d6ca6e8c389d90d7df6ae826ddfa4e26cc3 # cicd-suite ci-gate
     with:
       context: "CI / gate"
 
@@ -38,6 +39,6 @@ jobs:
       contents: read
       pull-requests: read
       checks: read
-    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@7228d7b0e70d5f34cd590be4c5f19624c240dffc # cicd-suite ci-gate
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/ci-gate.yml@d1f99d6ca6e8c389d90d7df6ae826ddfa4e26cc3 # cicd-suite ci-gate
     with:
       context: "CI / gate"
