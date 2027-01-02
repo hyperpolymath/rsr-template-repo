@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= Template Creation Rule and Versioning Model
+:toc:
+
+== Creation rule (approved 02/01/2027)
+
+Instantiate this template only through the GitHub generate API or CLI
+with `include_all_branches` explicitly `false`. Never use the web
+form's *Include all branches* checkbox: it is a creation-time choice,
+not a template setting, and no template-side setting can force it off.
+A child created with it on inherits the template's live working
+branches, which are not child work (ArpaMote, 02/01/2027).
+
+Immediately after creation, before mint or population, run the
+post-creation census against the child:
+
+[source,bash]
+----
+scripts/child-branch-census.sh OWNER/CHILD                  # report
+scripts/child-branch-census.sh OWNER/CHILD --delete-copies  # clean
+----
+
+The child must be default-branch-only. `--delete-copies` deletes, in
+the child only, branches matching a current template head; it refuses
+to run against the template itself, and never touches the default
+branch or a branch that is not a template copy. Template branches are
+live pull-request heads: deleting them in the template would destroy
+that work and is never the fix.
+
+== Versioning model
+
+A template is a moving target; a child must not silently float on it.
+
+. *Pinned template release.* Template changes land on `main` through
+  reviewed pull requests, but children instantiate from a named
+  template version: a release tag naming an exact commit. Instantiating
+  from floating `main` means two children created a day apart differ
+  with no record of why, and a child created mid-update gets whichever
+  side of the update it happened to land on.
+. *Child records its pin.* The mint already matches the child tree to
+  a template commit and records branch, commit and tree in the child
+  deed. That record is the child's template version. It is never
+  rewritten to look newer than the tree actually is.
+. *Updates arrive as pull requests.* When the template releases a new
+  version, each child receives the delta as an ordinary, reviewable
+  pull request (template-sync / upgrade-mint), never as a silent
+  rewrite. The child may take it, defer it, or diverge consciously;
+  the pin in the deed moves only when the update actually lands.
+. *Staleness is measured, not guessed.* A child's distance behind the
+  current template release is a countable fact (releases behind, or
+  template commits since the pin), reported by the staleness survey,
+  not inferred from file timestamps or memory.
+
+This is the ordinary vendoring discipline: pin exact, record the pin,
+upgrade deliberately through review. The failure mode it prevents is
+the floating template, where "the template changed under me" is
+indistinguishable from "my child was always like this".
