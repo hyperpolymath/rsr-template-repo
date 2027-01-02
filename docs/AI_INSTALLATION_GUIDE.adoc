@@ -35,10 +35,16 @@ cd my-project
 rm -rf .git && git init
 ----
 
-Alternatively, select *Use this template* with *Include all branches* cleared.
-For GitHub's generate API, set `include_all_branches` to `false`. The child
-starts with its own history. The mint matches its tree to a template commit
-and records the branch, commit and tree in the child deed.
+Alternatively, use GitHub's generate API or CLI with
+`include_all_branches` explicitly `false` — never the web form's
+*Include all branches* checkbox (see `docs/TEMPLATE-VERSIONING.adoc`).
+Immediately after creation, before mint or population, run
+`scripts/child-branch-census.sh OWNER/CHILD` and confirm the child is
+default-branch-only; clean copied branches in the child with
+`--delete-copies`, never in the template. The child starts with its
+own history. The mint matches its tree to a template commit and
+records the branch, commit and tree in the child deed: that record is
+the child's pinned template version.
 
 === 3. Run the instantiation
 
