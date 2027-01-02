@@ -1,0 +1,18 @@
+= Template instantiation: do not copy branches
+
+When creating a repository from this template, leave GitHub's
+"Include all branches" option OFF. It is a creation-time choice in the
+creation form, not a setting stored in this template, so nothing here can
+switch it off for you.
+
+If it was ticked, the new repository arrives with copies of this
+template's working branches (for example agentic-descriptiles,
+root-shape, upgrade/Julia, proven-pin and adopt-canon branches). Those
+copies are stale snapshots: delete them in the NEW repository, keeping
+only its default branch, after checking none carries work unique to the
+new repository. Never delete the originals here: in this template those
+branches are live pull-request heads.
+
+ArpaMote (02/01/2027) and tether-and-rope-types (02/01/2027) both needed
+this check. In tether-and-rope-types the live branch list was already
+default-branch only, so nothing was deleted there.
