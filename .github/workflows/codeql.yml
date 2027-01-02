@@ -16,7 +16,75 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Gate: CodeQL only runs for a language that is both present in the
+  # repository and suitable for CodeQL. The suitable set here is
+  # JavaScript/TypeScript, Python, C/C++, Java, C# and Go.
+  # PHP is deliberately absent: CodeQL does not support PHP, so a
+  # PHP repository needs a different scanner, not a CodeQL matrix
+  # entry that can only fail or report nothing. The previous
+  # unconditional `actions` entry is removed for the same reason:
+  # workflow files alone do not make a repository a CodeQL target
+  # under this policy. A repository with none of the suitable
+  # languages skips analysis cleanly instead of failing or burning
+  # a monthly run. Per hypatia rule `codeql_language_matrix_mismatch`.
+  detect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has-languages: ${{ steps.detect.outputs.has-languages }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Detect suitable CodeQL languages
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          has_ext() {
+            local args=() ext
+            for ext in "$@"; do args+=(-o -iname "*.$ext"); done
+            find . -type d \( -name .git -o -name node_modules \
+              -o -name vendor -o -name target \) -prune \
+              -o -type f \( "${args[@]:1}" \) -print -quit | grep -q .
+          }
+          include=()
+          if has_ext js jsx mjs cjs ts tsx mts cts; then
+            include+=('{"language":"javascript-typescript","build-mode":"none"}')
+          fi
+          if has_ext py; then
+            include+=('{"language":"python","build-mode":"none"}')
+          fi
+          if has_ext c h cc cpp cxx hpp hh hxx; then
+            include+=('{"language":"c-cpp","build-mode":"none"}')
+          fi
+          if has_ext java; then
+            include+=('{"language":"java-kotlin","build-mode":"none"}')
+          fi
+          if has_ext cs; then
+            include+=('{"language":"csharp","build-mode":"none"}')
+          fi
+          if has_ext go; then
+            include+=('{"language":"go","build-mode":"autobuild"}')
+          fi
+          if [ "${#include[@]}" -eq 0 ]; then
+            echo "No suitable CodeQL language present; analysis skipped."
+            echo 'matrix={"include":[]}' >> "$GITHUB_OUTPUT"
+            echo 'has-languages=false' >> "$GITHUB_OUTPUT"
+          else
+            joined=$(printf ',%s' "${include[@]}")
+            joined=${joined#,}
+            echo "CodeQL languages: $joined"
+            echo "matrix={\"include\":[$joined]}" >> "$GITHUB_OUTPUT"
+            echo 'has-languages=true' >> "$GITHUB_OUTPUT"
+          fi
   analyze:
+    needs: detect
+    if: needs.detect.outputs.has-languages == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -25,15 +93,7 @@ jobs:
       security-events: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # Default to `actions` — scaffolded repos rarely have JS/TS
-          # failures on every CodeQL run. The `actions` extractor scans
-          # workflow files which every repo has. Override per-repo if
-          # the scaffolded project actually contains JS/TS code.
-          # Per hypatia rule `codeql_language_matrix_mismatch`.
-          - language: actions
-            build-mode: none
+      matrix: ${{ fromJSON(needs.detect.outputs.matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
