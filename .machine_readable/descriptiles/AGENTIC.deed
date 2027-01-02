@@ -1,0 +1,10 @@
+;; SPDX-License-Identifier: MPL-2.0
+;; SPDX-FileCopyrightText: 2026 Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+(descriptile-deed :schema-version "1.0.0" :canonical-name "rsr-template-repo"
+  :of-chora #uuid"8e515699-3fb9-8785-8883-ef2a100c2e02"
+  :affirmed "2027-01-02" :affirmed-by agent
+  :version "0.1.0" :last-updated "2026-04-11"
+  (permissions :source #t :tests #t :docs #t :config #t :create-files #t)
+  (integrity :fail-closed #t :require-evidence-per-step #t :allow-silent-skip #f
+    :require-rerun-after-fix #t :release-claim-requires-hard-pass #t)
+  (methodology :instructions-clause "bot-directives" :default-mode hybrid))

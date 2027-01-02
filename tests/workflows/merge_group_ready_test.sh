@@ -201,8 +201,8 @@ others="$(grep -vxF "$required_workflows" <<<"$pr_workflows")"
 nothers="$(grep -c . <<<"$others")"
 if [ "$nothers" -ge 18 ]; then ok "$nothers further pull_request workflows are in scope"; else bad "expected at least 18 further pull_request workflows, found $nothers"; fi
 allowed="$(awk 'NF && $1 !~ /^#/ {print ".github/workflows/" $1}' "$ROOT/.machine_readable/merge-group-allow.txt" | sort)"
-want_allowed=$'.github/workflows/dependabot-automerge.yml\n.github/workflows/proven-lock-gate.yml'
-if [ "$allowed" = "$want_allowed" ]; then ok "the only PR-only workflows are the two listed with a reason"; else bad "the exemption list changed: '$allowed'"; fi
+want_allowed=$'.github/workflows/dependabot-automerge.yml'
+if [ "$allowed" = "$want_allowed" ]; then ok "the only PR-only workflow is the one listed with a reason"; else bad "the exemption list changed: '$allowed'"; fi
 while IFS= read -r wf; do
     [ -n "$wf" ] || continue
     grep -qxF "$wf" <<<"$allowed" && continue
