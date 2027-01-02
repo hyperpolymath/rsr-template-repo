@@ -183,10 +183,10 @@ commit the queue builds. Two things go wrong without preparation:
 Every workflow that runs on `pull_request` therefore carries `merge_group: types: [checks_requested]`: the
 gate-required ones (the deed's `(ci-gate …)` clause) and also all the others, because this template seeds every
 minted repository and any of them can become a required check there (`secret-scanner.yml`, `ci-gate.yml` and
-`proven.yml` already did). Two are PR-only on purpose and listed with a reason in
+`proven.yml` already did). One is PR-only on purpose and listed with a reason in
 `.machine_readable/merge-group-allow.txt`: `dependabot-automerge.yml` (an automation that enables auto-merge on a
-dependabot PR; it produces no check) and `proven-lock-gate.yml` (a stamped copy of a proven-cicd template: do not
-hand-edit, the next stamp adds the trigger). `scripts/check-merge-group-ready.sh` (run by `estate-rules.yml`, tested by
+dependabot PR; it produces no check). `proven-lock-gate.yml` was listed until its stamped copy reached a version
+carrying the `merge_group` trigger; the stale exemption was then removed, as the check requires. `scripts/check-merge-group-ready.sh` (run by `estate-rules.yml`, tested by
 `tests/workflows/merge_group_ready_test.sh`) fails when:
 
 . a `pull_request` workflow lacks the trigger and is not listed in that file, or gives it `paths`, `branches` or a
