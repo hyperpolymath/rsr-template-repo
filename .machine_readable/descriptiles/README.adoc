@@ -43,6 +43,38 @@ separate files; no `.a2ml` file may be recreated anywhere
   maintenance runs.
 
 
+
+== Deep chora integration: really-is, practice, phenotype
+
+A descriptile is not a manifest pointer. Deep-integrated in the chora, it
+says what the repository *really is*, how it is working in practice, and
+how that identity is expressed across the tree — its wider phenotypic
+expression, so to speak:
+
+* *Really-is (identity):* the chora `(identity)`, `(clade)`, `(lineage)`
+  and `(anchor)` clauses name the thing itself; `AGENTIC.deed` binds to
+  that identity by `:canonical-name` and `:of-chora` (the repo UUID), so
+  agent posture is a property of this repository, not a generic agent
+  policy pasted in.
+* *Working in practice (operation):* `(permissions)`, `(integrity)`,
+  `(methodology)` and `(hooks)` in `AGENTIC.deed`, read with the chora
+  `(bot-directives)`, `(status)` and `(playbook)` clauses, state who may
+  change what, what evidence a change must carry, and how a session
+  enters, works and leaves. Where practice diverges, the deed is wrong
+  or the practice is; neither is silently true.
+* *Phenotypic expression:* the expressed form across the tree — CI gates
+  that actually run, cartridge/ABI surfaces, docs and status evidence,
+  language carve-outs with their unblock conditions, and the failures a
+  green check does or does not prove. A descriptile that claims a
+  phenotype the tree does not express is drift (Hypatia SD004/SD007
+  territory), however tidy its pointer.
+
+The BoJ agentic cartridge and NeSy cartridge are recognised phenotypic
+forms in their own right (see below): a repository that carries them
+expresses agent/neurosymbolic capability through cartridge surfaces, and
+its descriptiles should recognise that expression rather than flatten it
+into generic permissions or scan configuration.
+
 == AGENTIC descriptile, BoJ agentic cartridge, and NeSy
 
 `AGENTIC.deed` in this directory is the descriptile target for agent
