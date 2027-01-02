@@ -4,7 +4,10 @@
 #
 # fork-governance.yml — PR-time entry point for DEED syntax, K9-DEED L0–L2
 # conformance, the gitbot-fleet report-backs, and THE Hypatia verdict grid.
-# Pinned to metadatastician/standards@f0b3cd4c464d33e1584f8528c17bce104555e256 throughout (DEED and K9 lanes and the verdict-grid renderer).
+# DEED lane pinned to metadatastician/standards@d7b3ce59bed154e6f2a1600ca0285593d4c8201f (descriptile-deed head;
+# the chora (agentic) clause is kept for arrival-pack compatibility and the
+# validator reads it as fallback, YF05 non-strict). K9 lane and verdict-grid
+# renderer remain pinned at f0b3cd4c464d33e1584f8528c17bce104555e256.
 #
 # ── HOW THIS FILE RELATES TO THE SCANNERS (read before editing) ──────────────
 #
@@ -92,7 +95,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: metadatastician/standards
-          ref: f0b3cd4c464d33e1584f8528c17bce104555e256
+          ref: d7b3ce59bed154e6f2a1600ca0285593d4c8201f
           path: .standards-deed
           sparse-checkout: |
             1-formats/deed
